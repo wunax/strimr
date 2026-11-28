@@ -33,7 +33,9 @@ struct MainView: View {
                     }
 
                     sidebarLabel("tabs.search", systemImage: "magnifyingglass", item: .search)
-                    sidebarLabel("downloads.title", systemImage: "arrow.down.circle.fill", item: .downloads)
+                    if !sessionManager.isChildProfileActive {
+                        sidebarLabel("downloads.title", systemImage: "arrow.down.circle.fill", item: .downloads)
+                    }
                     sidebarLabel("tabs.libraries", systemImage: "rectangle.stack.fill", item: .libraries)
                     sidebarLabel("tabs.favorites", systemImage: "star.fill", item: .favorites)
                     if isLiveTVAvailable {
@@ -135,6 +137,7 @@ struct MainView: View {
 
     private var isExploreAvailable: Bool {
         settingsManager.interface.displayExploreTab && exploreRegistry.hasConnectedSources
+            && !sessionManager.isChildProfileActive
     }
 
     private var isLiveTVAvailable: Bool {

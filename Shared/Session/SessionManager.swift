@@ -53,6 +53,7 @@ final class SessionManager {
     let profileStore: ProfileStore
     let registry: ServerRegistry
     let aggregation: AggregationService
+    let parentalPINStore: ParentalPINStore
     @ObservationIgnored let trackSelectionCoordinator: TrackSelectionCoordinator
     @ObservationIgnored let versionSelectionStore: MediaVersionSelectionStore
     @ObservationIgnored let favoritesStore: FavoritesStore
@@ -68,6 +69,8 @@ final class SessionManager {
     @ObservationIgnored var isPlaybackActive = false
     @ObservationIgnored private var profilePromptOnReturn = ProfilePromptOnReturn()
     @ObservationIgnored private var isPromptingProfileOnReturn = false
+    /// Granted by the parental PIN, used by the next activation of another profile while a child profile is active.
+    @ObservationIgnored private var isParentalExitGranted = false
 
     @ObservationIgnored private let keychain = Keychain(service: Bundle.main.bundleIdentifier!)
     #if os(tvOS)
@@ -81,9 +84,18 @@ final class SessionManager {
         versionSelectionStore: MediaVersionSelectionStore,
         accountStore: AccountStore? = nil,
         profileStore: ProfileStore? = nil,
+        parentalPINStore: ParentalPINStore? = nil,
     ) {
         let accountStore = accountStore ?? AccountStore()
         let profileStore = profileStore ?? ProfileStore()
+        #if DEBUG
+            let defaultSecureStore: any SecureStore = DemoMode.isEnabled
+                ? InMemorySecureStore()
+                : Keychain(service: Bundle.main.bundleIdentifier!)
+        #else
+            let defaultSecureStore: any SecureStore = Keychain(service: Bundle.main.bundleIdentifier!)
+        #endif
+        self.parentalPINStore = parentalPINStore ?? ParentalPINStore(secureStore: defaultSecureStore)
         self.settingsManager = settingsManager
         self.favoritesStore = favoritesStore
         self.trackSelectionCoordinator = trackSelectionCoordinator
@@ -139,6 +151,46 @@ final class SessionManager {
             ?? (try? accountStore.token(forAccountID: accountID))
     }
 
+    var isChildProfileActive: Bool {
+        activeProfile?.isChild ?? false
+    }
+
+    /// Lets the next activation leave the active child profile, once the parental PIN was entered.
+    func grantParentalExit() {
+        isParentalExitGranted = true
+    }
+
+    /// Saves the restrictions of a local profile, nil turning it back into a regular profile. The active profile
+    /// reconnects so its services apply them.
+    func setParentalControls(_ controls: ParentalControls?, profileID: String) {
+        guard var profile = profileStore.profile(id: profileID, accounts: accounts)?.localProfile,
+              profile.parentalControls != controls
+        else { return }
+        profile.parentalControls = controls
+        profileStore.updateLocalProfile(profile)
+        if activeProfile?.id == profileID {
+            reloadActiveProfile()
+        }
+    }
+
+    /// Whether a fresh sign-in proves the user owns an account already in the app, to reset a forgotten parental PIN.
+    func isExistingPlexAccount(token: String) async throws -> Bool {
+        let context = PlexAPIContext()
+        await context.waitForBootstrap()
+        context.setAuthToken(token)
+        let user = try await UserRepository(context: context).getUser()
+        guard let uuid = user.uuid, !uuid.isEmpty else { return false }
+        return accountStore.account(id: MediaAccount.plexID(uuid)) != nil
+    }
+
+    func isExistingJellyfinAccount(_ connection: JellyfinConnection) -> Bool {
+        accountStore.accounts.contains { account in
+            guard case let .jellyfin(jellyfin) = account else { return false }
+            return jellyfin.connection.serverID == connection.serverID
+                && jellyfin.connection.userID == connection.userID
+        }
+    }
+
     var activeProfileHasJellyfin: Bool {
         guard let activeProfile else { return false }
         return profileStore.links(for: activeProfile).contains {
@@ -181,12 +233,17 @@ final class SessionManager {
 
     private func resumeProfile() async {
         let profiles = profiles
+        let lastProfile = profileStore.activeProfileID.flatMap { id in profiles.first { $0.id == id } }
+        // A child profile stays on: the picker would let the child pick another profile.
+        if let lastProfile, lastProfile.isChild, profileStore.hasLinks(lastProfile) {
+            await activate(lastProfile)
+            return
+        }
         if profileStore.asksProfileOnLaunch, profiles.count > 1 {
             status = .needsProfileSelection
             return
         }
-        let candidate = profileStore.activeProfileID.flatMap { id in profiles.first { $0.id == id } }
-            ?? (profiles.count == 1 ? profiles.first : nil)
+        let candidate = lastProfile ?? (profiles.count == 1 ? profiles.first : nil)
         if let candidate, profileStore.hasLinks(candidate) {
             await activate(candidate)
         } else {
@@ -225,6 +282,10 @@ final class SessionManager {
     /// Activates a profile and shows the app as soon as one server is ready, after three seconds at most; the other
     /// servers join when they connect. A Plex Home token, when given, comes from a fresh `/switch`.
     func activate(_ profile: StrimrProfile, plexHomeToken: String? = nil) async {
+        if let activeProfile, activeProfile.isChild, activeProfile.id != profile.id {
+            guard isParentalExitGranted else { return }
+        }
+        isParentalExitGranted = false
         isPromptingProfileOnReturn = false
         let links = profileStore.links(for: profile)
         guard !links.isEmpty else {
@@ -275,6 +336,7 @@ final class SessionManager {
     }
 
     func cancelProfileSelection() {
+        isParentalExitGranted = false
         guard activeProfile != nil else { return }
         isPromptingProfileOnReturn = false
         status = .ready
@@ -303,7 +365,7 @@ final class SessionManager {
     /// link, which can arrive before the scene turns active, so the link waits for the chosen profile.
     func sceneWillReturnFromBackground() {
         guard profilePromptOnReturn.shouldPrompt(at: .now, isPlaybackActive: isPlaybackActive),
-              status == .ready, profileStore.asksProfileOnLaunch, profiles.count > 1
+              status == .ready, profileStore.asksProfileOnLaunch, profiles.count > 1, !isChildProfileActive
         else { return }
         isPromptingProfileOnReturn = true
         status = .needsProfileSelection

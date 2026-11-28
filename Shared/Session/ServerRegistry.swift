@@ -622,6 +622,7 @@ final class ServerRegistry {
                 favoritesStore: favoritesStore,
                 trackSelectionCoordinator: trackSelectionCoordinator,
                 versionSelectionStore: versionSelectionStore,
+                parentalControls: profile?.parentalControls,
             )
             services?.accountPreferences = plexPreferencesTarget(
                 link: entry.link,
@@ -704,6 +705,7 @@ final class ServerRegistry {
             capabilities: .jellyfin,
             trackSelectionCoordinator: trackSelectionCoordinator,
             versionSelectionStore: versionSelectionStore,
+            parentalControls: profile?.parentalControls,
         )
         services?.accountPreferences = jellyfinPreferencesTarget(link: entry.link, account: account).service
         markReady(server, services: services) { $0.jellyfinContext = context }
@@ -810,8 +812,10 @@ final class ServerRegistry {
 
     #if os(tvOS)
         /// Ready servers with their address and token, for the Top Shelf extension.
+        /// None for a child profile: the extension cannot apply its restrictions.
         func topShelfSessions() -> [TopShelfServerCredentials] {
-            order.compactMap { server -> TopShelfServerCredentials? in
+            guard profile?.isChild != true else { return [] }
+            return order.compactMap { server -> TopShelfServerCredentials? in
                 guard let entry = entries[server], entry.session.isActive else { return nil }
                 if let context = entry.plexContext, let url = context.baseURLServer,
                    let token = context.authTokenServer

@@ -1590,6 +1590,7 @@ enum PlexMediaServicesFactory {
         favoritesStore: FavoritesStore,
         trackSelectionCoordinator: TrackSelectionCoordinator?,
         versionSelectionStore: MediaVersionSelectionStore?,
+        parentalControls: ParentalControls? = nil,
     ) -> MediaServices? {
         guard let snapshot = try? context.serverAccessSnapshot() else { return nil }
         let identity = ServerIdentity(provider: .plex, id: snapshot.serverIdentifier)
@@ -1627,23 +1628,40 @@ enum PlexMediaServicesFactory {
                 playlists: playlists,
             )
         #endif
+        let library = decorated.library
+        let parental = parentalControls.map { controls in
+            let source = PlexParentalMetadataSource(context: context) { try await library.libraries() }
+            let filter = ParentalFilter(server: identity, controls: controls, source: source)
+            return ParentalServiceDecorators(
+                filter: filter,
+                browseRatings: ParentalBrowseRatings(filter: filter, plexSource: source),
+                home: decorated.home,
+                library: decorated.library,
+                search: decorated.search,
+                detail: decorated.detail,
+                favorites: decorated.favorites,
+                playlists: decorated.playlists,
+                playback: adapter,
+                liveTV: liveTV,
+            )
+        }
         let services = MediaServices(
             provider: .plex,
             identity: identity,
             serverName: serverName,
-            capabilities: .plex,
-            home: decorated.home,
-            library: decorated.library,
-            search: decorated.search,
+            capabilities: parental == nil ? .plex : ProviderCapabilities.plex.restrictedForChildProfile,
+            home: parental?.home ?? decorated.home,
+            library: parental?.library ?? decorated.library,
+            search: parental?.search ?? decorated.search,
             artwork: decorated.artwork,
-            detail: decorated.detail,
-            favorites: decorated.favorites,
-            playlists: decorated.playlists,
-            playback: adapter,
-            liveTV: liveTV,
-            downloads: adapter,
-            authorization: adapter,
-            management: PlexManagementService(context: context),
+            detail: parental?.detail ?? decorated.detail,
+            favorites: parental?.favorites ?? decorated.favorites,
+            playlists: parental?.playlists ?? decorated.playlists,
+            playback: parental?.playback ?? adapter,
+            liveTV: parental?.liveTV ?? liveTV,
+            downloads: parental?.downloads ?? adapter,
+            authorization: parental?.authorization ?? adapter,
+            management: parental == nil ? PlexManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: userID,
             versionSelectionStore: versionSelectionStore,

@@ -22,6 +22,7 @@ struct MainTabView: View {
 
     private var isExploreAvailable: Bool {
         settingsManager.interface.displayExploreTab && exploreRegistry.hasConnectedSources
+            && !sessionManager.isChildProfileActive
     }
 
     private var isLiveTVAvailable: Bool {

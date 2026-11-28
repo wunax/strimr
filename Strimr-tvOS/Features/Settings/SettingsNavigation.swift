@@ -118,11 +118,19 @@ final class SettingsNavigation {
 }
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case accounts, profiles, playback, audio, subtitles, accountPreferences, interface, integrations, privacy, about
+    case parental, accounts, profiles, playback, audio, subtitles, accountPreferences, interface, integrations, privacy
+    case about
 
-    /// Restricted Plex profiles cannot manage accounts nor profiles.
-    static func visible(canManageAccounts: Bool) -> [SettingsCategory] {
-        canManageAccounts ? allCases : allCases.filter { $0 != .accounts && $0 != .profiles }
+    /// Restricted Plex profiles and child profiles cannot manage accounts nor profiles; only a child profile has its
+    /// parental controls here.
+    static func visible(canManageAccounts: Bool, isChildProfile: Bool = false) -> [SettingsCategory] {
+        allCases.filter { category in
+            switch category {
+            case .parental: isChildProfile
+            case .accounts, .profiles: canManageAccounts
+            default: true
+            }
+        }
     }
 
     var id: String {
@@ -131,6 +139,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
+        case .parental: "parental.section.title"
         case .accounts: "settings.accounts.title"
         case .profiles: "profiles.title"
         case .playback: "settings.playback.title"
@@ -146,6 +155,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .parental: "figure.and.child.holdinghands"
         case .accounts: "server.rack"
         case .profiles: "person.crop.circle"
         case .playback: "play.rectangle"

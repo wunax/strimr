@@ -49,7 +49,7 @@ enum ErrorReporter {
     }
 
     static func capture(_ error: Error) {
-        guard !error.isCancellation, !(error is any ExpectedConnectivityError) else { return }
+        guard !error.isCancellation, !(error is any ExpectedConnectivityError), !error.isParentalBlock else { return }
         #if !os(tvOS)
             guard !error.isTransportFailure, !error.isHostUnreachable else { return }
         #endif

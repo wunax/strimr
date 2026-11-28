@@ -393,6 +393,8 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             isFavorite: query.isFavorite,
             genreIDs: query.genreIDs,
             years: query.years,
+            officialRatings: query.officialRatings,
+            maxOfficialRating: query.maxOfficialRating,
         )
         return MediaPage(
             items: response.items.compactMap { MediaDisplayItem(jellyfinItem: $0, server: server) },
@@ -1666,6 +1668,7 @@ enum JellyfinMediaServicesFactory {
         capabilities: ProviderCapabilities,
         trackSelectionCoordinator: TrackSelectionCoordinator? = nil,
         versionSelectionStore: MediaVersionSelectionStore? = nil,
+        parentalControls: ParentalControls? = nil,
     ) -> MediaServices? {
         guard let connection = context.connection else { return nil }
         let adapter = JellyfinMediaServiceAdapter(context: context, server: connection.serverIdentity)
@@ -1697,23 +1700,43 @@ enum JellyfinMediaServicesFactory {
                 playlists: playlists,
             )
         #endif
+        let library = decorated.library
+        let parental = parentalControls.map { controls in
+            let source = JellyfinParentalMetadataSource(
+                context: context,
+                allowedLibraryIDs: controls.allowedLibraryIDs(on: connection.serverIdentity),
+            ) { try await library.libraries() }
+            let filter = ParentalFilter(server: connection.serverIdentity, controls: controls, source: source)
+            return ParentalServiceDecorators(
+                filter: filter,
+                browseRatings: ParentalBrowseRatings(filter: filter),
+                home: decorated.home,
+                library: decorated.library,
+                search: decorated.search,
+                detail: decorated.detail,
+                favorites: decorated.favorites,
+                playlists: decorated.playlists,
+                playback: adapter,
+                liveTV: liveTV,
+            )
+        }
         let services = MediaServices(
             provider: .jellyfin,
             identity: connection.serverIdentity,
             serverName: connection.serverName,
-            capabilities: capabilities,
-            home: decorated.home,
-            library: decorated.library,
-            search: decorated.search,
+            capabilities: parental == nil ? capabilities : capabilities.restrictedForChildProfile,
+            home: parental?.home ?? decorated.home,
+            library: parental?.library ?? decorated.library,
+            search: parental?.search ?? decorated.search,
             artwork: decorated.artwork,
-            detail: decorated.detail,
-            favorites: decorated.favorites,
-            playlists: decorated.playlists,
-            playback: adapter,
-            liveTV: liveTV,
-            downloads: adapter,
-            authorization: adapter,
-            management: JellyfinManagementService(context: context),
+            detail: parental?.detail ?? decorated.detail,
+            favorites: parental?.favorites ?? decorated.favorites,
+            playlists: parental?.playlists ?? decorated.playlists,
+            playback: parental?.playback ?? adapter,
+            liveTV: parental?.liveTV ?? liveTV,
+            downloads: parental?.downloads ?? adapter,
+            authorization: parental?.authorization ?? adapter,
+            management: parental == nil ? JellyfinManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: connection.userID,
             versionSelectionStore: versionSelectionStore,

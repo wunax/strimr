@@ -88,6 +88,8 @@ struct PINPrompt<Footer: View>: View {
     enum Purpose {
         /// Returns whether the PIN is accepted; a rejected one shakes and clears.
         case verify((String) -> Bool)
+        /// Returns nil when the PIN is accepted, or the message to show instead.
+        case check((String) -> String?)
         case define((String) -> Void)
     }
 
@@ -165,6 +167,10 @@ struct PINPrompt<Footer: View>: View {
         case let .verify(verify):
             if !verify(entered) {
                 reject(String(localized: "profiles.pin.wrong"))
+            }
+        case let .check(check):
+            if let message = check(entered) {
+                reject(message)
             }
         case let .define(define):
             if firstPIN == nil {

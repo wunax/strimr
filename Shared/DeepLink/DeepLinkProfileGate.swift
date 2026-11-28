@@ -36,6 +36,7 @@ enum DeepLinkProfileGate {
         activeProfileID: String?,
         status: SessionManager.Status,
         awaitedProfileID: String?,
+        isChildProfileActive: Bool = false,
     ) -> Decision {
         switch status {
         case .hydrating, .migrationFailed:
@@ -55,6 +56,10 @@ enum DeepLinkProfileGate {
         }
         if status == .ready, activeProfileID == profile.id {
             return .proceed
+        }
+        // Leaving a child profile needs the parental PIN, which the picker asks for.
+        if isChildProfileActive {
+            return .askForPIN(profile.id)
         }
         return requiresPIN(profile) ? .askForPIN(profile.id) : .activate(profile.id)
     }
@@ -100,6 +105,7 @@ private struct DeepLinkProfileModifier: ViewModifier {
             activeProfileID: sessionManager.activeProfile?.id,
             status: sessionManager.status,
             awaitedProfileID: router.awaitedProfileID,
+            isChildProfileActive: sessionManager.isChildProfileActive,
         )
         switch decision {
         case .wait:

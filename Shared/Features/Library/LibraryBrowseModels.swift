@@ -34,6 +34,9 @@ struct LibraryBrowseQuery: Codable, Equatable, Sendable {
     var isFavorite = false
     var genreIDs: Set<String> = []
     var years: Set<Int> = []
+    /// Set by the parental filter of a child profile, never by the user.
+    var officialRatings: [String]?
+    var maxOfficialRating: Int?
 }
 
 struct LibraryBrowseValueOption: Identifiable, Equatable, Sendable {
