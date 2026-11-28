@@ -19,6 +19,10 @@ struct ParentalControlsEditorView: View {
     @State private var isLoadingLibraries = false
     @State private var hasLoaded = false
 
+    private var canSave: Bool {
+        !isChild || controls.restrictsContent
+    }
+
     private var profile: LocalProfile? {
         sessionManager.profileStore.profile(id: profileID, accounts: sessionManager.accounts)?.localProfile
     }
@@ -45,10 +49,12 @@ struct ParentalControlsEditorView: View {
             }
 
             Section {
-                Button("common.actions.save", action: save)
-                    .disabled(isChild && !controls.restrictsContent)
+                #if os(tvOS)
+                    Button("parental.save", action: save)
+                        .disabled(!canSave)
+                #endif
             } footer: {
-                if isChild, !controls.restrictsContent {
+                if !canSave {
                     Text("parental.validation.noRestriction")
                 }
             }
@@ -56,12 +62,22 @@ struct ParentalControlsEditorView: View {
         #if os(macOS)
         .formStyle(.grouped)
         #endif
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("common.actions.cancel") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("parental.save", action: save)
+                    .disabled(!canSave)
+            }
+        }
+        #endif
         .taskModalTitle(verbatim: String(localized: "parental.section.title"))
         .onAppear(perform: loadDraft)
         .task { await loadLibraries() }
     }
 
-    @ViewBuilder
     private var librariesSection: some View {
         Section {
             Toggle("parental.libraries.all", isOn: allLibrariesBinding)
