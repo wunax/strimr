@@ -711,6 +711,22 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             )
             return playbackQueue(from: response, shuffle: false)
         }
+        if media.type == .series, !shuffle, specialsOrder == .airDate {
+            let metadata = try await MetadataRepository(context: context).getMetadata(
+                ratingKey: media.id,
+                params: .init(includeOnDeck: true),
+            )
+            if let onDeck = metadata.mediaContainer.metadata?.first?.onDeck?.metadata {
+                return try await queue(
+                    startingWith: MediaItem(plexItem: onDeck, server: server),
+                    shuffle: false,
+                    specialsOrder: specialsOrder,
+                )
+            }
+            // Nothing on deck: the leaves queue starts at the first episode aired.
+            let response = try await repository.createQueue(for: media.id, itemType: .show, allLeaves: true)
+            return playbackQueue(from: response, shuffle: false)
+        }
         let response = try await repository.createQueue(
             for: media.id,
             itemType: media.type.plexType,
