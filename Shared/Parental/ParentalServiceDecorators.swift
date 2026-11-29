@@ -234,12 +234,11 @@ class ParentalLibraryService: MediaLibraryService {
         return filter.controls.maxAge == nil ? try await base.preview(for: library) : nil
     }
 
+    /// Some hubs are not scoped to the library (Jellyfin movie recommendations), so each item is judged by its own
+    /// library rather than the one opened.
     func recommended(in library: Library, mergesNextUp: Bool) async throws -> [Hub] {
         guard filter.allows(library) else { throw ParentalError.blocked }
-        return try await filter.allowed(
-            base.recommended(in: library, mergesNextUp: mergesNextUp),
-            libraryID: library.id,
-        )
+        return try await filter.allowed(base.recommended(in: library, mergesNextUp: mergesNextUp))
     }
 
     func items(
@@ -338,8 +337,19 @@ final class ParentalPlexLibraryService: ParentalLibraryService, PlexAdvancedLibr
     /// nil when nothing in the section can pass the rating filter.
     private func restrictedQueryItems(_ queryItems: [URLQueryItem], sectionID: Int?) async throws -> [URLQueryItem]? {
         guard let sectionID else { return queryItems }
+        let ratingFilter: ParentalBrowseRatings.PlexFilter
+        do {
+            ratingFilter = try await browseRatings.plexContentRatingFilter(sectionID: sectionID)
+        } catch {
+            guard !error.isCancellation else { throw error }
+            if !error.isTransportFailure {
+                ErrorReporter.capture(error)
+            }
+            // The page still loads; the per-item verdicts filter it alone.
+            return queryItems
+        }
         // A second `contentRating` is combined with the user's own rating filter as an intersection.
-        switch try await browseRatings.plexContentRatingFilter(sectionID: sectionID) {
+        switch ratingFilter {
         case .none:
             return queryItems
         case let .only(keys):
@@ -462,6 +472,8 @@ final class ParentalDetailService: MediaDetailService {
     func details(for media: MediaItem) async throws -> MediaDetailContent {
         try await check(media)
         let content = try await base.details(for: media)
+        // The card may predate a rating change on the server.
+        try await check(content.media)
         let onDeck: MediaItem? = if let onDeck = content.onDeck, await filter.verdict(for: onDeck).isAllowed {
             onDeck
         } else {

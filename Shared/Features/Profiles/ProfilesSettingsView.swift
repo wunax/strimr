@@ -92,6 +92,7 @@ struct CreateLocalProfileView: View {
                 purpose: .define { entered in
                     pin = entered
                     isEnteringPIN = false
+                    return nil
                 },
                 onCancel: { isEnteringPIN = false },
             ) {

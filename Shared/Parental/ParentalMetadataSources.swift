@@ -27,8 +27,9 @@ final class PlexParentalMetadataSource: ParentalMetadataSource {
         )
         var records: [String: ParentalRecord] = [:]
         for item in response.mediaContainer.metadata ?? [] {
+            // Only titles shared on their own come without a section, as in `PlexMediaServices.libraryID(for:)`.
             records[item.ratingKey] = ParentalRecord(
-                libraryID: item.librarySectionID.map(String.init),
+                libraryID: item.librarySectionID.map(String.init) ?? PlexSharedLibrary.id,
                 rating: item.contentRating,
                 ratingAge: item.contentRatingAge,
             )

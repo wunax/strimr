@@ -14874,6 +14874,28 @@
         }
       }
     },
+    "parental.pin.saveFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The parental PIN couldn't be saved. Try again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le PIN parental n'a pas pu être enregistré. Réessayez."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存家长 PIN 码。请重试。"
+          }
+        }
+      }
+    },
     "parental.pin.recovery.refusedAccount" : {
       "localizations" : {
         "en" : {

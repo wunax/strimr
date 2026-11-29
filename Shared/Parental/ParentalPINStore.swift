@@ -28,6 +28,8 @@ final class ParentalPINStore {
 
     @ObservationIgnored private let secureStore: any SecureStore
     @ObservationIgnored private let now: () -> Date
+    /// The last attempts, so a lockout holds for the session even when the Keychain write fails.
+    @ObservationIgnored private var attempts: Attempts?
     private(set) var hasPIN: Bool
 
     init(secureStore: any SecureStore, now: @escaping () -> Date = Date.init) {
@@ -36,17 +38,28 @@ final class ParentalPINStore {
         hasPIN = (try? secureStore.string(forKey: Self.pinKey)) != nil
     }
 
+    /// Either the new PIN is stored with its attempts reset, or the previous PIN stays in place.
     func setPIN(_ pin: String) throws {
-        let stored = LocalProfilePIN(pin: pin)
-        let data = try JSONEncoder().encode(stored)
+        let previous = try secureStore.string(forKey: Self.pinKey)
+        let data = try JSONEncoder().encode(LocalProfilePIN(pin: pin))
         try secureStore.setString(String(decoding: data, as: UTF8.self), forKey: Self.pinKey)
-        try saveAttempts(Attempts())
+        do {
+            try saveAttempts(Attempts())
+        } catch {
+            if let previous {
+                try? secureStore.setString(previous, forKey: Self.pinKey)
+            } else {
+                try? secureStore.deleteValue(forKey: Self.pinKey)
+            }
+            throw error
+        }
         hasPIN = true
     }
 
     func removePIN() throws {
         try secureStore.deleteValue(forKey: Self.pinKey)
         try secureStore.deleteValue(forKey: Self.attemptsKey)
+        attempts = nil
         hasPIN = false
     }
 
@@ -57,7 +70,11 @@ final class ParentalPINStore {
         }
         guard let stored = storedPIN() else { return .rejected }
         if stored.verify(pin) {
-            try? saveAttempts(Attempts())
+            do {
+                try saveAttempts(Attempts())
+            } catch {
+                ErrorReporter.capture(error)
+            }
             return .accepted
         }
         attempts.failures += 1
@@ -88,11 +105,15 @@ final class ParentalPINStore {
     }
 
     private func loadAttempts() -> Attempts {
+        if let attempts {
+            return attempts
+        }
         guard let value = try? secureStore.string(forKey: Self.attemptsKey) else { return Attempts() }
         return (try? JSONDecoder().decode(Attempts.self, from: Data(value.utf8))) ?? Attempts()
     }
 
     private func saveAttempts(_ attempts: Attempts) throws {
+        self.attempts = attempts
         let data = try JSONEncoder().encode(attempts)
         try secureStore.setString(String(decoding: data, as: UTF8.self), forKey: Self.attemptsKey)
     }

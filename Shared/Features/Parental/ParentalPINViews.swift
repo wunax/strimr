@@ -60,13 +60,14 @@ struct ParentalPINDefinitionView: View {
         )
     }
 
-    private func save(_ pin: String) {
+    private func save(_ pin: String) -> String? {
         do {
             try sessionManager.parentalPINStore.setPIN(pin)
             onDefined()
+            return nil
         } catch {
             ErrorReporter.capture(error)
-            onCancel()
+            return String(localized: "parental.pin.saveFailed")
         }
     }
 }

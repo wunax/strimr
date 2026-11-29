@@ -20,6 +20,10 @@ struct MainView: View {
         _libraryViewModel = State(initialValue: libraryViewModel)
     }
 
+    private var isShowingBlockedDownloads: Bool {
+        appModel.selection == .downloads && sessionManager.isChildProfileActive
+    }
+
     var body: some View {
         @Bindable var appModel = appModel
 
@@ -75,6 +79,12 @@ struct MainView: View {
             }
         }
         .mediaCardActions(registry: registry, presenter: appModel, showMedia: appModel.showMedia)
+        // The selection outlives a profile switch, and the startup screen can be Downloads.
+        .onChange(of: isShowingBlockedDownloads, initial: true) { _, isBlocked in
+            if isBlocked {
+                appModel.selection = .home
+            }
+        }
         .task {
             sharePlayCoordinator.configurePlaybackPresenter(appModel)
             do {

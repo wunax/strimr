@@ -30,6 +30,14 @@ struct ParentalRulesTests {
         #expect(verdict(subject(rating: "Not Rated"), ParentalControls(maxAge: 10)) == .blocked(.unrated))
     }
 
+    @Test func `an item over the limit stays blocked when its series cannot be loaded`() {
+        let controls = ParentalControls(maxAge: 10, allowsUnrated: true)
+        #expect(verdict(subject(rating: "TV-MA", root: .unavailable), controls) == .blocked(.rating))
+        #expect(verdict(subject(rating: "TV-G", root: .unavailable), controls) == .allowed)
+        #expect(verdict(subject(rating: "TV-G", root: .unavailable), ParentalControls(maxAge: 10)) ==
+            .blocked(.unrated))
+    }
+
     @Test func `without an age limit, ratings do not matter`() {
         let controls = ParentalControls(
             libraries: .only([LibraryIdentity(server: server, libraryID: "1")]),

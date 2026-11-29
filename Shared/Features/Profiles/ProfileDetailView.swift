@@ -287,11 +287,12 @@ struct ProfilePINSettingsView: View {
         }
     }
 
-    private func save(_ pin: String) {
-        guard var updated = profile else { return }
+    private func save(_ pin: String) -> String? {
+        guard var updated = profile else { return nil }
         updated.pin = LocalProfilePIN(pin: pin)
         sessionManager.profileStore.updateLocalProfile(updated)
         dismiss()
+        return nil
     }
 
     private func removePIN() {

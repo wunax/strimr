@@ -89,10 +89,13 @@ final class FolderTreeModel {
 
     private func loadAll(from endpoint: PlexEndpoint) async throws -> [LibraryBrowseItem] {
         var items: [LibraryBrowseItem] = []
+        var start = 0
+        // Pages advance by the server's offset: a child profile's filter may drop items from a page.
         while true {
-            let page = try await loadPage(endpoint, items.count, pageSize)
+            let page = try await loadPage(endpoint, start, pageSize)
             items.append(contentsOf: page.items)
-            if page.items.isEmpty || items.count >= page.totalCount {
+            start += pageSize
+            if start >= page.totalCount {
                 return items
             }
         }

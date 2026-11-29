@@ -90,7 +90,8 @@ struct PINPrompt<Footer: View>: View {
         case verify((String) -> Bool)
         /// Returns nil when the PIN is accepted, or the message to show instead.
         case check((String) -> String?)
-        case define((String) -> Void)
+        /// Same contract as `check`, for a PIN typed twice: a failed save asks for it again.
+        case define((String) -> String?)
     }
 
     let title: String
@@ -177,7 +178,10 @@ struct PINPrompt<Footer: View>: View {
                 firstPIN = entered
                 errorMessage = nil
             } else if firstPIN == entered {
-                define(entered)
+                if let message = define(entered) {
+                    firstPIN = nil
+                    reject(message)
+                }
             } else {
                 firstPIN = nil
                 reject(String(localized: "profiles.pin.mismatch"))

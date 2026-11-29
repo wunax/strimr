@@ -55,6 +55,12 @@ enum ParentalRules {
             }
         }
         guard let maxAge = controls.maxAge else { return .allowed }
+        // The series may be stricter than the item, but an item already over the limit stays blocked.
+        if subject.root == .unavailable,
+           let age = age(rating: subject.rating, fallback: subject.ratingAge, resolver: resolver), age > maxAge
+        {
+            return .blocked(.rating)
+        }
         guard let age = effectiveAge(of: subject, resolver: resolver) else {
             return controls.allowsUnrated ? .allowed : .blocked(.unrated)
         }
