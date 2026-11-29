@@ -86,7 +86,9 @@ struct ParentalPINChangeView: View {
     }
 }
 
-/// Asks for the parental PIN, or has it defined first when there is none yet.
+/// Asks for the parental PIN, or has it defined first when there is none yet. Once a child profile exists, a missing
+/// PIN (a Keychain lost in a restore) can only be replaced through account recovery, not defined by whoever holds
+/// the device.
 struct ParentalPINGate: View {
     @Environment(SessionManager.self) private var sessionManager
 
@@ -97,6 +99,8 @@ struct ParentalPINGate: View {
     var body: some View {
         if sessionManager.parentalPINStore.hasPIN {
             ParentalPINPrompt(message: message, onUnlock: onUnlock, onCancel: onCancel)
+        } else if sessionManager.hasChildProfile {
+            ParentalPINRecoveryView(onRecovered: onUnlock, onCancel: onCancel)
         } else {
             ParentalPINDefinitionView(onDefined: onUnlock, onCancel: onCancel)
         }
@@ -140,10 +144,10 @@ private struct ParentalPINPromptModifier: ViewModifier {
 // MARK: - Forgotten PIN
 
 private enum ParentalRecoveryError: LocalizedError {
-    case unknownAccount
+    case refusedAccount
 
     var errorDescription: String? {
-        String(localized: "parental.pin.recovery.unknownAccount")
+        String(localized: "parental.pin.recovery.refusedAccount")
     }
 }
 
@@ -184,15 +188,15 @@ struct ParentalPINRecoveryView: View {
                 switch step {
                 case .plex:
                     SignInView(viewModel: SignInViewModel { token in
-                        guard try await sessionManager.isExistingPlexAccount(token: token) else {
-                            throw ParentalRecoveryError.unknownAccount
+                        guard try await sessionManager.canRecoverParentalPIN(plexToken: token) else {
+                            throw ParentalRecoveryError.refusedAccount
                         }
                         path.append(.newPIN)
                     })
                 case .jellyfin:
                     JellyfinAuthenticationView(viewModel: JellyfinAuthenticationViewModel { _, connection in
-                        guard sessionManager.isExistingJellyfinAccount(connection) else {
-                            throw ParentalRecoveryError.unknownAccount
+                        guard sessionManager.canRecoverParentalPIN(jellyfin: connection) else {
+                            throw ParentalRecoveryError.refusedAccount
                         }
                         path.append(.newPIN)
                     })
@@ -242,7 +246,7 @@ extension View {
             get: { viewModel.parentalExitChoice },
             set: { viewModel.parentalExitChoice = $0 },
         )) { _ in
-            ParentalPINPrompt(
+            ParentalPINGate(
                 message: String(localized: "parental.pin.exit.message"),
                 onUnlock: viewModel.parentalExitUnlocked,
                 onCancel: { viewModel.parentalExitChoice = nil },

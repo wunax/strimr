@@ -58,6 +58,37 @@ struct ProfileStoreTests {
         #expect(!store.state.links.contains { $0.accountID == plexAccount.id })
     }
 
+    @Test func `only an account a parent profile uses can reset the parental PIN`() {
+        let store = ProfileStore(userDefaults: defaults)
+        store.updatePlexHomeUsers([homeUser("owner")], accountID: plexAccount.id)
+        var child = store.createLocalProfile(name: "Kid")
+        child.parentalControls = ParentalControls()
+        store.updateLocalProfile(child)
+        store.addLink(ProfileLink(
+            profileID: child.id,
+            accountID: jellyfinAccount.id,
+            user: .jellyfin(userID: "jf-user"),
+        ))
+
+        #expect(!store.canRecoverParentalPIN(withAccountID: jellyfinAccount.id, accounts: accounts))
+        #expect(store.canRecoverParentalPIN(withAccountID: plexAccount.id, accounts: accounts))
+
+        let parent = store.createLocalProfile(name: "Parent")
+        store.addLink(ProfileLink(
+            profileID: parent.id,
+            accountID: jellyfinAccount.id,
+            user: .jellyfin(userID: "jf-user"),
+        ))
+
+        #expect(store.canRecoverParentalPIN(withAccountID: jellyfinAccount.id, accounts: accounts))
+    }
+
+    @Test func `an account no profile uses can reset the parental PIN`() {
+        let store = ProfileStore(userDefaults: defaults)
+
+        #expect(store.canRecoverParentalPIN(withAccountID: jellyfinAccount.id, accounts: accounts))
+    }
+
     @Test func `a local profile without links cannot be activated`() {
         let store = ProfileStore(userDefaults: defaults)
         let profile = StrimrProfile.local(store.createLocalProfile(name: "Empty"))

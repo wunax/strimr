@@ -9,10 +9,14 @@ struct ParentalFilterTests {
         var records: [String: ParentalRecord] = [:]
         var libraries = ["1", "2", "3"]
         var failsRecords = false
+        var failsTable = false
         private(set) var requestedBatches: [[String]] = []
 
         func ratingTable() async throws -> [String: Int] {
-            table
+            if failsTable {
+                throw URLError(.notConnectedToInternet)
+            }
+            return table
         }
 
         func records(for itemIDs: [String]) async throws -> [String: ParentalRecord] {
@@ -154,5 +158,58 @@ struct ParentalFilterTests {
 
         #expect(hubs.map(\.id) == ["kept"])
         #expect(hubs.first?.items.map(\.id) == ["m2"])
+    }
+
+    @Test func `a failed series lookup is retried by the next list`() async {
+        let source = FakeSource()
+        source.failsRecords = true
+        source.records = ["s": ParentalRecord(libraryID: nil, rating: "TV-Y", ratingAge: nil)]
+        let filter = filter(ParentalControls(maxAge: 7), source: source)
+        let episode = MediaItem.make(id: "e1", server: server, type: .episode, seriesID: "s")
+
+        #expect(await filter.verdict(for: episode) == .blocked(.unrated))
+        source.failsRecords = false
+        #expect(await filter.verdict(for: episode) == .allowed)
+    }
+
+    @Test func `a failed rating table is retried by the next list`() async {
+        let source = FakeSource()
+        source.failsTable = true
+        source.table = ["Custom": 3]
+        let filter = filter(ParentalControls(maxAge: 7), source: source)
+
+        #expect(await filter.ratingResolver().serverRatings.isEmpty)
+        source.failsTable = false
+        #expect(await filter.ratingResolver().serverRatings == ["Custom": 3])
+    }
+
+    @Test func `extras of an allowed title can be played`() async {
+        let source = FakeSource()
+        let filter = filter(ParentalControls(maxAge: 10), source: source)
+        let movie = MediaItem.make(id: "m1", server: server, contentRating: "PG")
+        let blockedMovie = MediaItem.make(id: "m2", server: server, contentRating: "R")
+        let trailer = MediaItem.make(id: "t1", server: server, type: .clip)
+        let otherTrailer = MediaItem.make(id: "t2", server: server, type: .clip)
+
+        #expect(await filter.verdict(for: trailer) == .blocked(.unrated))
+        #expect(await filter.allowExtras([trailer], of: movie).map(\.id) == ["t1"])
+        #expect(await filter.verdict(for: trailer) == .allowed)
+        #expect(await filter.allowExtras([otherTrailer], of: blockedMovie).isEmpty)
+        #expect(await filter.verdict(for: otherTrailer) == .blocked(.unrated))
+    }
+
+    @Test func `a title missing its library is looked up again by the next list`() async {
+        let source = FakeSource()
+        source.records = ["m1": ParentalRecord(libraryID: nil, rating: nil, ratingAge: nil)]
+        let controls = ParentalControls(
+            libraries: .only([LibraryIdentity(server: server, libraryID: "1")]),
+            maxAge: nil,
+        )
+        let filter = filter(controls, source: source)
+        let movie = MediaItem.make(id: "m1", server: server)
+
+        #expect(await filter.verdict(for: movie) == .blocked(.library))
+        source.records = ["m1": ParentalRecord(libraryID: "1", rating: nil, ratingAge: nil)]
+        #expect(await filter.verdict(for: movie) == .allowed)
     }
 }

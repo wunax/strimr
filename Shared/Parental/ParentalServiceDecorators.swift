@@ -56,49 +56,97 @@ struct ParentalServiceDecorators {
 /// The server-side rating filter of library pages, so a grid never shows holes where the app drops an item.
 @MainActor
 final class ParentalBrowseRatings {
+    /// Plex `contentRating` filter of a section.
+    enum PlexFilter: Equatable {
+        case none
+        /// `contentRating=`: only these ratings, which leaves out titles without a rating.
+        case only([String])
+        /// `contentRating!=`: every rating but these, titles without a rating included.
+        case excluding([String])
+        /// Nothing in the section can pass.
+        case nothing
+    }
+
     private let filter: ParentalFilter
     private let plexSource: PlexParentalMetadataSource?
-    private var plexKeys: [Int: [String]] = [:]
+    private var plexFilters: [Int: PlexFilter] = [:]
 
     init(filter: ParentalFilter, plexSource: PlexParentalMetadataSource? = nil) {
         self.filter = filter
         self.plexSource = plexSource
     }
 
-    /// Value of Plex's `contentRating` filter for a section: the allowed ratings found in it. Empty when nothing in
-    /// the section is allowed; nil when no rating filter applies.
-    func plexContentRatingFilter(sectionID: Int) async throws -> [String]? {
-        guard let maxAge = filter.controls.maxAge, let plexSource else { return nil }
-        if let keys = plexKeys[sectionID] {
-            return keys
+    func plexContentRatingFilter(sectionID: Int) async throws -> PlexFilter {
+        guard filter.controls.maxAge != nil, let plexSource else { return .none }
+        if let cached = plexFilters[sectionID] {
+            return cached
         }
         let resolver = await filter.ratingResolver()
-        let allowsUnrated = filter.controls.allowsUnrated
-        let keys = try await plexSource.contentRatings(sectionID: sectionID).compactMap { directory -> String? in
-            let key = directory.key.removingPercentEncoding ?? directory.key
-            let isAllowed = switch resolver.resolve(directory.title) {
-            case let .age(age): age <= maxAge
-            case .unrated: allowsUnrated
-            case .unknown: false
-            }
-            return isAllowed ? key : nil
+        let ratings = try await plexSource.contentRatings(sectionID: sectionID).map { directory in
+            (key: directory.key.removingPercentEncoding ?? directory.key, title: directory.title)
         }
-        plexKeys[sectionID] = keys
-        return keys
+        let result = Self.plexFilter(ratings: ratings, controls: filter.controls, resolver: resolver)
+        plexFilters[sectionID] = result
+        return result
     }
 
+    /// Ratings the built-in table does not know stay on the server's side: Plex's own age may still allow the title,
+    /// which the per-item verdict decides.
+    static func plexFilter(
+        ratings: [(key: String, title: String)],
+        controls: ParentalControls,
+        resolver: ContentRatingAgeResolver,
+    ) -> PlexFilter {
+        guard let maxAge = controls.maxAge else { return .none }
+        var allowed: [String] = []
+        var blocked: [String] = []
+        for rating in ratings {
+            let isAllowed = switch resolver.resolve(rating.title) {
+            case let .age(age): age <= maxAge
+            case .unrated: controls.allowsUnrated
+            case .unknown: true
+            }
+            if isAllowed {
+                allowed.append(rating.key)
+            } else {
+                blocked.append(rating.key)
+            }
+        }
+        if controls.allowsUnrated {
+            return blocked.isEmpty ? .none : .excluding(blocked)
+        }
+        return allowed.isEmpty ? .nothing : .only(allowed)
+    }
+
+    /// nil when nothing can pass.
     func jellyfinQuery(_ query: LibraryBrowseQuery) async -> LibraryBrowseQuery? {
-        guard let maxAge = filter.controls.maxAge else { return query }
+        await Self.jellyfinQuery(query, controls: filter.controls, resolver: filter.ratingResolver())
+    }
+
+    static func jellyfinQuery(
+        _ query: LibraryBrowseQuery,
+        controls: ParentalControls,
+        resolver: ContentRatingAgeResolver,
+    ) -> LibraryBrowseQuery? {
+        guard let maxAge = controls.maxAge else { return query }
+        let allowed = resolver.serverRatings.keys.filter { name in
+            guard case let .age(age) = resolver.resolve(name) else { return false }
+            return age <= maxAge
+        }
         var query = query
-        if filter.controls.allowsUnrated {
-            // Jellyfin keeps unrated items under `MaxOfficialRating`.
-            query.maxOfficialRating = maxAge
+        if controls.allowsUnrated {
+            // Jellyfin keeps unrated items under `MaxOfficialRating`, and compares on its own scale, so the limit
+            // is the name of the highest allowed rating.
+            let highest = allowed.max { lhs, rhs in
+                (resolver.serverRatings[lhs] ?? 0, lhs) < (resolver.serverRatings[rhs] ?? 0, rhs)
+            }
+            query.maxOfficialRating = highest ?? String(maxAge)
             return query
         }
-        let resolver = await filter.ratingResolver()
-        let names = resolver.serverRatings.filter { $0.value <= maxAge }.keys.sorted()
-        guard !names.isEmpty else { return nil }
-        query.officialRatings = names
+        // Without the server's table (a failed load), the per-item verdicts filter on their own.
+        guard !resolver.serverRatings.isEmpty else { return query }
+        guard !allowed.isEmpty else { return nil }
+        query.officialRatings = allowed.sorted()
         return query
     }
 }
@@ -188,7 +236,10 @@ class ParentalLibraryService: MediaLibraryService {
 
     func recommended(in library: Library, mergesNextUp: Bool) async throws -> [Hub] {
         guard filter.allows(library) else { throw ParentalError.blocked }
-        return try await filter.allowed(base.recommended(in: library, mergesNextUp: mergesNextUp), libraryID: library.id)
+        return try await filter.allowed(
+            base.recommended(in: library, mergesNextUp: mergesNextUp),
+            libraryID: library.id,
+        )
     }
 
     func items(
@@ -286,12 +337,18 @@ final class ParentalPlexLibraryService: ParentalLibraryService, PlexAdvancedLibr
 
     /// nil when nothing in the section can pass the rating filter.
     private func restrictedQueryItems(_ queryItems: [URLQueryItem], sectionID: Int?) async throws -> [URLQueryItem]? {
-        guard let sectionID,
-              let keys = try await browseRatings.plexContentRatingFilter(sectionID: sectionID)
-        else { return queryItems }
-        guard !keys.isEmpty else { return nil }
+        guard let sectionID else { return queryItems }
         // A second `contentRating` is combined with the user's own rating filter as an intersection.
-        return queryItems + [URLQueryItem(name: "contentRating", value: keys.joined(separator: ","))]
+        switch try await browseRatings.plexContentRatingFilter(sectionID: sectionID) {
+        case .none:
+            return queryItems
+        case let .only(keys):
+            return queryItems + [URLQueryItem(name: "contentRating", value: keys.joined(separator: ","))]
+        case let .excluding(keys):
+            return queryItems + [URLQueryItem(name: "contentRating!", value: keys.joined(separator: ","))]
+        case .nothing:
+            return nil
+        }
     }
 
     static func sectionID(in path: String) -> Int? {
@@ -425,9 +482,8 @@ final class ParentalDetailService: MediaDetailService {
         try await base.fileInfo(for: media)
     }
 
-    /// Trailers and bonuses belong to a title the profile already passed.
     func fetchExtras(for media: MediaItem) async throws -> [MediaItem] {
-        try await base.fetchExtras(for: media)
+        try await filter.allowExtras(base.fetchExtras(for: media), of: media)
     }
 
     func otherEditions(of media: MediaItem) async throws -> [MediaItem] {

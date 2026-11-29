@@ -14857,41 +14857,41 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in again to an account already added to the app to set a new parental PIN."
+            "value" : "Sign in again to a parent's account already added to the app to set a new parental PIN."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconnectez-vous à un compte déjà ajouté à l'app pour définir un nouveau PIN parental."
+            "value" : "Reconnectez-vous au compte d'un parent déjà ajouté à l'app pour définir un nouveau PIN parental."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新登录已添加到应用中的帐户，以设置新的家长 PIN 码。"
+            "value" : "重新登录已添加到应用中的家长帐户，以设置新的家长 PIN 码。"
           }
         }
       }
     },
-    "parental.pin.recovery.unknownAccount" : {
+    "parental.pin.recovery.refusedAccount" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account isn't one of the app's accounts."
+            "value" : "This account can't reset the parental PIN. Use a parent's account already added to the app."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce compte ne fait pas partie des comptes de l'app."
+            "value" : "Ce compte ne peut pas réinitialiser le PIN parental. Utilisez le compte d'un parent déjà ajouté à l'app."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此帐户不是应用中的帐户。"
+            "value" : "此帐户无法重置家长 PIN 码。请使用已添加到应用中的家长帐户。"
           }
         }
       }

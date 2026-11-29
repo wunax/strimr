@@ -5,20 +5,24 @@ import SwiftUI
 @MainActor
 final class SettingsNavigationCache {
     private var navigation: SettingsNavigation?
+    private var profileID: String?
 
     /// The first category is known before the first frame, so neither the selection nor the detail page jumps.
-    func navigation(canManageAccounts: Bool) -> SettingsNavigation {
-        if let navigation {
+    /// Another profile starts over, since its categories differ.
+    func navigation(profileID: String?, canManageAccounts: Bool, isChildProfile: Bool) -> SettingsNavigation {
+        let categories = SettingsCategory.visible(canManageAccounts: canManageAccounts, isChildProfile: isChildProfile)
+        if let navigation, self.profileID == profileID, categories.contains(navigation.category) {
             return navigation
         }
-        let category = SettingsCategory.visible(canManageAccounts: canManageAccounts).first ?? .playback
-        let navigation = SettingsNavigation(category: category)
+        let navigation = SettingsNavigation(category: categories.first ?? .playback)
         self.navigation = navigation
+        self.profileID = profileID
         return navigation
     }
 
     func reset() {
         navigation = nil
+        profileID = nil
     }
 }
 

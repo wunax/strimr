@@ -36,7 +36,7 @@ struct LibraryBrowseQuery: Codable, Equatable, Sendable {
     var years: Set<Int> = []
     /// Set by the parental filter of a child profile, never by the user.
     var officialRatings: [String]?
-    var maxOfficialRating: Int?
+    var maxOfficialRating: String?
 }
 
 struct LibraryBrowseValueOption: Identifiable, Equatable, Sendable {

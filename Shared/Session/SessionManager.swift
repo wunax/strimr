@@ -173,22 +173,30 @@ final class SessionManager {
         }
     }
 
-    /// Whether a fresh sign-in proves the user owns an account already in the app, to reset a forgotten parental PIN.
-    func isExistingPlexAccount(token: String) async throws -> Bool {
+    /// Whether a fresh sign-in proves the user owns an account that may reset a forgotten parental PIN.
+    func canRecoverParentalPIN(plexToken token: String) async throws -> Bool {
         let context = PlexAPIContext()
         await context.waitForBootstrap()
         context.setAuthToken(token)
         let user = try await UserRepository(context: context).getUser()
-        guard let uuid = user.uuid, !uuid.isEmpty else { return false }
-        return accountStore.account(id: MediaAccount.plexID(uuid)) != nil
+        guard let uuid = user.uuid, !uuid.isEmpty,
+              let account = accountStore.account(id: MediaAccount.plexID(uuid))
+        else { return false }
+        return profileStore.canRecoverParentalPIN(withAccountID: account.id, accounts: accounts)
     }
 
-    func isExistingJellyfinAccount(_ connection: JellyfinConnection) -> Bool {
-        accountStore.accounts.contains { account in
+    func canRecoverParentalPIN(jellyfin connection: JellyfinConnection) -> Bool {
+        let account = accountStore.accounts.first { account in
             guard case let .jellyfin(jellyfin) = account else { return false }
             return jellyfin.connection.serverID == connection.serverID
                 && jellyfin.connection.userID == connection.userID
         }
+        guard let account else { return false }
+        return profileStore.canRecoverParentalPIN(withAccountID: account.id, accounts: accounts)
+    }
+
+    var hasChildProfile: Bool {
+        profiles.contains(where: \.isChild)
     }
 
     var activeProfileHasJellyfin: Bool {

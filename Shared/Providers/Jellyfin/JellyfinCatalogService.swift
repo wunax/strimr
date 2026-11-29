@@ -287,7 +287,7 @@ struct JellyfinCatalogService {
         genreIDs: Set<String> = [],
         years: Set<Int> = [],
         officialRatings: [String]? = nil,
-        maxOfficialRating: Int? = nil,
+        maxOfficialRating: String? = nil,
     ) async throws -> JellyfinQueryResult<JellyfinItem> {
         guard let userID = context.connection?.userID else {
             throw JellyfinAPIError.authenticationRequired
@@ -322,7 +322,7 @@ struct JellyfinCatalogService {
             query.append(URLQueryItem(name: "OfficialRatings", value: officialRatings.joined(separator: "|")))
         }
         if let maxOfficialRating {
-            query.append(URLQueryItem(name: "MaxOfficialRating", value: String(maxOfficialRating)))
+            query.append(URLQueryItem(name: "MaxOfficialRating", value: maxOfficialRating))
         }
         if !genreIDs.isEmpty {
             query.append(URLQueryItem(name: "GenreIds", value: genreIDs.sorted().joined(separator: "|")))

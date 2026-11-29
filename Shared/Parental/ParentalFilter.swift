@@ -19,8 +19,11 @@ final class ParentalFilter {
     private let source: any ParentalMetadataSource
 
     private var records: [String: ParentalRecord] = [:]
+    /// Ids the server omitted from a batch. Failed requests are not kept, so the next list retries them.
     private var unavailableRecords: Set<String> = []
     private var resolver: ContentRatingAgeResolver?
+    /// Trailers and bonuses of titles the profile passed, which have no rating or series of their own.
+    private var allowedExtras: Set<String> = []
     private var libraryIDsTask: Task<[String], Error>?
 
     private static let batchSize = 50
@@ -52,22 +55,29 @@ final class ParentalFilter {
         }
     }
 
+    /// Falls back to the built-in table when the server's cannot be loaded, without keeping it, so the next call
+    /// retries.
     func ratingResolver() async -> ContentRatingAgeResolver {
         if let resolver {
             return resolver
         }
-        let table: [String: Int]
         do {
-            table = try await source.ratingTable()
+            let resolved = try await ContentRatingAgeResolver(serverRatings: source.ratingTable())
+            resolver = resolved
+            return resolved
         } catch {
-            if !error.isCancellation {
+            if !error.isCancellation, !error.isTransportFailure {
                 ErrorReporter.capture(error)
             }
-            table = [:]
+            return ContentRatingAgeResolver()
         }
-        let resolved = ContentRatingAgeResolver(serverRatings: table)
-        resolver = resolved
-        return resolved
+    }
+
+    /// Lets the extras of `parent` through when the profile may watch it.
+    func allowExtras(_ extras: [MediaItem], of parent: MediaItem) async -> [MediaItem] {
+        guard await verdict(for: parent).isAllowed else { return [] }
+        allowedExtras.formUnion(extras.map(\.id))
+        return extras
     }
 
     // MARK: - Verdicts
@@ -123,17 +133,17 @@ final class ParentalFilter {
     }
 
     func verdicts(for items: [MediaItem], libraryID: String? = nil) async -> [String: ParentalVerdict] {
-        let judged = items.filter { !$0.isParentalContainer }
-        await loadRecords(for: judged, libraryID: libraryID)
+        let judged = items.filter { !$0.isParentalContainer && !allowedExtras.contains($0.id) }
         let resolver = await ratingResolver()
+        let batch = await loadRecords(for: judged, libraryID: libraryID, resolver: resolver)
         var verdicts: [String: ParentalVerdict] = [:]
         for item in items {
-            guard !item.isParentalContainer else {
+            guard !item.isParentalContainer, !allowedExtras.contains(item.id) else {
                 verdicts[item.id] = .allowed
                 continue
             }
             verdicts[item.id] = ParentalRules.verdict(
-                for: subject(for: item, libraryID: libraryID),
+                for: subject(for: item, libraryID: libraryID, batch: batch),
                 controls: controls,
                 resolver: resolver,
             )
@@ -143,11 +153,20 @@ final class ParentalFilter {
 
     // MARK: - Records
 
-    func subject(for item: MediaItem, libraryID: String?) -> ParentalSubject {
+    /// What one call loaded without keeping it.
+    nonisolated struct RecordBatch: Sendable {
+        /// Records without a library while libraries are restricted: the library may only be missing for now.
+        var uncached: [String: ParentalRecord] = [:]
+        var failed: Set<String> = []
+    }
+
+    func subject(for item: MediaItem, libraryID: String?, batch: RecordBatch = RecordBatch()) -> ParentalSubject {
         let recordID = item.parentalRootID ?? item.id
-        let root: ParentalSubject.Root = if let record = records[recordID] {
+        let root: ParentalSubject.Root = if let record = records[recordID] ?? batch.uncached[recordID] {
             .resolved(record)
-        } else if item.parentalRootID != nil, unavailableRecords.contains(recordID) {
+        } else if item.parentalRootID != nil,
+                  unavailableRecords.contains(recordID) || batch.failed.contains(recordID)
+        {
             .unavailable
         } else {
             .itself
@@ -161,9 +180,13 @@ final class ParentalFilter {
         )
     }
 
-    private func loadRecords(for items: [MediaItem], libraryID: String?) async {
-        let resolver = await ratingResolver()
+    private func loadRecords(
+        for items: [MediaItem],
+        libraryID: String?,
+        resolver: ContentRatingAgeResolver,
+    ) async -> RecordBatch {
         var needed: [String] = []
+        var result = RecordBatch()
         for item in items {
             let recordID = item.parentalRootID ?? item.id
             guard records[recordID] == nil, !unavailableRecords.contains(recordID), !needed.contains(recordID) else {
@@ -177,16 +200,26 @@ final class ParentalFilter {
             let batch = Array(needed[start ..< min(start + Self.batchSize, needed.count)])
             do {
                 let loaded = try await source.records(for: batch)
-                records.merge(loaded) { _, new in new }
+                for (id, record) in loaded {
+                    if controls.libraries != .all, record.libraryID == nil {
+                        result.uncached[id] = record
+                    } else {
+                        records[id] = record
+                    }
+                }
                 unavailableRecords.formUnion(Set(batch).subtracting(loaded.keys))
             } catch {
-                guard !error.isCancellation else { return }
+                guard !error.isCancellation else {
+                    result.failed.formUnion(needed[start...])
+                    return result
+                }
                 if !error.isTransportFailure {
                     ErrorReporter.capture(error)
                 }
-                unavailableRecords.formUnion(batch)
+                result.failed.formUnion(batch)
             }
         }
+        return result
     }
 
     private func needsRecord(_ item: MediaItem, libraryID: String?, resolver: ContentRatingAgeResolver) -> Bool {

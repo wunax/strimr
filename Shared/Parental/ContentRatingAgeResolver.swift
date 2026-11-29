@@ -10,17 +10,26 @@ struct ContentRatingAgeResolver: Sendable {
         case unknown
     }
 
-    /// Ratings the server knows with their age, as the server spells them. Jellyfin provides them; they win over the
-    /// built-in table, so the app agrees with the server's own filters.
+    /// Ratings the server knows with their value, as the server spells them. Jellyfin provides them; when the values
+    /// are ages they win over the built-in table, so the app agrees with the server's own filters.
     let serverRatings: [String: Int]
     private let serverTable: [String: Int]
 
     init(serverRatings: [String: Int] = [:]) {
         self.serverRatings = serverRatings
-        serverTable = Dictionary(
+        let table = Dictionary(
             serverRatings.map { (Self.normalize($0.key), $0.value) },
             uniquingKeysWith: { first, _ in first },
         )
+        serverTable = Self.holdsAges(table) ? table : [:]
+    }
+
+    /// Jellyfin before 10.10 rates on a 1 to 10 scale (R and TV-MA are 9), which cannot be compared with an age.
+    private static func holdsAges(_ table: [String: Int]) -> Bool {
+        !table.contains { key, value in
+            guard let age = builtInAge(key), age >= 16 else { return false }
+            return value <= 10
+        }
     }
 
     func resolve(_ rating: String?) -> Resolution {

@@ -53,4 +53,11 @@ struct ContentRatingAgeResolverTests {
         #expect(server.resolve("custom kids") == .age(3))
         #expect(server.resolve("PG-13") == .age(13))
     }
+
+    @Test func `a server table on Jellyfin's old 1 to 10 scale is ignored`() {
+        let server = ContentRatingAgeResolver(serverRatings: ["G": 1, "PG": 5, "PG-13": 7, "R": 9, "TV-MA": 9])
+        #expect(server.resolve("R") == .age(17))
+        #expect(server.resolve("PG") == .age(10))
+        #expect(server.serverRatings["R"] == 9)
+    }
 }

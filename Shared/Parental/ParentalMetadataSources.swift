@@ -75,6 +75,9 @@ final class JellyfinParentalMetadataSource: ParentalMetadataSource {
     private let libraries: () async throws -> [Library]
     /// Movies and series of the allowed libraries, by id. Jellyfin items do not tell their library.
     private var libraryIndex: [String: String]?
+    private var libraryIndexDate: Date?
+    /// A title added during the session is missing from the index; it is rebuilt at most this often.
+    private static let libraryIndexRefreshInterval: TimeInterval = 5 * 60
 
     init(
         context: JellyfinAPIContext,
@@ -98,7 +101,7 @@ final class JellyfinParentalMetadataSource: ParentalMetadataSource {
 
     func records(for itemIDs: [String]) async throws -> [String: ParentalRecord] {
         guard !itemIDs.isEmpty else { return [:] }
-        let index = try await libraryIndex()
+        var index = try await libraryIndex()
         let response: JellyfinQueryResult<IndexedItem> = try await context.get(
             path: ["Items"],
             query: userQuery + [
@@ -107,6 +110,12 @@ final class JellyfinParentalMetadataSource: ParentalMetadataSource {
                 URLQueryItem(name: "EnableUserData", value: "false"),
             ],
         )
+        if let current = index, response.items.contains(where: { current[$0.id] == nil }),
+           let date = libraryIndexDate, Date().timeIntervalSince(date) > Self.libraryIndexRefreshInterval
+        {
+            libraryIndex = nil
+            index = try await libraryIndex()
+        }
         var records: [String: ParentalRecord] = [:]
         for item in response.items {
             records[item.id] = ParentalRecord(libraryID: index?[item.id], rating: item.officialRating, ratingAge: nil)
@@ -142,6 +151,7 @@ final class JellyfinParentalMetadataSource: ParentalMetadataSource {
             }
         }
         libraryIndex = index
+        libraryIndexDate = Date()
         return index
     }
 

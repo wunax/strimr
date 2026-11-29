@@ -192,7 +192,9 @@ struct MainTabView: View {
                             case .settings:
                                 SettingsView(
                                     navigation: settingsNavigationCache.navigation(
+                                        profileID: sessionManager.activeProfile?.id,
                                         canManageAccounts: sessionManager.canManageAccounts,
+                                        isChildProfile: sessionManager.isChildProfileActive,
                                     ),
                                 )
                             case .favorites:
