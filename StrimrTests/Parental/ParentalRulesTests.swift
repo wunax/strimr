@@ -31,7 +31,10 @@ struct ParentalRulesTests {
     }
 
     @Test func `without an age limit, ratings do not matter`() {
-        let controls = ParentalControls(libraries: .only([LibraryIdentity(server: server, libraryID: "1")]), maxAge: nil)
+        let controls = ParentalControls(
+            libraries: .only([LibraryIdentity(server: server, libraryID: "1")]),
+            maxAge: nil,
+        )
         #expect(verdict(subject(rating: "R"), controls) == .allowed)
         #expect(verdict(subject(), controls) == .allowed)
     }
