@@ -523,6 +523,17 @@ struct JellyfinCatalogService {
         return try await episodes(seriesID: seriesID, startItemID: startItemID)
     }
 
+    private func allEpisodes(seriesID: String) async throws -> [JellyfinItem] {
+        try await paginatedItems(
+            path: ["Shows", seriesID, "Episodes"],
+            query: commonUserQuery + [
+                URLQueryItem(name: "Fields", value: Self.playbackFields),
+                URLQueryItem(name: "EnableUserData", value: "true"),
+            ],
+            pageSize: 500,
+        )
+    }
+
     private func episodePage(
         seriesID: String,
         seasonID: String? = nil,
@@ -619,8 +630,13 @@ struct JellyfinCatalogService {
         startingWith item: JellyfinItem,
         specialsOrder: SpecialsOrder,
     ) async throws -> (items: [JellyfinItem], startItemID: String?) {
-        func ordered(_ episodes: [JellyfinItem]) -> [JellyfinItem] {
-            specialsOrder == .airDate ? Self.airDateOrdered(episodes) : episodes
+        func seriesEpisodes(seriesID: String, around startItemID: String?) async throws -> [JellyfinItem] {
+            // Sorting needs every page: a single window from the start item leaves out specials aired after it.
+            if specialsOrder == .airDate {
+                return try await Self.airDateOrdered(allEpisodes(seriesID: seriesID))
+            }
+            guard let startItemID else { return try await episodes(seriesID: seriesID) }
+            return try await episodes(seriesID: seriesID, around: startItemID)
         }
 
         switch item.kind {
@@ -628,16 +644,16 @@ struct JellyfinCatalogService {
             return ([item], nil)
         case .episode:
             guard let seriesID = item.seriesID else { return ([item], nil) }
-            let queue = try await ordered(episodes(seriesID: seriesID, around: item.id))
+            let queue = try await seriesEpisodes(seriesID: seriesID, around: item.id)
             return (queue.isEmpty ? [item] : queue, item.id)
         case .season:
             guard let seriesID = item.seriesID ?? item.parentID else { return ([], nil) }
             return try await (episodes(seriesID: seriesID, seasonID: item.id), nil)
         case .series:
             if let next = try await continueEpisode(seriesID: item.id) {
-                return try await (ordered(episodes(seriesID: item.id, around: next.id)), next.id)
+                return try await (seriesEpisodes(seriesID: item.id, around: next.id), next.id)
             }
-            return try await (ordered(episodes(seriesID: item.id)), nil)
+            return try await (seriesEpisodes(seriesID: item.id, around: nil), nil)
         case .collection:
             return try await (collectionPlaybackItems(id: item.id).filter(\.isPlayable), nil)
         case .playlist:
