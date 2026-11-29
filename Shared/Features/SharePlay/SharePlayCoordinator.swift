@@ -350,6 +350,7 @@ final class SharePlayCoordinator {
             startingWith: activity.ratingKey,
             kind: activity.mediaKind,
             shuffle: false,
+            specialsOrder: playbackPresenter?.specialsOrder ?? .seasons,
         )
         guard !queue.items.isEmpty else { throw SharePlayError.mediaUnavailable }
         return PlayerViewModel(

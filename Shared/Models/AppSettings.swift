@@ -262,6 +262,23 @@ enum SubtitleBottomMargin: String, Codable, CaseIterable, Hashable {
     }
 }
 
+/// Where specials (season 0) fall in the queue that plays one episode after another.
+enum SpecialsOrder: String, Codable, CaseIterable, Hashable {
+    /// The server's order: regular seasons, with specials only where the server places them.
+    case seasons
+    /// Every episode by air date, so a special plays between the episodes it aired with.
+    case airDate
+
+    var title: String {
+        switch self {
+        case .seasons:
+            String(localized: "settings.playback.specialsOrder.seasons")
+        case .airDate:
+            String(localized: "settings.playback.specialsOrder.airDate")
+        }
+    }
+}
+
 enum NextEpisodeAutoplay: String, Codable, CaseIterable, Hashable {
     case disabled
     case immediately
@@ -428,6 +445,7 @@ enum PlayerCenterClickAction: String, Codable, CaseIterable, Hashable, Identifia
 struct PlaybackSettings: Codable, Equatable {
     var qualityPreset = TranscodeQualityPreset.original
     var nextEpisodeAutoplay = NextEpisodeAutoplay.after15Seconds
+    var specialsOrder = SpecialsOrder.seasons
     /// Armed when the player opens. Nil leaves the sleep timer off.
     var defaultSleepTimer: SleepTimerMode?
     var videoScaleMode = PlayerVideoScaleMode.fit
@@ -490,6 +508,7 @@ struct PlaybackSettings: Codable, Equatable {
             NextEpisodeAutoplay.self,
             forKey: .nextEpisodeAutoplay,
         ) ?? .after15Seconds
+        specialsOrder = (try? container.decodeIfPresent(SpecialsOrder.self, forKey: .specialsOrder)) ?? .seasons
         defaultSleepTimer = try? container.decodeIfPresent(SleepTimerMode.self, forKey: .defaultSleepTimer)
         videoScaleMode = (try? container.decodeIfPresent(PlayerVideoScaleMode.self, forKey: .videoScaleMode)) ?? .fit
         autoRotateVideo = try container.decodeIfPresent(Bool.self, forKey: .autoRotateVideo) ?? true

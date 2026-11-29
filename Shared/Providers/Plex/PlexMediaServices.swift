@@ -680,7 +680,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         return (response.mediaContainer.metadata ?? []).compactMap(mapDisplayItem)
     }
 
-    func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith media: MediaItem,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         if media.type == .clip {
             queueItemIDs = [:]
             let item = PlaybackQueueItem(
@@ -702,8 +706,25 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             let response = try await repository.createQueue(
                 for: showRatingKey,
                 itemType: .show,
+                allLeaves: specialsOrder == .airDate,
                 startingRatingKey: media.id,
             )
+            return playbackQueue(from: response, shuffle: false)
+        }
+        if media.type == .series, !shuffle, specialsOrder == .airDate {
+            let metadata = try await MetadataRepository(context: context).getMetadata(
+                ratingKey: media.id,
+                params: .init(includeOnDeck: true),
+            )
+            if let onDeck = metadata.mediaContainer.metadata?.first?.onDeck?.metadata {
+                return try await queue(
+                    startingWith: MediaItem(plexItem: onDeck, server: server),
+                    shuffle: false,
+                    specialsOrder: specialsOrder,
+                )
+            }
+            // Nothing on deck: the leaves queue starts at the first episode aired.
+            let response = try await repository.createQueue(for: media.id, itemType: .show, allLeaves: true)
             return playbackQueue(from: response, shuffle: false)
         }
         let response = try await repository.createQueue(
@@ -749,12 +770,21 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         )
     }
 
-    func queue(startingWith itemID: String, kind _: MediaKind, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith itemID: String,
+        kind _: MediaKind,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         let response = try await MetadataRepository(context: context).getMetadata(ratingKey: itemID)
         guard let item = response.mediaContainer.metadata?.first else {
             throw PlexAPIError.invalidResponse
         }
-        return try await queue(startingWith: MediaItem(plexItem: item, server: server), shuffle: shuffle)
+        return try await queue(
+            startingWith: MediaItem(plexItem: item, server: server),
+            shuffle: shuffle,
+            specialsOrder: specialsOrder,
+        )
     }
 
     func prepare(

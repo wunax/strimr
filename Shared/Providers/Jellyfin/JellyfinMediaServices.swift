@@ -690,9 +690,13 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             .compactMap { MediaDisplayItem(jellyfinItem: $0, server: server) }
     }
 
-    func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith media: MediaItem,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         let item = try await catalog.item(id: media.id)
-        let queue = try await catalog.playbackQueue(startingWith: item)
+        let queue = try await catalog.playbackQueue(startingWith: item, specialsOrder: specialsOrder)
         // A shuffled series starts anywhere, not at its next episode.
         let startID = shuffle ? media.id : queue.startItemID ?? media.id
         return PlaybackQueue(
@@ -721,9 +725,18 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         )
     }
 
-    func queue(startingWith itemID: String, kind _: MediaKind, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith itemID: String,
+        kind _: MediaKind,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         let item = try await catalog.item(id: itemID)
-        return try await queue(startingWith: MediaItem(jellyfinItem: item, server: server), shuffle: shuffle)
+        return try await queue(
+            startingWith: MediaItem(jellyfinItem: item, server: server),
+            shuffle: shuffle,
+            specialsOrder: specialsOrder,
+        )
     }
 
     func prepare(
@@ -1464,7 +1477,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         let items = if item.kind == .series {
             try await catalog.episodes(seriesID: item.id)
         } else {
-            try await catalog.playbackQueue(startingWith: item).items
+            try await catalog.playbackQueue(startingWith: item, specialsOrder: .seasons).items
         }
         return items
             .filter(\.isPlayable)
