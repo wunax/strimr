@@ -617,22 +617,27 @@ struct JellyfinCatalogService {
     /// The items to queue, and the one to start with when it is not the first.
     func playbackQueue(
         startingWith item: JellyfinItem,
+        specialsOrder: SpecialsOrder,
     ) async throws -> (items: [JellyfinItem], startItemID: String?) {
+        func ordered(_ episodes: [JellyfinItem]) -> [JellyfinItem] {
+            specialsOrder == .airDate ? Self.airDateOrdered(episodes) : episodes
+        }
+
         switch item.kind {
         case .movie, .clip:
             return ([item], nil)
         case .episode:
             guard let seriesID = item.seriesID else { return ([item], nil) }
-            let queue = try await episodes(seriesID: seriesID, around: item.id)
+            let queue = try await ordered(episodes(seriesID: seriesID, around: item.id))
             return (queue.isEmpty ? [item] : queue, item.id)
         case .season:
             guard let seriesID = item.seriesID ?? item.parentID else { return ([], nil) }
             return try await (episodes(seriesID: seriesID, seasonID: item.id), nil)
         case .series:
             if let next = try await continueEpisode(seriesID: item.id) {
-                return try await (episodes(seriesID: item.id, around: next.id), next.id)
+                return try await (ordered(episodes(seriesID: item.id, around: next.id)), next.id)
             }
-            return try await (episodes(seriesID: item.id), nil)
+            return try await (ordered(episodes(seriesID: item.id)), nil)
         case .collection:
             return try await (collectionPlaybackItems(id: item.id).filter(\.isPlayable), nil)
         case .playlist:
@@ -640,6 +645,36 @@ struct JellyfinCatalogService {
         case .folder, .unknown:
             return ([], nil)
         }
+    }
+
+    /// Episodes by air date, so a special plays between the episodes it aired with. A special sharing its day with
+    /// an episode plays after it, and undated episodes go last, in season order, rather than wedging into the run.
+    static func airDateOrdered(_ episodes: [JellyfinItem]) -> [JellyfinItem] {
+        episodes.enumerated().sorted { lhs, rhs in
+            let lhsDate = airDay(lhs.element)
+            let rhsDate = airDay(rhs.element)
+            if lhsDate != rhsDate {
+                guard let lhsDate else { return false }
+                guard let rhsDate else { return true }
+                return lhsDate < rhsDate
+            }
+            let lhsKey = seasonOrderKey(lhs.element)
+            let rhsKey = seasonOrderKey(rhs.element)
+            return lhsKey != rhsKey ? lhsKey < rhsKey : lhs.offset < rhs.offset
+        }
+        .map(\.element)
+    }
+
+    /// `PremiereDate` cut to its day: the time part is noise that would order same-day episodes arbitrarily.
+    private static func airDay(_ item: JellyfinItem) -> Substring? {
+        guard let date = item.premiereDate, date.count >= 10 else { return nil }
+        return date.prefix(10)
+    }
+
+    /// Specials (season 0) sort after the regular seasons.
+    private static func seasonOrderKey(_ item: JellyfinItem) -> (Int, Int) {
+        let season = item.parentIndexNumber ?? 0
+        return (season == 0 ? Int.max : season, item.indexNumber ?? 0)
     }
 
     private func fetchExtraItems(path: [String]) async throws -> [JellyfinItem] {

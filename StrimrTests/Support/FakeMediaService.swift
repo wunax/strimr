@@ -245,11 +245,20 @@ class FakeMediaService: MediaHomeService, MediaLibraryService, MediaSearchServic
         0
     }
 
-    func queue(startingWith _: String, kind _: MediaKind, shuffle _: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith _: String,
+        kind _: MediaKind,
+        shuffle _: Bool,
+        specialsOrder _: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         throw NotStubbed(function: #function)
     }
 
-    func queue(startingWith _: MediaItem, shuffle _: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith _: MediaItem,
+        shuffle _: Bool,
+        specialsOrder _: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         throw NotStubbed(function: #function)
     }
 

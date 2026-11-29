@@ -38,6 +38,11 @@ final class SettingsManager {
         persist()
     }
 
+    func setSpecialsOrder(_ order: SpecialsOrder) {
+        settings.playback.specialsOrder = order
+        persist()
+    }
+
     func setDefaultSleepTimer(_ mode: SleepTimerMode?) {
         settings.playback.defaultSleepTimer = mode
         persist()

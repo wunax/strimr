@@ -28,9 +28,14 @@ final class PlayQueueRepository {
         shuffle: Bool = false,
         repeatMode: Int = 0,
         continuous: Bool = false,
+        allLeaves: Bool = false,
         startingRatingKey: String? = nil,
     ) async throws -> PlexPlayQueueResponse {
-        let uri = metadataURI(for: ratingKey, itemType: itemType)
+        var uri = metadataURI(for: ratingKey, itemType: itemType)
+        // The server orders a queue built from a show's leaves by air date alone, specials included.
+        if allLeaves {
+            uri += "/allLeaves"
+        }
         var queryItems = [
             URLQueryItem(name: "type", value: type),
             URLQueryItem(name: "uri", value: uri),

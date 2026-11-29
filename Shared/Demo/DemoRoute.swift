@@ -107,7 +107,10 @@
                     guard let itemID = argument ?? (try? DemoCatalog.load(server: DemoMode.server))?.player?.item
                     else { return nil }
                     let media = try await services.detail.mediaItem(id: itemID)
-                    return try await .player(services.playback.queue(startingWith: media, shuffle: false), services)
+                    return try await .player(
+                        services.playback.queue(startingWith: media, shuffle: false, specialsOrder: .seasons),
+                        services,
+                    )
                 case "livetv":
                     await services.liveTVStore.refreshAvailability(force: true)
                     return .liveTV

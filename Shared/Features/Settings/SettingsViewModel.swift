@@ -61,6 +61,13 @@ final class SettingsViewModel {
         )
     }
 
+    var specialsOrderBinding: Binding<SpecialsOrder> {
+        Binding(
+            get: { self.settingsManager.playback.specialsOrder },
+            set: { self.settingsManager.setSpecialsOrder($0) },
+        )
+    }
+
     var defaultSleepTimerBinding: Binding<SleepTimerMode?> {
         Binding(
             get: { self.settingsManager.playback.defaultSleepTimer },
