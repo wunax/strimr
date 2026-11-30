@@ -640,12 +640,21 @@ class ParentalPlaybackService: MediaPlaybackService {
         base.serverAccessGeneration
     }
 
-    func queue(startingWith itemID: String, kind: MediaKind, shuffle: Bool) async throws -> PlaybackQueue {
-        try await allowed(base.queue(startingWith: itemID, kind: kind, shuffle: shuffle))
+    func queue(
+        startingWith itemID: String,
+        kind: MediaKind,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
+        try await allowed(base.queue(startingWith: itemID, kind: kind, shuffle: shuffle, specialsOrder: specialsOrder))
     }
 
-    func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue {
-        try await allowed(base.queue(startingWith: media, shuffle: shuffle))
+    func queue(
+        startingWith media: MediaItem,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
+        try await allowed(base.queue(startingWith: media, shuffle: shuffle, specialsOrder: specialsOrder))
     }
 
     func queue(playlistID: String, startingWith entry: PlaylistEntry) async throws -> PlaybackQueue {
