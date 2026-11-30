@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Tabs below the system style timeline: Info, Chapters and the queue, with the same content as the classic info
-/// panel. Focusing a tab opens it, as in the system player.
+/// Tabs below the timeline: Info, Chapters and the queue. Focusing a tab opens it, as in the system player.
 struct SystemPlayerTabsRow: View {
     var tabs: [PlayerInfoTab]
     var selectedTab: PlayerInfoTab
