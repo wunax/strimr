@@ -112,10 +112,10 @@ struct MediaQuickActions {
     private let didChange: () -> Void
     private let management: Management?
 
-    /// The server keeps the rating when it supports them; trackers receive it once the server took it.
+    /// The server keeps the rating; trackers receive it once the server took it. Without server ratings nothing can
+    /// be rated, since the app would have nowhere to read the rating back from.
     struct Ratings {
         var supportsServerRatings = false
-        var trackersAcceptRatings: () -> Bool = { false }
         var setServerRating: (UserRating?, MediaItem) async throws -> Void = { _, _ in }
         var notifyTrackers: (UserRating?, MediaItem) -> Void = { _, _ in }
     }
@@ -153,7 +153,6 @@ struct MediaQuickActions {
         setFavoriteHandler = { favorite, media in try await services.favorites.setFavorite(favorite, media: media) }
         ratings = Ratings(
             supportsServerRatings: services.capabilities.ratings && services.ratings.supportsRatings,
-            trackersAcceptRatings: { TrackerCoordinator.shared.acceptsRatings },
             setServerRating: { rating, media in try await services.ratings.setRating(rating, media: media) },
             notifyTrackers: { rating, media in
                 TrackerCoordinator.shared.rate(media, rating: rating, detail: services.detail)
@@ -237,7 +236,7 @@ struct MediaQuickActions {
     /// Only titles of a server library: trailers and extras are clips.
     func canRate(_ item: MediaItem) -> Bool {
         [.movie, .series, .season, .episode].contains(item.type)
-            && (ratings.supportsServerRatings || ratings.trackersAcceptRatings())
+            && ratings.supportsServerRatings
     }
 
     /// Series and seasons have no play entry: what to play first is only known once the detail page has loaded.
@@ -378,17 +377,20 @@ struct MediaQuickActions {
         return await perform { try await setFavoriteHandler(favorite, item) }
     }
 
-    /// A nil rating clears it. Without server ratings, it goes to the trackers alone.
+    /// A nil rating clears it. Unlike the other actions, `.cancelled` always means the rating was not applied, so
+    /// the control can put back the previous one.
     func setRating(_ rating: UserRating?, for item: MediaItem) async -> Outcome {
         guard canRate(item) else { return .cancelled }
-        guard ratings.supportsServerRatings else {
-            ratings.notifyTrackers(rating, item)
-            return .succeeded
-        }
-        return await perform {
+        do {
             try await ratings.setServerRating(rating, item)
-            ratings.notifyTrackers(rating, item)
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return .cancelled }
+            ErrorReporter.capture(error)
+            return .failed(message: error.localizedDescription)
         }
+        ratings.notifyTrackers(rating, item)
+        didChange()
+        return .succeeded
     }
 
     func removeFromContinueWatching(_ item: MediaItem) async -> Outcome {

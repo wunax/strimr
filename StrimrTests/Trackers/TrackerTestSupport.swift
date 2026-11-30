@@ -77,9 +77,14 @@ final class FakeTrackerDetailService: FakeMediaService {
     var library: String?
     var itemRequests: [String] = []
     var failure: Error?
+    /// Delays of the next item requests, to make one answer after a later one.
+    var itemDelays: [Duration] = []
 
     override func mediaItem(id: String) async throws -> MediaItem {
         itemRequests.append(id)
+        if !itemDelays.isEmpty {
+            try await Task.sleep(for: itemDelays.removeFirst())
+        }
         if let failure {
             throw failure
         }

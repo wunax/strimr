@@ -361,6 +361,32 @@ struct TrackerCoordinatorTests {
         #expect(clients.byService[.trakt]?.unrated == [[TrackerFixtures.season(2)]])
     }
 
+    @Test func `the latest of two quick ratings wins when the first resolves last`() async throws {
+        let coordinator = await connected()
+        detail.items["series"] = TrackerFixtures.seriesItem()
+        detail.itemDelays = [.milliseconds(200), .zero]
+
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 6), detail: detail)
+        await Task.yield()
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 8), detail: detail)
+        try await Task.sleep(for: .milliseconds(400))
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.last?.map(\.rating) == [8])
+    }
+
+    @Test func `an episode rating skips simkl, which rates whole titles only`() async {
+        let coordinator = await connected([.trakt, .simkl])
+        detail.items["series"] = TrackerFixtures.seriesItem()
+
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 6), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.count == 1)
+        #expect(clients.byService[.simkl]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
     @Test func `no rating is sent while syncing is off`() async {
         let coordinator = await connected()
         coordinator.setEnabled(false, for: .trakt)
@@ -381,7 +407,6 @@ struct TrackerCoordinatorTests {
 
         #expect(clients.byService[.trakt]?.rated.isEmpty == true)
         #expect(queue.writes.isEmpty)
-        #expect(!coordinator.acceptsRatings)
     }
 
     @Test func `no rating is sent for an excluded library`() async {
@@ -410,16 +435,6 @@ struct TrackerCoordinatorTests {
 
         #expect(queue.writes.map(\.action) == [.add])
         #expect(coordinator.state(for: .trakt).settings.sendsRatings == false)
-    }
-
-    @Test func `the active profile accepts ratings once a service is connected`() async {
-        let coordinator = coordinator()
-        coordinator.activate(profileID: "p1")
-        #expect(!coordinator.acceptsRatings)
-
-        await coordinator.connect(.trakt, session: TrackerFixtures.session)
-
-        #expect(coordinator.acceptsRatings)
     }
 
     // MARK: - Playback

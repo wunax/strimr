@@ -62,6 +62,7 @@ final class TrackerCoordinator {
     @ObservationIgnored private let resolver = TrackerItemResolver()
     @ObservationIgnored private var bindings: [TrackerService: TrackerBinding] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
+    @ObservationIgnored private var lastRating: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherFlush = false
 
     init(
@@ -182,9 +183,12 @@ final class TrackerCoordinator {
         }
     }
 
-    /// A connected service of the active profile would receive a rating.
-    var acceptsRatings: Bool {
-        states.values.contains { $0.isConnected && $0.settings.isEnabled && $0.settings.sendsRatings }
+    private static func rates(_ kind: MediaKind, on service: TrackerService) -> Bool {
+        switch kind {
+        case .movie, .series: true
+        case .season, .episode: service.ratesSeasonsAndEpisodes
+        default: false
+        }
     }
 
     func setLibrary(_ libraryKey: String, isExcluded: Bool, for service: TrackerService) {
@@ -333,27 +337,35 @@ final class TrackerCoordinator {
     /// Called once the server kept the rating, or right away when it keeps none. A nil rating clears it.
     func rate(_ media: MediaItem, rating: UserRating?, detail: any MediaDetailService) {
         let candidates = enabledBindings.filter {
-            store.settings($0.service, profileID: $0.profileID).sendsRatings
+            store.settings($0.service, profileID: $0.profileID).sendsRatings && Self.rates(media.type, on: $0.service)
         }
-        guard !candidates.isEmpty, [.movie, .series, .season, .episode].contains(media.type) else { return }
-        Task {
+        guard !candidates.isEmpty else { return }
+        let earlier = lastRating
+        lastRating = Task {
+            var writes: [TrackerQueuedWrite] = []
             do {
                 let allowed = try await allowedBindings(candidates, media: media, detail: detail)
-                guard !allowed.isEmpty, let item = try await resolver.resolve(media, detail: detail) else { return }
-                queue.enqueue(allowed.map { binding in
-                    TrackerQueuedWrite(
-                        profileID: binding.profileID,
-                        service: binding.service,
-                        action: rating == nil ? .unrate : .rate,
-                        item: item,
-                        watchedAt: nil,
-                        rating: rating?.value,
-                    )
-                })
-                flushQueue()
+                if !allowed.isEmpty, let item = try await resolver.resolve(media, detail: detail) {
+                    writes = allowed.map { binding in
+                        TrackerQueuedWrite(
+                            profileID: binding.profileID,
+                            service: binding.service,
+                            action: rating == nil ? .unrate : .rate,
+                            item: item,
+                            watchedAt: nil,
+                            rating: rating?.value,
+                        )
+                    }
+                }
             } catch {
                 reportResolutionFailure(error)
             }
+            // Resolving can take a request, so a later rating may be ready first; queuing in call order keeps the
+            // latest one.
+            await earlier?.value
+            guard !writes.isEmpty else { return }
+            queue.enqueue(writes)
+            flushQueue()
         }
     }
 
@@ -405,6 +417,7 @@ final class TrackerCoordinator {
 
     /// Waits for the flush in progress, if any.
     func waitForFlush() async {
+        await lastRating?.value
         while let flushTask {
             await flushTask.value
         }

@@ -8,6 +8,8 @@ struct RatingEditorTests {
         var values: [Int?] = []
         var shown: [Int?] = []
         var succeeds = true
+        /// Outcomes of the next writes, before falling back to `succeeds`.
+        var outcomes: [Bool] = []
     }
 
     private let item = MediaItem.make(id: "movie", server: ServerIdentity(provider: .plex, id: "server"))
@@ -18,9 +20,9 @@ struct RatingEditorTests {
             rating: rating.flatMap(UserRating.init(value:)),
             debounce: debounce,
             onChange: { writes.shown.append($0?.value) },
-        ) { rating, _ in
+        ) { rating in
             writes.values.append(rating?.value)
-            return writes.succeeds
+            return writes.outcomes.isEmpty ? writes.succeeds : writes.outcomes.removeFirst()
         }
     }
 
@@ -43,7 +45,10 @@ struct RatingEditorTests {
         let editor = editor(writes: writes, debounce: .milliseconds(10))
 
         editor.set(4)
-        try await Task.sleep(for: .milliseconds(200))
+        // Parallel tests can hold the debounce well past its delay.
+        for _ in 0 ..< 250 where writes.values.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         await editor.waitForWrites()
 
         #expect(writes.values == [4])
@@ -93,6 +98,37 @@ struct RatingEditorTests {
         await editor.waitForWrites()
 
         #expect(editor.value == 4)
+        #expect(writes.shown == [9, 4])
+    }
+
+    @Test func `two failed writes in a row put back the rating the server kept`() async {
+        let writes = Writes()
+        writes.succeeds = false
+        let editor = editor(writes: writes)
+
+        editor.set(6)
+        editor.finish()
+        editor.set(8)
+        editor.finish()
+        await editor.waitForWrites()
+
+        #expect(writes.values == [6, 8])
+        #expect(editor.value == 0)
+        #expect(writes.shown == [6, 8, nil])
+    }
+
+    @Test func `a failed write after a kept one puts back the kept rating`() async {
+        let writes = Writes()
+        writes.outcomes = [true, false]
+        let editor = editor(writes: writes)
+
+        editor.set(6)
+        editor.finish()
+        editor.set(8)
+        editor.finish()
+        await editor.waitForWrites()
+
+        #expect(editor.value == 6)
     }
 }
 
@@ -126,9 +162,8 @@ struct MediaQuickActionsRatingTests {
 
     private func actions(
         server: Bool = true,
-        trackers: Bool = false,
         calls: Calls,
-        failing: Bool = false,
+        failure: (any Error)? = nil,
     ) -> MediaQuickActions {
         MediaQuickActions(
             supportsFavorites: true,
@@ -136,10 +171,9 @@ struct MediaQuickActionsRatingTests {
             setFavorite: { _, _ in },
             ratings: MediaQuickActions.Ratings(
                 supportsServerRatings: server,
-                trackersAcceptRatings: { trackers },
                 setServerRating: { rating, _ in
-                    if failing {
-                        throw Failure()
+                    if let failure {
+                        throw failure
                     }
                     calls.server.append(rating?.value)
                 },
@@ -160,11 +194,25 @@ struct MediaQuickActionsRatingTests {
         #expect(!actions.canRate(.make(id: "trailer", server: server, type: .clip)))
     }
 
-    @Test func `nothing can be rated without the server or a tracker to keep it`() {
+    @Test func `nothing can be rated without server ratings`() async {
+        let calls = Calls()
+        let actions = actions(server: false, calls: calls)
         let item = MediaItem.make(id: "movie", server: server)
 
-        #expect(!actions(server: false, trackers: false, calls: Calls()).canRate(item))
-        #expect(actions(server: false, trackers: true, calls: Calls()).canRate(item))
+        #expect(!actions.canRate(item))
+        #expect(await actions.setRating(UserRating(value: 7), for: item) == .cancelled)
+        #expect(calls.trackers.isEmpty)
+    }
+
+    @Test func `a cancelled request is not applied`() async {
+        let calls = Calls()
+
+        let outcome = await actions(calls: calls, failure: URLError(.cancelled))
+            .setRating(UserRating(value: 7), for: .make(id: "movie", server: server))
+
+        #expect(outcome == .cancelled)
+        #expect(calls.trackers.isEmpty)
+        #expect(calls.changes == 0)
     }
 
     @Test func `the menu offers rating`() {
@@ -176,7 +224,7 @@ struct MediaQuickActionsRatingTests {
     @Test func `trackers receive the rating once the server kept it`() async {
         let calls = Calls()
 
-        let outcome = await actions(trackers: true, calls: calls)
+        let outcome = await actions(calls: calls)
             .setRating(UserRating(value: 7), for: .make(id: "movie", server: server))
 
         #expect(outcome == .succeeded)
@@ -188,7 +236,7 @@ struct MediaQuickActionsRatingTests {
     @Test func `trackers receive nothing when the server refused the rating`() async {
         let calls = Calls()
 
-        let outcome = await actions(trackers: true, calls: calls, failing: true)
+        let outcome = await actions(calls: calls, failure: Failure())
             .setRating(UserRating(value: 7), for: .make(id: "movie", server: server))
 
         guard case .failed = outcome else {
@@ -196,16 +244,5 @@ struct MediaQuickActionsRatingTests {
             return
         }
         #expect(calls.trackers.isEmpty)
-    }
-
-    @Test func `without server ratings the rating goes to the trackers alone`() async {
-        let calls = Calls()
-
-        let outcome = await actions(server: false, trackers: true, calls: calls)
-            .setRating(nil, for: .make(id: "movie", server: server))
-
-        #expect(outcome == .succeeded)
-        #expect(calls.server.isEmpty)
-        #expect(calls.trackers == [nil])
     }
 }

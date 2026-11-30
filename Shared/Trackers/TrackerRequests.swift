@@ -79,6 +79,7 @@ nonisolated enum TrackerRequestBody {
     ) -> [String: Any]? {
         struct Show {
             var row: [String: Any]
+            var isRated = false
             var seasons: [Int: [String: Any]] = [:]
             var episodes: [Int: [[String: Any]]] = [:]
         }
@@ -105,7 +106,10 @@ nonisolated enum TrackerRequestBody {
                 row["rating"] = rating
                 movies.append(row)
             case .show:
-                withShow(item, identity) { $0.row["rating"] = rating }
+                withShow(item, identity) { show in
+                    show.row["rating"] = rating
+                    show.isRated = true
+                }
             case .season:
                 guard !wholeTitlesOnly, let season = item.season else { continue }
                 withShow(item, identity) { show in
@@ -132,19 +136,23 @@ nonisolated enum TrackerRequestBody {
             body["movies"] = movies
         }
         if !shows.isEmpty {
-            body["shows"] = showOrder.compactMap { key -> [String: Any]? in
-                guard let show = shows[key] else { return nil }
-                var row = show.row
-                if !show.seasons.isEmpty {
-                    row["seasons"] = show.seasons.keys.sorted().map { number in
-                        var season = show.seasons[number] ?? ["number": number]
-                        if let episodes = show.episodes[number] {
-                            season["episodes"] = episodes
-                        }
-                        return season
+            body["shows"] = showOrder.flatMap { key -> [[String: Any]] in
+                guard let show = shows[key] else { return [] }
+                guard !show.seasons.isEmpty else { return [show.row] }
+                let seasons = show.seasons.keys.sorted().map { number in
+                    var season = show.seasons[number] ?? ["number": number]
+                    if let episodes = show.episodes[number] {
+                        season["episodes"] = episodes
                     }
+                    return season
                 }
-                return row
+                // A show row listing seasons only reaches those seasons, so the show's own rating goes in a row of
+                // its own.
+                guard show.isRated else { return [show.row.merging(["seasons": seasons]) { $1 }] }
+                var nested = show.row
+                nested["rating"] = nil
+                nested["seasons"] = seasons
+                return [show.row, nested]
             }
         }
         return body

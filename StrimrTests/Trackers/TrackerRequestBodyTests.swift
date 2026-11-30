@@ -139,14 +139,28 @@ struct TrackerRequestBodyTests {
         let movie = try #require((body["movies"] as? [[String: Any]])?.first)
         #expect(movie["rating"] == nil)
         let shows = try #require(body["shows"] as? [[String: Any]])
-        #expect(shows.count == 1)
-        #expect(shows[0]["rating"] == nil)
-        let seasons = try #require(shows[0]["seasons"] as? [[String: Any]])
+        // A show row listing seasons would only reach those seasons, so the show gets a row of its own.
+        #expect(shows.count == 2)
+        #expect(shows[0]["seasons"] == nil)
+        #expect(shows[0]["ids"] != nil)
+        #expect(shows[1]["rating"] == nil)
+        let seasons = try #require(shows[1]["seasons"] as? [[String: Any]])
         #expect(seasons.map { $0["number"] as? Int } == [1, 2])
         #expect(seasons.allSatisfy { $0["rating"] == nil })
         let episode = try #require((seasons[1]["episodes"] as? [[String: Any]])?.first)
         #expect(episode["number"] as? Int == 3)
         #expect(episode["rating"] == nil)
+    }
+
+    @Test func `a show rating stays on its own row beside its rated episodes`() throws {
+        let body = try traktRatings([(TrackerFixtures.show, 9), (TrackerFixtures.episode(3, season: 2), 6)])
+
+        let shows = try #require(body["shows"] as? [[String: Any]])
+        #expect(shows.count == 2)
+        #expect(shows[0]["rating"] as? Int == 9)
+        #expect(shows[0]["seasons"] == nil)
+        #expect(shows[1]["rating"] == nil)
+        #expect((shows[1]["seasons"] as? [[String: Any]])?.count == 1)
     }
 
     @Test func `a rating is kept within the scale`() throws {

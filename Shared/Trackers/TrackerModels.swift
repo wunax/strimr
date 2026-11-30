@@ -21,6 +21,11 @@ nonisolated enum TrackerService: String, Codable, CaseIterable, Identifiable, Se
         case .simkl: URL(string: "https://simkl.com")!
         }
     }
+
+    /// Simkl only rates movies and series.
+    var ratesSeasonsAndEpisodes: Bool {
+        self != .simkl
+    }
 }
 
 /// What a tracker needs to recognize a title. For a season or an episode, `ids` are the series' ids: trackers address

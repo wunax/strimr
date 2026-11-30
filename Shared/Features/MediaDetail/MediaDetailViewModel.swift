@@ -88,8 +88,9 @@ final class MediaDetailViewModel {
     private var favoriteStatusByID: [String: Bool] = [:]
     private var loadingFavoriteStatusIDs: Set<String> = []
     private var updatingFavoriteStatusIDs: Set<String> = []
-    /// Ratings changed from this page, shown before the server answers. 0 when cleared.
+    /// Ratings changed from this page, shown until the reloaded details carry them. 0 when cleared.
     private var userRatingByID: [String: Int] = [:]
+    @ObservationIgnored private var ratingWritesInFlight: [String: Int] = [:]
     /// The rating control on screen, if any.
     var ratingEditor: RatingEditor?
     var ratingActionErrorMessage: String?
@@ -448,24 +449,38 @@ final class MediaDetailViewModel {
             onChange: { [weak self] rating in
                 self?.userRatingByID[item.id] = rating?.value ?? 0
             },
-            commit: { [weak self] rating, previous in
-                await self?.commitRating(rating, previous: previous, for: item) ?? false
+            commit: { [weak self] rating in
+                await self?.commitRating(rating, for: item) ?? false
             },
         )
     }
 
-    private func commitRating(_ rating: UserRating?, previous: UserRating?, for item: MediaItem) async -> Bool {
+    /// A failed write leaves the shown rating to the editor, which reports the value it falls back to.
+    private func commitRating(_ rating: UserRating?, for item: MediaItem) async -> Bool {
         ratingActionErrorMessage = nil
+        ratingWritesInFlight[item.id, default: 0] += 1
+        defer {
+            ratingWritesInFlight[item.id, default: 1] -= 1
+            if ratingWritesInFlight[item.id] == 0 {
+                ratingWritesInFlight[item.id] = nil
+            }
+        }
         switch await quickActions.setRating(rating, for: item) {
         case .succeeded:
             confirmedActionCount += 1
             return true
         case .failed:
-            userRatingByID[item.id] = previous?.value ?? 0
             ratingActionErrorMessage = String(localized: "media.rating.error.message")
             return false
         case .cancelled:
-            return true
+            return false
+        }
+    }
+
+    /// The reloaded details carry the server's ratings, except for a title still being rated.
+    private func dropSettledRatingOverrides() {
+        userRatingByID = userRatingByID.filter { id, _ in
+            id == ratingEditor?.item.id || ratingWritesInFlight[id] != nil
         }
     }
 
@@ -1393,6 +1408,7 @@ final class MediaDetailViewModel {
             let onDeck = await Self.playbackEpisode(requested: requestedEpisode, onDeck: content.onDeck)
             guard !Task.isCancelled else { return }
             hasAppliedDetails = true
+            dropSettledRatingOverrides()
             if let mapped = PlayableMediaItem(mediaItem: content.media) {
                 media = mapped
             }

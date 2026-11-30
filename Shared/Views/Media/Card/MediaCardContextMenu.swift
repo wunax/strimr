@@ -364,7 +364,7 @@ private struct MediaCardContextMenu: ViewModifier {
 
     /// The card shows no rating, so the control alone shows each change; the page holding the card reloads after it.
     private func rate(_ item: MediaItem, quickActions: MediaQuickActions) {
-        ratingEditor = RatingEditor(item: item, rating: item.watchState.userRating) { rating, _ in
+        ratingEditor = RatingEditor(item: item, rating: item.watchState.userRating) { rating in
             switch await quickActions.setRating(rating, for: item) {
             case .succeeded:
                 successCount += 1
@@ -378,7 +378,7 @@ private struct MediaCardContextMenu: ViewModifier {
                 )
                 return false
             case .cancelled:
-                return true
+                return false
             }
         }
     }
