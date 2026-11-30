@@ -219,8 +219,13 @@ struct HomeView: View {
         // Full width, so moving up from any card of the first row lands on the buttons rather than the tab bar.
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
-        // Just above the 0.01 alpha under which tvOS stops giving focus to a view.
-        .opacity(isShowcase ? 1 : 0.02)
+        // A mask rather than opacity: the buttons' glass still shows through a near-zero opacity, while a view under
+        // 0.01 alpha stops taking focus. Outset so the focused button's lift is not clipped.
+        .mask {
+            Rectangle()
+                .padding(-60)
+                .opacity(isShowcase ? 1 : 0)
+        }
         .accessibilityHidden(!isShowcase)
     }
 
