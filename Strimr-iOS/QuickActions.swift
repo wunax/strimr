@@ -29,12 +29,14 @@ enum QuickActions {
             systemImage: "magnifyingglass",
             link: DeepLink(.search(nil), profile: snapshot.profileID),
         ))
-        items.append(item(
-            type: "downloads",
-            title: String(localized: "quickActions.downloads"),
-            systemImage: "arrow.down.circle",
-            link: DeepLink(.tab(.downloads), profile: snapshot.profileID),
-        ))
+        if snapshot.hasDownloads {
+            items.append(item(
+                type: "downloads",
+                title: String(localized: "quickActions.downloads"),
+                systemImage: "arrow.down.circle",
+                link: DeepLink(.tab(.downloads), profile: snapshot.profileID),
+            ))
+        }
         if snapshot.hasLiveTV {
             items.append(item(
                 type: "liveTV",

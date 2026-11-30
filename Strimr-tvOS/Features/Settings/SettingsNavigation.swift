@@ -5,20 +5,24 @@ import SwiftUI
 @MainActor
 final class SettingsNavigationCache {
     private var navigation: SettingsNavigation?
+    private var profileID: String?
 
     /// The first category is known before the first frame, so neither the selection nor the detail page jumps.
-    func navigation(canManageAccounts: Bool) -> SettingsNavigation {
-        if let navigation {
+    /// Another profile starts over, since its categories differ.
+    func navigation(profileID: String?, canManageAccounts: Bool, isChildProfile: Bool) -> SettingsNavigation {
+        let categories = SettingsCategory.visible(canManageAccounts: canManageAccounts, isChildProfile: isChildProfile)
+        if let navigation, self.profileID == profileID, categories.contains(navigation.category) {
             return navigation
         }
-        let category = SettingsCategory.visible(canManageAccounts: canManageAccounts).first ?? .playback
-        let navigation = SettingsNavigation(category: category)
+        let navigation = SettingsNavigation(category: categories.first ?? .playback)
         self.navigation = navigation
+        self.profileID = profileID
         return navigation
     }
 
     func reset() {
         navigation = nil
+        profileID = nil
     }
 }
 
@@ -118,11 +122,19 @@ final class SettingsNavigation {
 }
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case accounts, profiles, playback, audio, subtitles, accountPreferences, interface, integrations, privacy, about
+    case parental, accounts, profiles, playback, audio, subtitles, accountPreferences, interface, integrations, privacy
+    case about
 
-    /// Restricted Plex profiles cannot manage accounts nor profiles.
-    static func visible(canManageAccounts: Bool) -> [SettingsCategory] {
-        canManageAccounts ? allCases : allCases.filter { $0 != .accounts && $0 != .profiles }
+    /// Restricted Plex profiles and child profiles cannot manage accounts nor profiles; only a child profile has its
+    /// parental controls here.
+    static func visible(canManageAccounts: Bool, isChildProfile: Bool = false) -> [SettingsCategory] {
+        allCases.filter { category in
+            switch category {
+            case .parental: isChildProfile
+            case .accounts, .profiles: canManageAccounts
+            default: true
+            }
+        }
     }
 
     var id: String {
@@ -131,6 +143,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
+        case .parental: "parental.section.title"
         case .accounts: "settings.accounts.title"
         case .profiles: "profiles.title"
         case .playback: "settings.playback.title"
@@ -146,6 +159,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .parental: "figure.and.child.holdinghands"
         case .accounts: "server.rack"
         case .profiles: "person.crop.circle"
         case .playback: "play.rectangle"
