@@ -291,7 +291,7 @@ private struct TopShelfSession: Sendable {
     }
 
     private static func keychainString(key: String, accessGroup: String) -> String? {
-        let query: [String: Any] = [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: TopShelfSessions.keychainService,
             kSecAttrAccount as String: key,
@@ -299,10 +299,14 @@ private struct TopShelfSession: Sendable {
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        query[kSecUseUserIndependentKeychain as String] = true
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data
-        else { return nil }
+        var status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound {
+            query[kSecUseUserIndependentKeychain as String] = nil
+            status = SecItemCopyMatching(query as CFDictionary, &item)
+        }
+        guard status == errSecSuccess, let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 }

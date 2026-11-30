@@ -10,19 +10,35 @@ final class AccountStore {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let secureStore: any SecureStore
+    @ObservationIgnored private let sharesMetadataInSecureStore: Bool
 
     static let storageKey = "strimr.accounts.v1"
-
+    /// Account metadata is shared with every Apple TV user alongside the user-independent credentials.
+    /// UserDefaults remains as the source on other platforms and as a migration fallback on tvOS.
+    static let sharedMetadataKey = "strimr.accounts.metadata.v1"
     init(
         userDefaults: UserDefaults = .standard,
         secureStore: any SecureStore = Keychain(service: Bundle.main.bundleIdentifier!),
+        sharesMetadataInSecureStore: Bool? = nil,
     ) {
+        #if os(tvOS)
+            let sharesMetadataInSecureStore = sharesMetadataInSecureStore ?? true
+        #else
+            let sharesMetadataInSecureStore = sharesMetadataInSecureStore ?? false
+        #endif
         defaults = userDefaults
         self.secureStore = secureStore
-        if let data = userDefaults.data(forKey: Self.storageKey),
-           let stored = try? JSONDecoder().decode([MediaAccount].self, from: data)
-        {
+        self.sharesMetadataInSecureStore = sharesMetadataInSecureStore
+        if sharesMetadataInSecureStore,
+           let value = try? secureStore.string(forKey: Self.sharedMetadataKey),
+           let stored = try? JSONDecoder().decode([MediaAccount].self, from: Data(value.utf8)) {
             accounts = stored
+        } else if let data = userDefaults.data(forKey: Self.storageKey),
+                  let stored = try? JSONDecoder().decode([MediaAccount].self, from: data) {
+            accounts = stored
+            if sharesMetadataInSecureStore {
+                try? secureStore.setString(String(decoding: data, as: UTF8.self), forKey: Self.sharedMetadataKey)
+            }
         } else {
             accounts = []
         }
@@ -136,6 +152,10 @@ final class AccountStore {
     }
 
     private func persist() throws {
-        try defaults.set(JSONEncoder().encode(accounts), forKey: Self.storageKey)
+        let data = try JSONEncoder().encode(accounts)
+        if sharesMetadataInSecureStore {
+            try secureStore.setString(String(decoding: data, as: UTF8.self), forKey: Self.sharedMetadataKey)
+        }
+        defaults.set(data, forKey: Self.storageKey)
     }
 }

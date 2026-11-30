@@ -19826,6 +19826,50 @@
         }
       }
     },
+    "profiles.appleTVUser.remember" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this profile for the current Apple TV user"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser ce profil pour l’utilisateur Apple TV actuel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为当前 Apple TV 用户使用此个人资料"
+          }
+        }
+      }
+    },
+    "profiles.appleTVUser.remember.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strimr will automatically open this profile when this Apple TV user is active. Switch profiles first to change the association."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strimr ouvrira automatiquement ce profil lorsque cet utilisateur Apple TV est actif. Changez d’abord de profil pour modifier l’association."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当此 Apple TV 用户处于活动状态时，Strimr 将自动打开此个人资料。要更改关联，请先切换个人资料。"
+          }
+        }
+      }
+    },
     "profiles.askOnLaunch" : {
       "localizations" : {
         "en" : {

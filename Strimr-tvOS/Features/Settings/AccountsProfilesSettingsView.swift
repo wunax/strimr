@@ -140,13 +140,25 @@ struct TVProfilesSettingsView: View {
 
             if sessionManager.profiles.count > 1 {
                 Section {
-                    Toggle("profiles.askOnLaunch", isOn: Binding(
-                        get: { sessionManager.profileStore.asksProfileOnLaunch },
-                        set: { sessionManager.setAsksProfileOnLaunch($0) },
-                    ))
-                    .settingsFocus("profiles.askOnLaunch")
+                    if sessionManager.canRememberProfileForCurrentAppleTVUser {
+                        Toggle("profiles.appleTVUser.remember", isOn: Binding(
+                            get: { sessionManager.remembersProfileForCurrentAppleTVUser },
+                            set: { sessionManager.setRemembersProfileForCurrentAppleTVUser($0) },
+                        ))
+                        .settingsFocus("profiles.appleTVUser.remember")
+                    } else {
+                        Toggle("profiles.askOnLaunch", isOn: Binding(
+                            get: { sessionManager.profileStore.asksProfileOnLaunch },
+                            set: { sessionManager.setAsksProfileOnLaunch($0) },
+                        ))
+                        .settingsFocus("profiles.askOnLaunch")
+                    }
                 } footer: {
-                    Text("profiles.askOnLaunch.footer")
+                    if sessionManager.canRememberProfileForCurrentAppleTVUser {
+                        Text("profiles.appleTVUser.remember.footer")
+                    } else {
+                        Text("profiles.askOnLaunch.footer")
+                    }
                 }
             }
         }
