@@ -183,6 +183,11 @@ final class TrackerCoordinator {
         }
     }
 
+    private func acceptsRatings(_ binding: TrackerBinding) -> Bool {
+        binding.isActive && bindings[binding.service] === binding
+            && store.settings(binding.service, profileID: binding.profileID).sendsRatings
+    }
+
     private static func rates(_ kind: MediaKind, on service: TrackerService) -> Bool {
         switch kind {
         case .movie, .series: true
@@ -342,20 +347,12 @@ final class TrackerCoordinator {
         guard !candidates.isEmpty else { return }
         let earlier = lastRating
         lastRating = Task {
-            var writes: [TrackerQueuedWrite] = []
+            var allowed: [TrackerBinding] = []
+            var item: TrackerItem?
             do {
-                let allowed = try await allowedBindings(candidates, media: media, detail: detail)
-                if !allowed.isEmpty, let item = try await resolver.resolve(media, detail: detail) {
-                    writes = allowed.map { binding in
-                        TrackerQueuedWrite(
-                            profileID: binding.profileID,
-                            service: binding.service,
-                            action: rating == nil ? .unrate : .rate,
-                            item: item,
-                            watchedAt: nil,
-                            rating: rating?.value,
-                        )
-                    }
+                allowed = try await allowedBindings(candidates, media: media, detail: detail)
+                if !allowed.isEmpty {
+                    item = try await resolver.resolve(media, detail: detail)
                 }
             } catch {
                 reportResolutionFailure(error)
@@ -363,6 +360,18 @@ final class TrackerCoordinator {
             // Resolving can take a request, so a later rating may be ready first; queuing in call order keeps the
             // latest one.
             await earlier?.value
+            guard let item else { return }
+            // The account may have been disconnected, or stopped sending ratings, while the title resolved.
+            let writes = allowed.filter(acceptsRatings).map { binding in
+                TrackerQueuedWrite(
+                    profileID: binding.profileID,
+                    service: binding.service,
+                    action: rating == nil ? .unrate : .rate,
+                    item: item,
+                    watchedAt: nil,
+                    rating: rating?.value,
+                )
+            }
             guard !writes.isEmpty else { return }
             queue.enqueue(writes)
             flushQueue()
@@ -435,15 +444,19 @@ final class TrackerCoordinator {
 
     private func flush(_ binding: TrackerBinding) async {
         let pending = queue.pending(profileID: binding.profileID, service: binding.service)
-        let sendsRatings = store.settings(binding.service, profileID: binding.profileID).sendsRatings
         for action in [TrackerQueuedWrite.Action.remove, .add, .unrate, .rate] {
-            if action.isRating, !sendsRatings {
-                continue
-            }
             let writes = pending.filter { $0.action == action }
             for start in stride(from: 0, to: writes.count, by: Self.batchSize) {
                 guard canSend(to: binding) else { return }
-                let batch = Array(writes[start ..< min(start + Self.batchSize, writes.count)])
+                // Sending ratings can be turned off while an earlier batch is in flight, which drops them from the
+                // queue.
+                if action.isRating, !store.settings(binding.service, profileID: binding.profileID).sendsRatings {
+                    break
+                }
+                let queued = Set(queue.pending(profileID: binding.profileID, service: binding.service).map(\.id))
+                let batch = writes[start ..< min(start + Self.batchSize, writes.count)]
+                    .filter { queued.contains($0.id) }
+                guard !batch.isEmpty else { continue }
                 let ids = Set(batch.map(\.id))
                 do {
                     switch action {

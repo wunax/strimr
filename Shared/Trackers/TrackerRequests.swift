@@ -78,9 +78,11 @@ nonisolated enum TrackerRequestBody {
         wholeTitlesOnly: Bool = false,
     ) -> [String: Any]? {
         struct Show {
-            var row: [String: Any]
-            var isRated = false
+            let identity: [String: Any]
+            /// Present when the show itself is rated or unrated.
+            var ownRow: [String: Any]?
             var seasons: [Int: [String: Any]] = [:]
+            var ratedSeasons: Set<Int> = []
             var episodes: [Int: [[String: Any]]] = [:]
         }
         var movies: [[String: Any]] = []
@@ -90,7 +92,7 @@ nonisolated enum TrackerRequestBody {
         func withShow(_ item: TrackerItem, _ identity: [String: Any], _ change: (inout Show) -> Void) {
             let key = item.ids.seriesKey
             if shows[key] == nil {
-                shows[key] = Show(row: identity)
+                shows[key] = Show(identity: identity)
                 showOrder.append(key)
             }
             change(&shows[key]!)
@@ -107,8 +109,9 @@ nonisolated enum TrackerRequestBody {
                 movies.append(row)
             case .show:
                 withShow(item, identity) { show in
-                    show.row["rating"] = rating
-                    show.isRated = true
+                    var row = identity
+                    row["rating"] = rating
+                    show.ownRow = row
                 }
             case .season:
                 guard !wholeTitlesOnly, let season = item.season else { continue }
@@ -116,6 +119,7 @@ nonisolated enum TrackerRequestBody {
                     var row = show.seasons[season] ?? ["number": season]
                     row["rating"] = rating
                     show.seasons[season] = row
+                    show.ratedSeasons.insert(season)
                 }
             case .episode:
                 guard !wholeTitlesOnly, let season = item.season, let episode = item.episode else { continue }
@@ -136,23 +140,30 @@ nonisolated enum TrackerRequestBody {
             body["movies"] = movies
         }
         if !shows.isEmpty {
+            // A row listing seasons only reaches those seasons, and a season listing episodes only those
+            // episodes, so a rated show or season gets a row of its own beside its rated parts.
             body["shows"] = showOrder.flatMap { key -> [[String: Any]] in
                 guard let show = shows[key] else { return [] }
-                guard !show.seasons.isEmpty else { return [show.row] }
-                let seasons = show.seasons.keys.sorted().map { number in
-                    var season = show.seasons[number] ?? ["number": number]
-                    if let episodes = show.episodes[number] {
-                        season["episodes"] = episodes
+                var seasons: [[String: Any]] = []
+                var episodeSeasons: [[String: Any]] = []
+                for number in show.seasons.keys.sorted() {
+                    let season = show.seasons[number] ?? ["number": number]
+                    guard let episodes = show.episodes[number] else {
+                        seasons.append(season)
+                        continue
                     }
-                    return season
+                    if show.ratedSeasons.contains(number) {
+                        seasons.append(season)
+                        episodeSeasons.append(["number": number, "episodes": episodes])
+                    } else {
+                        seasons.append(season.merging(["episodes": episodes]) { $1 })
+                    }
                 }
-                // A show row listing seasons only reaches those seasons, so the show's own rating goes in a row of
-                // its own.
-                guard show.isRated else { return [show.row.merging(["seasons": seasons]) { $1 }] }
-                var nested = show.row
-                nested["rating"] = nil
-                nested["seasons"] = seasons
-                return [show.row, nested]
+                var rows: [[String: Any]] = show.ownRow.map { [$0] } ?? []
+                for list in [seasons, episodeSeasons] where !list.isEmpty {
+                    rows.append(show.identity.merging(["seasons": list]) { $1 })
+                }
+                return rows
             }
         }
         return body

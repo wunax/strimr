@@ -14,10 +14,16 @@ struct RatingEditorTests {
 
     private let item = MediaItem.make(id: "movie", server: ServerIdentity(provider: .plex, id: "server"))
 
-    private func editor(rating: Int? = nil, writes: Writes, debounce: Duration = .seconds(60)) -> RatingEditor {
+    private func editor(
+        rating: Int? = nil,
+        writes: Writes,
+        shared: RatingWrites? = nil,
+        debounce: Duration = .seconds(60),
+    ) -> RatingEditor {
         RatingEditor(
             item: item,
             rating: rating.flatMap(UserRating.init(value:)),
+            writes: shared,
             debounce: debounce,
             onChange: { writes.shown.append($0?.value) },
         ) { rating in
@@ -129,6 +135,40 @@ struct RatingEditorTests {
         await editor.waitForWrites()
 
         #expect(editor.value == 6)
+    }
+
+    @Test func `an earlier failure does not undo a later write of the same rating`() async {
+        let writes = Writes()
+        writes.outcomes = [false, true, true]
+        let editor = editor(writes: writes)
+
+        for value in [6, 8, 6] {
+            editor.set(value)
+            editor.finish()
+        }
+        await editor.waitForWrites()
+
+        #expect(writes.values == [6, 8, 6])
+        #expect(editor.value == 6)
+    }
+
+    @Test func `a new editor writes after the one closed before it`() async {
+        let writes = Writes()
+        writes.outcomes = [false]
+        let shared = RatingWrites(confirmed: nil)
+        let first = editor(writes: writes, shared: shared)
+        first.set(6)
+        first.finish()
+
+        let second = editor(rating: 6, writes: writes, shared: shared)
+        second.set(8)
+        second.finish()
+        await second.waitForWrites()
+
+        #expect(writes.values == [6, 8])
+        // The first write failed, but a later one was asked: it must not show its fallback.
+        #expect(writes.shown == [6, 8])
+        #expect(!shared.isBusy)
     }
 }
 

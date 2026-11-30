@@ -163,6 +163,19 @@ struct TrackerRequestBodyTests {
         #expect((shows[1]["seasons"] as? [[String: Any]])?.count == 1)
     }
 
+    @Test func `a season rating stays apart from its rated episodes`() throws {
+        let body = try traktRatings([(TrackerFixtures.season(2), nil), (TrackerFixtures.episode(3, season: 2), nil)])
+
+        let shows = try #require(body["shows"] as? [[String: Any]])
+        #expect(shows.count == 2)
+        let season = try #require((shows[0]["seasons"] as? [[String: Any]])?.first)
+        #expect(season["number"] as? Int == 2)
+        #expect(season["episodes"] == nil)
+        let episodes = try #require((shows[1]["seasons"] as? [[String: Any]])?.first)
+        #expect(episodes["number"] as? Int == 2)
+        #expect((episodes["episodes"] as? [[String: Any]])?.first?["number"] as? Int == 3)
+    }
+
     @Test func `a rating is kept within the scale`() throws {
         let body = try traktRatings([(TrackerFixtures.movie, 14)])
 

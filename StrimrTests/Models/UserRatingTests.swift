@@ -17,6 +17,7 @@ struct UserRatingTests {
     @Test func `a server value is kept within five stars`() {
         #expect(UserRating(serverValue: 12)?.value == 10)
         #expect(UserRating(serverValue: 0.2)?.value == 1)
+        #expect(UserRating(serverValue: 1e20)?.value == 10)
     }
 
     @Test func `stars and server value follow the half stars`() throws {

@@ -90,7 +90,9 @@ final class MediaDetailViewModel {
     private var updatingFavoriteStatusIDs: Set<String> = []
     /// Ratings changed from this page, shown until the reloaded details carry them. 0 when cleared.
     private var userRatingByID: [String: Int] = [:]
-    @ObservationIgnored private var ratingWritesInFlight: [String: Int] = [:]
+    @ObservationIgnored private var ratingWritesByID: [String: RatingWrites] = [:]
+    /// Bumped by each kept rating, so details requested before it do not replace it with the older value.
+    @ObservationIgnored private var keptRatingCount = 0
     /// The rating control on screen, if any.
     var ratingEditor: RatingEditor?
     var ratingActionErrorMessage: String?
@@ -443,9 +445,13 @@ final class MediaDetailViewModel {
     func beginRating(for target: MediaItem? = nil) {
         let item = target ?? media.mediaItem
         guard canRate(item) else { return }
+        let writes = ratingWritesByID[item.id].flatMap { $0.isBusy ? $0 : nil }
+            ?? RatingWrites(confirmed: item.watchState.userRating)
+        ratingWritesByID[item.id] = writes
         ratingEditor = RatingEditor(
             item: item,
             rating: userRating(for: item),
+            writes: writes,
             onChange: { [weak self] rating in
                 self?.userRatingByID[item.id] = rating?.value ?? 0
             },
@@ -458,15 +464,9 @@ final class MediaDetailViewModel {
     /// A failed write leaves the shown rating to the editor, which reports the value it falls back to.
     private func commitRating(_ rating: UserRating?, for item: MediaItem) async -> Bool {
         ratingActionErrorMessage = nil
-        ratingWritesInFlight[item.id, default: 0] += 1
-        defer {
-            ratingWritesInFlight[item.id, default: 1] -= 1
-            if ratingWritesInFlight[item.id] == 0 {
-                ratingWritesInFlight[item.id] = nil
-            }
-        }
         switch await quickActions.setRating(rating, for: item) {
         case .succeeded:
+            keptRatingCount += 1
             confirmedActionCount += 1
             return true
         case .failed:
@@ -477,10 +477,12 @@ final class MediaDetailViewModel {
         }
     }
 
-    /// The reloaded details carry the server's ratings, except for a title still being rated.
-    private func dropSettledRatingOverrides() {
+    /// The reloaded details carry the server's ratings, except for a title still being rated, or for all of them
+    /// when a rating was kept after the details were requested.
+    private func dropSettledRatingOverrides(keptRatingCountAtRequest: Int) {
+        guard keptRatingCount == keptRatingCountAtRequest else { return }
         userRatingByID = userRatingByID.filter { id, _ in
-            id == ratingEditor?.item.id || ratingWritesInFlight[id] != nil
+            id == ratingEditor?.item.id || ratingWritesByID[id]?.isBusy == true
         }
     }
 
@@ -1372,6 +1374,7 @@ final class MediaDetailViewModel {
     }
 
     private func loadCommonDetails(preservingExistingContent: Bool) async {
+        let keptRatingCountAtRequest = keptRatingCount
         isLoading = true
         errorMessage = nil
         if !preservingExistingContent {
@@ -1408,7 +1411,7 @@ final class MediaDetailViewModel {
             let onDeck = await Self.playbackEpisode(requested: requestedEpisode, onDeck: content.onDeck)
             guard !Task.isCancelled else { return }
             hasAppliedDetails = true
-            dropSettledRatingOverrides()
+            dropSettledRatingOverrides(keptRatingCountAtRequest: keptRatingCountAtRequest)
             if let mapped = PlayableMediaItem(mediaItem: content.media) {
                 media = mapped
             }

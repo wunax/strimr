@@ -15,7 +15,9 @@ nonisolated struct UserRating: Hashable, Codable, Sendable {
     /// Nil when the server reports no rating.
     init?(serverValue: Double?) {
         guard let serverValue, serverValue.isFinite, serverValue > 0 else { return nil }
-        value = min(max(Int(serverValue.rounded()), Self.range.lowerBound), Self.range.upperBound)
+        // Bounded before the conversion, which traps on a value out of `Int`'s range.
+        let bounded = min(max(serverValue.rounded(), Double(Self.range.lowerBound)), Double(Self.range.upperBound))
+        value = Int(bounded)
     }
 
     var stars: Double {

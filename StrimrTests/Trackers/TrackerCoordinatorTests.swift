@@ -387,6 +387,21 @@ struct TrackerCoordinatorTests {
         #expect(queue.writes.isEmpty)
     }
 
+    @Test func `a rating resolved after a disconnect is dropped`() async throws {
+        let coordinator = await connected()
+        detail.items["series"] = TrackerFixtures.seriesItem()
+        detail.itemDelays = [.milliseconds(100)]
+
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 6), detail: detail)
+        await Task.yield()
+        await coordinator.disconnect(.trakt)
+        try await Task.sleep(for: .milliseconds(300))
+        await settle(coordinator)
+
+        #expect(queue.writes.isEmpty)
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+    }
+
     @Test func `no rating is sent while syncing is off`() async {
         let coordinator = await connected()
         coordinator.setEnabled(false, for: .trakt)

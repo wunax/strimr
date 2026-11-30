@@ -1,6 +1,35 @@
 import Foundation
 import Observation
 
+/// The rating writes of one title, shared by the editors opened on it one after another, so a closed editor's write
+/// never lands after a newer one.
+@MainActor
+final class RatingWrites {
+    /// The value the server last kept, which a failed write falls back to.
+    fileprivate(set) var confirmedValue: Int
+    fileprivate var lastWrite: Task<Void, Never>?
+    fileprivate var latestGeneration = 0
+    private(set) var unfinishedCount = 0
+
+    init(confirmed rating: UserRating?) {
+        confirmedValue = rating?.value ?? 0
+    }
+
+    var isBusy: Bool {
+        unfinishedCount > 0
+    }
+
+    fileprivate func start() -> Int {
+        unfinishedCount += 1
+        latestGeneration += 1
+        return latestGeneration
+    }
+
+    fileprivate func end() {
+        unfinishedCount -= 1
+    }
+}
+
 /// Edits one title's rating. A change is written once the user paused for `debounce`, so quick corrections make a
 /// single write; closing the control writes right away what is still pending.
 @MainActor
@@ -15,13 +44,11 @@ final class RatingEditor: Identifiable {
 
     /// The value last sent, or about to be.
     @ObservationIgnored private var committedValue: Int
-    /// The value the server last kept, which a failed write falls back to.
-    @ObservationIgnored private var confirmedValue: Int
+    @ObservationIgnored private let writes: RatingWrites
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private let onChange: (UserRating?) -> Void
     @ObservationIgnored private let commit: Commit
     @ObservationIgnored private var pendingWrite: Task<Void, Never>?
-    @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
     var id: MediaIdentity {
         item.identity
@@ -32,9 +59,11 @@ final class RatingEditor: Identifiable {
     }
 
     /// `onChange` receives each value shown, including the one a failed write falls back to; `commit` writes it.
+    /// `writes` carries the writes of an earlier editor of the same title that may not have finished.
     init(
         item: MediaItem,
         rating: UserRating?,
+        writes: RatingWrites? = nil,
         debounce: Duration = .milliseconds(600),
         onChange: @escaping (UserRating?) -> Void = { _ in },
         commit: @escaping Commit,
@@ -42,7 +71,7 @@ final class RatingEditor: Identifiable {
         self.item = item
         value = rating?.value ?? 0
         committedValue = rating?.value ?? 0
-        confirmedValue = rating?.value ?? 0
+        self.writes = writes ?? RatingWrites(confirmed: rating)
         self.debounce = debounce
         self.onChange = onChange
         self.commit = commit
@@ -83,28 +112,30 @@ final class RatingEditor: Identifiable {
 
     /// Waits for the writes started so far.
     func waitForWrites() async {
-        await lastWrite?.value
+        await writes.lastWrite?.value
     }
 
     private func write() {
         guard value != committedValue else { return }
         let target = value
         committedValue = target
-        let earlier = lastWrite
+        let writes = writes
+        let generation = writes.start()
+        let earlier = writes.lastWrite
         // Writes go out in order, so a slow one never lands after a later change. The task keeps the editor alive
         // after the control closed, so a failure still reaches `onChange`.
-        lastWrite = Task { [commit] in
+        writes.lastWrite = Task { [commit] in
             await earlier?.value
+            defer { writes.end() }
             if await commit(UserRating(value: target)) {
-                confirmedValue = target
+                writes.confirmedValue = target
                 return
             }
-            // An earlier write may have failed too, so fall back to what the server kept, not to the value before
-            // this write. A change made since then goes out on its own.
-            guard committedValue == target else { return }
-            committedValue = confirmedValue
+            // Only the latest write falls back, and to what the server kept: an earlier one may have failed too.
+            guard writes.latestGeneration == generation else { return }
+            committedValue = writes.confirmedValue
             if value == target {
-                value = confirmedValue
+                value = writes.confirmedValue
                 onChange(rating)
             }
         }
