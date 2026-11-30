@@ -61,6 +61,7 @@ struct MediaDetailView: View {
                             // The editions found belong to the page's title, not to a focused episode.
                             namesStandardEdition: !viewModel.otherEditions.isEmpty
                                 && heroMedia.id == viewModel.media.id,
+                            userRating: { bindableViewModel.userRating(for: $0) },
                         )
                         .frame(maxWidth: proxy.size.width * 0.60, alignment: .leading)
 
@@ -120,6 +121,7 @@ struct MediaDetailView: View {
             DetailSummaryView(media: media, logoPath: media.preferredLogoPath ?? seriesLogoPath)
         }
         .addToPlaylistPresentation(media: $mediaToAddToPlaylist, services: mediaServices)
+        .ratingPresentation($bindableViewModel.ratingEditor)
         .taskPresentation(item: $fileInfoMedia) { media in
             MediaFileInfoView(viewModel: bindableViewModel, targetMedia: media)
                 .frame(minWidth: 900, idealWidth: 1080, minHeight: 640, idealHeight: 760)
@@ -230,6 +232,23 @@ struct MediaDetailView: View {
         } message: {
             Text(bindableViewModel.favoriteActionErrorMessage ?? "")
         }
+        .alert(
+            "media.rating.error.title",
+            isPresented: Binding(
+                get: { bindableViewModel.ratingActionErrorMessage != nil },
+                set: {
+                    if !$0 {
+                        bindableViewModel.ratingActionErrorMessage = nil
+                    }
+                },
+            ),
+        ) {
+            Button("common.actions.done") {
+                bindableViewModel.ratingActionErrorMessage = nil
+            }
+        } message: {
+            Text(bindableViewModel.ratingActionErrorMessage ?? "")
+        }
     }
 
     private var contextualEpisode: MediaItem? {
@@ -293,6 +312,10 @@ struct MediaDetailView: View {
                 favoriteButton
             }
 
+            if viewModel.canRate {
+                rateButton
+            }
+
             moreActionsMenu
         }
         // Full width so moving up from the right side of a rail below still lands on an action.
@@ -341,6 +364,18 @@ struct MediaDetailView: View {
         .detailRoundButtonStyle()
         .disabled(viewModel.isLoading || viewModel.isLoadingFavoriteStatus || viewModel.isUpdatingFavoriteStatus)
         .accessibilityLabel(Text(viewModel.favoriteActionTitle))
+    }
+
+    private var rateButton: some View {
+        Button {
+            viewModel.beginRating()
+        } label: {
+            DetailRoundIcon(systemImage: viewModel.userRating == nil ? "star" : "star.fill")
+        }
+        .detailRoundButtonStyle()
+        .disabled(viewModel.isLoading)
+        .accessibilityLabel(Text("media.detail.action.rate"))
+        .accessibilityValue(Text(verbatim: UserRating.accessibilityValue(viewModel.userRating?.value ?? 0)))
     }
 
     private var shouldShowShuffleAction: Bool {
@@ -820,6 +855,14 @@ private struct EpisodeArtworkCard: View {
                     trackViewModel.isLoadingFavoriteStatus(for: episode)
                         || trackViewModel.isUpdatingFavoriteStatus(for: episode),
                 )
+            }
+
+            if trackViewModel.canRate(episode) {
+                Button {
+                    trackViewModel.beginRating(for: episode)
+                } label: {
+                    Label(MediaQuickAction.rate.title, systemImage: MediaQuickAction.rate.systemImage)
+                }
             }
 
             if trackViewModel.hasTrackSelection(for: episode.id) {

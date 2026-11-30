@@ -5,6 +5,26 @@ nonisolated struct TrackerAccountSettings: Codable, Equatable, Sendable {
     var isEnabled = true
     var excludedLibraries: Set<String> = []
     var needsReconnect = false
+    /// Ratings are opinions, often public on the profile, so they can be kept off a service that syncs the history.
+    var sendsRatings = true
+}
+
+nonisolated extension TrackerAccountSettings {
+    /// Settings saved by an earlier version lack the newer fields; they take their default instead of failing, which
+    /// would make the account look disconnected.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = TrackerAccountSettings()
+        try self.init(
+            username: container.decodeIfPresent(String.self, forKey: .username),
+            isEnabled: container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? defaults.isEnabled,
+            excludedLibraries: container.decodeIfPresent(Set<String>.self, forKey: .excludedLibraries)
+                ?? defaults.excludedLibraries,
+            needsReconnect: container.decodeIfPresent(Bool.self, forKey: .needsReconnect)
+                ?? defaults.needsReconnect,
+            sendsRatings: container.decodeIfPresent(Bool.self, forKey: .sendsRatings) ?? defaults.sendsRatings,
+        )
+    }
 }
 
 /// Per-profile tracker accounts: tokens in the secure store, everything else in `UserDefaults`.

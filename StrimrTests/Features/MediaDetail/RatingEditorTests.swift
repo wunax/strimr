@@ -1,0 +1,211 @@
+import Foundation
+@testable import Strimr
+import Testing
+
+@MainActor
+struct RatingEditorTests {
+    private final class Writes {
+        var values: [Int?] = []
+        var shown: [Int?] = []
+        var succeeds = true
+    }
+
+    private let item = MediaItem.make(id: "movie", server: ServerIdentity(provider: .plex, id: "server"))
+
+    private func editor(rating: Int? = nil, writes: Writes, debounce: Duration = .seconds(60)) -> RatingEditor {
+        RatingEditor(
+            item: item,
+            rating: rating.flatMap(UserRating.init(value:)),
+            debounce: debounce,
+            onChange: { writes.shown.append($0?.value) },
+        ) { rating, _ in
+            writes.values.append(rating?.value)
+            return writes.succeeds
+        }
+    }
+
+    @Test func `quick corrections make a single write once the control closes`() async {
+        let writes = Writes()
+        let editor = editor(writes: writes)
+
+        editor.set(6)
+        editor.set(7)
+        editor.set(8)
+        editor.finish()
+        await editor.waitForWrites()
+
+        #expect(writes.shown == [6, 7, 8])
+        #expect(writes.values == [8])
+    }
+
+    @Test func `a change is written after the pause`() async throws {
+        let writes = Writes()
+        let editor = editor(writes: writes, debounce: .milliseconds(10))
+
+        editor.set(4)
+        try await Task.sleep(for: .milliseconds(200))
+        await editor.waitForWrites()
+
+        #expect(writes.values == [4])
+    }
+
+    @Test func `closing without a change writes nothing`() async {
+        let writes = Writes()
+        let editor = editor(rating: 6, writes: writes)
+
+        editor.set(7)
+        editor.set(6)
+        editor.finish()
+        await editor.waitForWrites()
+
+        #expect(writes.values.isEmpty)
+    }
+
+    @Test func `clearing writes no rating`() async {
+        let writes = Writes()
+        let editor = editor(rating: 6, writes: writes)
+
+        editor.clear()
+        editor.finish()
+        await editor.waitForWrites()
+
+        #expect(writes.values == [nil])
+    }
+
+    @Test func `the value stays between unrated and five stars`() {
+        let editor = editor(writes: Writes())
+
+        editor.decrement()
+        #expect(editor.value == 0)
+        editor.set(14)
+        #expect(editor.value == 10)
+        editor.increment()
+        #expect(editor.value == 10)
+    }
+
+    @Test func `a failed write puts back the previous rating`() async {
+        let writes = Writes()
+        writes.succeeds = false
+        let editor = editor(rating: 4, writes: writes)
+
+        editor.set(9)
+        editor.finish()
+        await editor.waitForWrites()
+
+        #expect(editor.value == 4)
+    }
+}
+
+struct RatingStarsLayoutTests {
+    @Test(arguments: [
+        (-5.0, 1),
+        (0.0, 1),
+        (10.0, 1),
+        (30.0, 2),
+        (45.0, 2),
+        (55.0, 3),
+        (90.0, 4),
+        (210.0, 9),
+        (239.0, 10),
+        (500.0, 10),
+    ])
+    func `a point on the stars gives half or full stars`(x: Double, expected: Int) {
+        #expect(RatingStarsLayout.value(atX: x, starSize: 40, spacing: 10) == expected)
+    }
+}
+
+@MainActor
+struct MediaQuickActionsRatingTests {
+    private final class Calls {
+        var server: [Int?] = []
+        var trackers: [Int?] = []
+        var changes = 0
+    }
+
+    private struct Failure: Error {}
+
+    private func actions(
+        server: Bool = true,
+        trackers: Bool = false,
+        calls: Calls,
+        failing: Bool = false,
+    ) -> MediaQuickActions {
+        MediaQuickActions(
+            supportsFavorites: true,
+            setPlayed: { _, _ in },
+            setFavorite: { _, _ in },
+            ratings: MediaQuickActions.Ratings(
+                supportsServerRatings: server,
+                trackersAcceptRatings: { trackers },
+                setServerRating: { rating, _ in
+                    if failing {
+                        throw Failure()
+                    }
+                    calls.server.append(rating?.value)
+                },
+                notifyTrackers: { rating, _ in calls.trackers.append(rating?.value) },
+            ),
+            didChange: { calls.changes += 1 },
+        )
+    }
+
+    private let server = ServerIdentity(provider: .plex, id: "server")
+
+    @Test func `titles of a library can be rated, not clips`() {
+        let actions = actions(calls: Calls())
+
+        for type in [MediaKind.movie, .series, .season, .episode] {
+            #expect(actions.canRate(.make(id: "item", server: server, type: type)))
+        }
+        #expect(!actions.canRate(.make(id: "trailer", server: server, type: .clip)))
+    }
+
+    @Test func `nothing can be rated without the server or a tracker to keep it`() {
+        let item = MediaItem.make(id: "movie", server: server)
+
+        #expect(!actions(server: false, trackers: false, calls: Calls()).canRate(item))
+        #expect(actions(server: false, trackers: true, calls: Calls()).canRate(item))
+    }
+
+    @Test func `the menu offers rating`() {
+        let menu = actions(calls: Calls()).menuActions(for: .make(id: "movie", server: server), canDownload: false)
+
+        #expect(menu.contains(.rate))
+    }
+
+    @Test func `trackers receive the rating once the server kept it`() async {
+        let calls = Calls()
+
+        let outcome = await actions(trackers: true, calls: calls)
+            .setRating(UserRating(value: 7), for: .make(id: "movie", server: server))
+
+        #expect(outcome == .succeeded)
+        #expect(calls.server == [7])
+        #expect(calls.trackers == [7])
+        #expect(calls.changes == 1)
+    }
+
+    @Test func `trackers receive nothing when the server refused the rating`() async {
+        let calls = Calls()
+
+        let outcome = await actions(trackers: true, calls: calls, failing: true)
+            .setRating(UserRating(value: 7), for: .make(id: "movie", server: server))
+
+        guard case .failed = outcome else {
+            Issue.record("Expected a failure, got \(outcome)")
+            return
+        }
+        #expect(calls.trackers.isEmpty)
+    }
+
+    @Test func `without server ratings the rating goes to the trackers alone`() async {
+        let calls = Calls()
+
+        let outcome = await actions(server: false, trackers: true, calls: calls)
+            .setRating(nil, for: .make(id: "movie", server: server))
+
+        #expect(outcome == .succeeded)
+        #expect(calls.server.isEmpty)
+        #expect(calls.trackers == [nil])
+    }
+}

@@ -4,6 +4,12 @@ nonisolated struct TrackerQueuedWrite: Codable, Equatable, Identifiable, Sendabl
     enum Action: String, Codable, Sendable {
         case add
         case remove
+        case rate
+        case unrate
+
+        var isRating: Bool {
+            self == .rate || self == .unrate
+        }
     }
 
     var id = UUID()
@@ -12,15 +18,28 @@ nonisolated struct TrackerQueuedWrite: Codable, Equatable, Identifiable, Sendabl
     let action: Action
     let item: TrackerItem
     let watchedAt: Date?
+    /// 1 to 10, for `rate`.
+    var rating: Int?
     var attempts = 0
 
+    /// History and ratings are separate rows on the service: a watch must not replace a rating of the same title.
     var mergeKey: String {
-        [profileID, service.rawValue, item.rowKey].joined(separator: "|")
+        [profileID, service.rawValue, action.isRating ? "rating" : "history", item.rowKey].joined(separator: "|")
     }
 }
 
-/// History writes waiting to reach a tracker, so a failure does not lose a watch. Stored in `UserDefaults` rather than
-/// the offline database, which tvOS does not build.
+/// Decodes a stored write, or nothing for one an older or newer version wrote differently, so a single unknown entry
+/// does not empty the whole queue.
+private nonisolated struct StoredWrite: Decodable {
+    let write: TrackerQueuedWrite?
+
+    init(from decoder: Decoder) throws {
+        write = try? TrackerQueuedWrite(from: decoder)
+    }
+}
+
+/// History and rating writes waiting to reach a tracker, so a failure does not lose a watch. Stored in `UserDefaults`
+/// rather than the offline database, which tvOS does not build.
 @MainActor
 final class TrackerWriteQueue {
     static let maxCount = 500
@@ -34,7 +53,8 @@ final class TrackerWriteQueue {
     init(userDefaults: UserDefaults = .standard) {
         defaults = userDefaults
         writes = userDefaults.data(forKey: Self.storageKey)
-            .flatMap { try? JSONDecoder().decode([TrackerQueuedWrite].self, from: $0) } ?? []
+            .flatMap { try? JSONDecoder().decode([StoredWrite].self, from: $0) }?
+            .compactMap(\.write) ?? []
     }
 
     /// The latest intent about a remote row replaces the previous one: "watched" then "unwatched" leaves "unwatched".
@@ -68,6 +88,11 @@ final class TrackerWriteQueue {
             writes[index].attempts += 1
         }
         writes.removeAll { $0.attempts >= Self.maxAttempts }
+        save()
+    }
+
+    func removeRatings(profileID: String, service: TrackerService) {
+        writes.removeAll { $0.profileID == profileID && $0.service == service && $0.action.isRating }
         save()
     }
 

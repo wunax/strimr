@@ -18,6 +18,7 @@ struct MediaWatchState: Hashable, Sendable, Codable {
     var resumePosition: TimeInterval?
     var unplayedItemCount: Int?
     var isFavorite: Bool
+    var userRating: UserRating?
 
     static let empty = MediaWatchState(
         isPlayed: false,

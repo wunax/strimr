@@ -174,6 +174,19 @@ final class TrackerCoordinator {
         }
     }
 
+    /// Turning it off drops the ratings still waiting for this service; those already sent stay on it.
+    func setSendsRatings(_ sendsRatings: Bool, for service: TrackerService) {
+        updateSettings(service) { $0.sendsRatings = sendsRatings }
+        if !sendsRatings, let activeProfileID {
+            queue.removeRatings(profileID: activeProfileID, service: service)
+        }
+    }
+
+    /// A connected service of the active profile would receive a rating.
+    var acceptsRatings: Bool {
+        states.values.contains { $0.isConnected && $0.settings.isEnabled && $0.settings.sendsRatings }
+    }
+
     func setLibrary(_ libraryKey: String, isExcluded: Bool, for service: TrackerService) {
         updateSettings(service) { settings in
             if isExcluded {
@@ -315,6 +328,35 @@ final class TrackerCoordinator {
         }
     }
 
+    // MARK: - Ratings
+
+    /// Called once the server kept the rating, or right away when it keeps none. A nil rating clears it.
+    func rate(_ media: MediaItem, rating: UserRating?, detail: any MediaDetailService) {
+        let candidates = enabledBindings.filter {
+            store.settings($0.service, profileID: $0.profileID).sendsRatings
+        }
+        guard !candidates.isEmpty, [.movie, .series, .season, .episode].contains(media.type) else { return }
+        Task {
+            do {
+                let allowed = try await allowedBindings(candidates, media: media, detail: detail)
+                guard !allowed.isEmpty, let item = try await resolver.resolve(media, detail: detail) else { return }
+                queue.enqueue(allowed.map { binding in
+                    TrackerQueuedWrite(
+                        profileID: binding.profileID,
+                        service: binding.service,
+                        action: rating == nil ? .unrate : .rate,
+                        item: item,
+                        watchedAt: nil,
+                        rating: rating?.value,
+                    )
+                })
+                flushQueue()
+            } catch {
+                reportResolutionFailure(error)
+            }
+        }
+    }
+
     private func enqueue(
         _ media: [MediaItem],
         action: TrackerQueuedWrite.Action,
@@ -380,7 +422,11 @@ final class TrackerCoordinator {
 
     private func flush(_ binding: TrackerBinding) async {
         let pending = queue.pending(profileID: binding.profileID, service: binding.service)
-        for action in [TrackerQueuedWrite.Action.remove, .add] {
+        let sendsRatings = store.settings(binding.service, profileID: binding.profileID).sendsRatings
+        for action in [TrackerQueuedWrite.Action.remove, .add, .unrate, .rate] {
+            if action.isRating, !sendsRatings {
+                continue
+            }
             let writes = pending.filter { $0.action == action }
             for start in stride(from: 0, to: writes.count, by: Self.batchSize) {
                 guard canSend(to: binding) else { return }
@@ -394,6 +440,12 @@ final class TrackerCoordinator {
                         })
                     case .remove:
                         try await binding.client.removeFromHistory(batch.map(\.item))
+                    case .rate:
+                        try await binding.client.addRatings(batch.compactMap { write in
+                            write.rating.map { TrackerRatingEntry(item: write.item, rating: $0) }
+                        })
+                    case .unrate:
+                        try await binding.client.removeRatings(batch.map(\.item))
                     }
                     queue.remove(ids: ids)
                 } catch {

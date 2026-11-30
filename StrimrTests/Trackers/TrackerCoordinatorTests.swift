@@ -338,6 +338,90 @@ struct TrackerCoordinatorTests {
         #expect(clients.byService[.trakt]?.added.isEmpty == true)
     }
 
+    // MARK: - Ratings
+
+    @Test func `a rating reaches every connected service`() async {
+        let coordinator = await connected([.trakt, .simkl])
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        let expected = [TrackerRatingEntry(item: TrackerFixtures.movie, rating: 7)]
+        #expect(clients.byService[.trakt]?.rated == [expected])
+        #expect(clients.byService[.simkl]?.rated == [expected])
+    }
+
+    @Test func `a cleared rating is removed from the service`() async {
+        let coordinator = await connected()
+        detail.items["series"] = TrackerFixtures.seriesItem()
+
+        coordinator.rate(TrackerFixtures.seasonItem(number: 2), rating: nil, detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.unrated == [[TrackerFixtures.season(2)]])
+    }
+
+    @Test func `no rating is sent while syncing is off`() async {
+        let coordinator = await connected()
+        coordinator.setEnabled(false, for: .trakt)
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
+    @Test func `no rating is sent once sending ratings is off`() async {
+        let coordinator = await connected()
+        coordinator.setSendsRatings(false, for: .trakt)
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+        #expect(!coordinator.acceptsRatings)
+    }
+
+    @Test func `no rating is sent for an excluded library`() async {
+        let coordinator = await connected()
+        detail.library = "lib"
+        let key = TrackerCoordinator.libraryKey(server: TrackerFixtures.server, libraryID: "lib")
+        coordinator.setLibrary(key, isExcluded: true, for: .trakt)
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
+    @Test func `turning sending ratings off drops the waiting ratings but keeps the history`() async throws {
+        let coordinator = await connected()
+        let client = try #require(clients.byService[.trakt])
+        client.historyFailures = Array(repeating: URLError(.notConnectedToInternet), count: 4)
+        coordinator.setPlayed(true, item: TrackerFixtures.movieItem(), detail: detail)
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+        #expect(Set(queue.writes.map(\.action)) == [.add, .rate])
+
+        coordinator.setSendsRatings(false, for: .trakt)
+
+        #expect(queue.writes.map(\.action) == [.add])
+        #expect(coordinator.state(for: .trakt).settings.sendsRatings == false)
+    }
+
+    @Test func `the active profile accepts ratings once a service is connected`() async {
+        let coordinator = coordinator()
+        coordinator.activate(profileID: "p1")
+        #expect(!coordinator.acceptsRatings)
+
+        await coordinator.connect(.trakt, session: TrackerFixtures.session)
+
+        #expect(coordinator.acceptsRatings)
+    }
+
     // MARK: - Playback
 
     private func playback(

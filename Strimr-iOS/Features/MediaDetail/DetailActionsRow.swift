@@ -43,6 +43,10 @@ struct DetailActionsRow: View {
                 favoriteButton
             }
 
+            if viewModel.canRate {
+                rateButton
+            }
+
             if mediaServices.capabilities.downloads {
                 downloadButton
             }
@@ -219,7 +223,7 @@ struct DetailActionsRow: View {
         } label: {
             DetailRoundActionLabel(
                 title: "media.detail.action.favorite",
-                systemImage: viewModel.isFavorite ? "star.fill" : "star",
+                systemImage: viewModel.isFavorite ? "heart.fill" : "heart",
                 isActive: viewModel.isFavorite,
                 isLoading: viewModel.isLoadingFavoriteStatus || viewModel.isUpdatingFavoriteStatus,
             )
@@ -232,6 +236,25 @@ struct DetailActionsRow: View {
                 || isServerUnreachable,
         )
         .accessibilityLabel(Text(viewModel.favoriteActionTitle))
+    }
+
+    private var rateButton: some View {
+        Button {
+            viewModel.beginRating()
+        } label: {
+            DetailRoundActionLabel(
+                title: viewModel.userRating
+                    .map { "media.rating.short \($0.formattedStars)" } ?? "media.detail.action.rate",
+                systemImage: viewModel.userRating == nil ? "star" : "star.fill",
+                isActive: viewModel.userRating != nil,
+                isLoading: false,
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isLoading || isServerUnreachable)
+        .accessibilityLabel(Text("media.detail.action.rate"))
+        .accessibilityValue(Text(verbatim: UserRating.accessibilityValue(viewModel.userRating?.value ?? 0)))
+        .ratingPresentation($viewModel.ratingEditor)
     }
 
     private var downloadButton: some View {

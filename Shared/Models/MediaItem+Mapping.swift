@@ -69,6 +69,7 @@ extension MediaItem {
                 resumePosition: plexItem.viewOffset.map { TimeInterval($0) / 1000 },
                 unplayedItemCount: unplayedItemCount,
                 isFavorite: false,
+                userRating: UserRating(serverValue: plexItem.userRating),
             ),
             grandparentTitle: plexItem.grandparentTitle,
             parentTitle: plexItem.parentTitle,

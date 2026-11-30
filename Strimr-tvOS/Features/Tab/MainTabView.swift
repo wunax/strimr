@@ -151,7 +151,7 @@ struct MainTabView: View {
             }
 
             if settingsManager.interface.displayFavoritesTab {
-                Tab("tabs.favorites", systemImage: "star.fill", value: MainCoordinator.Tab.favorites) {
+                Tab("tabs.favorites", systemImage: "heart.fill", value: MainCoordinator.Tab.favorites) {
                     NavigationStack(path: coordinator.pathBinding(for: .favorites)) {
                         FavoritesView(
                             sessionManager: sessionManager,

@@ -1101,6 +1101,7 @@ extension MediaItem {
                 resumePosition: offset,
                 unplayedItemCount: watchState.unplayedItemCount,
                 isFavorite: watchState.isFavorite,
+                userRating: watchState.userRating,
             ),
             grandparentTitle: grandparentTitle,
             parentTitle: parentTitle,

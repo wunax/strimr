@@ -70,6 +70,11 @@ struct MediaDetailHeaderSection: View {
                         .foregroundStyle(.red)
                 }
 
+                if let ratingActionErrorMessage = viewModel.ratingActionErrorMessage {
+                    Label(ratingActionErrorMessage, systemImage: "exclamationmark.octagon.fill")
+                        .foregroundStyle(.red)
+                }
+
                 if let watchlistActionErrorMessage = viewModel.watchlistActionErrorMessage {
                     Label(watchlistActionErrorMessage, systemImage: "exclamationmark.octagon.fill")
                         .foregroundStyle(.red)
@@ -93,6 +98,7 @@ struct MediaDetailHeaderSection: View {
         .sensoryFeedback(.success, trigger: queuedDownloadCount)
         .sensoryFeedback(.error, trigger: viewModel.watchActionErrorMessage) { _, message in message != nil }
         .sensoryFeedback(.error, trigger: viewModel.favoriteActionErrorMessage) { _, message in message != nil }
+        .sensoryFeedback(.error, trigger: viewModel.ratingActionErrorMessage) { _, message in message != nil }
         .sheet(isPresented: $isShowingShowDownloadSheet) {
             NavigationStack {
                 ShowDownloadSelectionSheet(

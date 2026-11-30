@@ -88,6 +88,11 @@ final class MediaDetailViewModel {
     private var favoriteStatusByID: [String: Bool] = [:]
     private var loadingFavoriteStatusIDs: Set<String> = []
     private var updatingFavoriteStatusIDs: Set<String> = []
+    /// Ratings changed from this page, shown before the server answers. 0 when cleared.
+    private var userRatingByID: [String: Int] = [:]
+    /// The rating control on screen, if any.
+    var ratingEditor: RatingEditor?
+    var ratingActionErrorMessage: String?
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate()
     @ObservationIgnored private var hasLoadedDetails = false
     @ObservationIgnored private var hasAppliedDetails = false
@@ -410,6 +415,57 @@ final class MediaDetailViewModel {
             guard let self, !Task.isCancelled else { return }
             watchlistOptions = options
             isLoadingWatchlistStatus = false
+        }
+    }
+
+    // MARK: - Rating
+
+    var canRate: Bool {
+        canRate(media.mediaItem)
+    }
+
+    func canRate(_ item: MediaItem) -> Bool {
+        quickActions.canRate(item)
+    }
+
+    var userRating: UserRating? {
+        userRating(for: media.mediaItem)
+    }
+
+    func userRating(for item: MediaItem) -> UserRating? {
+        if let value = userRatingByID[item.id] {
+            return UserRating(value: value)
+        }
+        return item.watchState.userRating
+    }
+
+    func beginRating(for target: MediaItem? = nil) {
+        let item = target ?? media.mediaItem
+        guard canRate(item) else { return }
+        ratingEditor = RatingEditor(
+            item: item,
+            rating: userRating(for: item),
+            onChange: { [weak self] rating in
+                self?.userRatingByID[item.id] = rating?.value ?? 0
+            },
+            commit: { [weak self] rating, previous in
+                await self?.commitRating(rating, previous: previous, for: item) ?? false
+            },
+        )
+    }
+
+    private func commitRating(_ rating: UserRating?, previous: UserRating?, for item: MediaItem) async -> Bool {
+        ratingActionErrorMessage = nil
+        switch await quickActions.setRating(rating, for: item) {
+        case .succeeded:
+            confirmedActionCount += 1
+            return true
+        case .failed:
+            userRatingByID[item.id] = previous?.value ?? 0
+            ratingActionErrorMessage = String(localized: "media.rating.error.message")
+            return false
+        case .cancelled:
+            return true
         }
     }
 

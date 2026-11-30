@@ -348,6 +348,13 @@ protocol MediaFavoritesService: AnyObject {
 }
 
 @MainActor
+protocol MediaRatingService: AnyObject {
+    var supportsRatings: Bool { get }
+    /// A nil rating clears it.
+    func setRating(_ rating: UserRating?, media: MediaItem) async throws
+}
+
+@MainActor
 protocol MediaPlaylistService: AnyObject {
     func playlistEntries(id: String) async throws -> [PlaylistEntry]
     /// False for Plex smart playlists and for Jellyfin playlists another user owns.
@@ -536,6 +543,13 @@ protocol MediaManagementService: AnyObject {
     /// The settings offered as a choice in a list, labeled in the app's language by the server.
     func advancedSettings(itemID: String) async throws -> [ItemSetting]
     func updateAdvancedSetting(_ setting: ItemSetting, value: String, itemID: String) async throws
+}
+
+@MainActor
+final class UnsupportedMediaRatingService: MediaRatingService {
+    let supportsRatings = false
+
+    func setRating(_: UserRating?, media _: MediaItem) async throws {}
 }
 
 @MainActor

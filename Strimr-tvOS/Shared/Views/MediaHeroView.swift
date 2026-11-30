@@ -74,11 +74,14 @@ struct MediaHeroContentView: View {
     var namesStandardEdition = false
     /// Small label set right above the logo, such as why the home features the item.
     var eyebrow: String?
+    /// The user's own rating of the item, shown beside the public ones.
+    var userRating: ((MediaItem) -> UserRating?)?
 
     var body: some View {
         HeroContentTransitionView(item: media) { media in
             MediaHeroDetailsView(
                 media: media,
+                userRating: userRating?(media),
                 eyebrow: eyebrow,
                 logoPath: media.preferredLogoPath ?? fallbackLogoPath,
                 badges: badges ?? media.playbackResolutionLabel.map { [$0] } ?? [],
@@ -101,6 +104,7 @@ struct HeroLines: OptionSet {
 private struct MediaHeroDetailsView: View {
     @Environment(SettingsManager.self) private var settingsManager
     let media: MediaItem
+    let userRating: UserRating?
     let eyebrow: String?
     let logoPath: String?
     let badges: [String]
@@ -208,10 +212,13 @@ private struct MediaHeroDetailsView: View {
 
     @ViewBuilder
     private var ratingsLine: some View {
-        if !media.ratings.isEmpty {
+        if !media.ratings.isEmpty || userRating != nil {
             HStack(spacing: 16) {
                 ForEach(Array(media.ratings.enumerated()), id: \.offset) { _, rating in
                     MediaRatingLabel(rating: rating)
+                }
+                if let userRating {
+                    UserRatingLabel(rating: userRating)
                 }
             }
             .font(.facts)

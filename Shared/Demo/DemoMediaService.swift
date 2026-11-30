@@ -617,6 +617,7 @@
                 liveTV: service,
                 downloads: service,
                 authorization: service,
+                ratings: DemoRatingService(),
             )
         }
     }

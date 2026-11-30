@@ -875,6 +875,8 @@ nonisolated struct PlexItem: Codable, Equatable {
     let chapterSource: String?
     let primaryExtraKey: String?
     let ratingImage: String?
+    /// The user's own rating, 1 to 10.
+    let userRating: Double?
 
     // Show
     let index: Int?
@@ -927,7 +929,7 @@ nonisolated struct PlexItem: Codable, Equatable {
         case ratingKey, key, guid, librarySectionID, librarySectionTitle, type, title, editionTitle, summary, thumb,
              art, theme, year, viewOffset, lastViewedAt, addedAt, viewCount
         case originallyAvailableAt, duration, audienceRating, audienceRatingImage, contentRating
-        case contentRatingAge, tagline, slug, studio, rating, chapterSource, primaryExtraKey, ratingImage
+        case contentRatingAge, tagline, slug, studio, rating, chapterSource, primaryExtraKey, ratingImage, userRating
         case index, leafCount, viewedLeafCount, childCount
         case parentRatingKey, parentGuid, parentSlug, parentStudio, parentKey, parentTitle, parentThumb, parentYear
         case parentIndex, parentTheme
@@ -1007,6 +1009,7 @@ nonisolated extension PlexItem {
         chapterSource = container.decodePlexStringIfPresent(forKey: .chapterSource)
         primaryExtraKey = container.decodePlexStringIfPresent(forKey: .primaryExtraKey)
         ratingImage = container.decodePlexStringIfPresent(forKey: .ratingImage)
+        userRating = container.decodePlexDoubleIfPresent(forKey: .userRating)
 
         index = container.decodePlexIntIfPresent(forKey: .index)
         leafCount = container.decodePlexIntIfPresent(forKey: .leafCount)
