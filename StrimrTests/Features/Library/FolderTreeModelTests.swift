@@ -48,6 +48,21 @@ struct FolderTreeModelTests {
         #expect(model.rootItems == items)
     }
 
+    @Test func `pages shortened by a filter advance by the server offset`() async throws {
+        let items = (0 ..< 5).map { folder("/library/sections/1/folder?parent=\($0)", "Folder \($0)") }
+        let model = try FolderTreeModel(
+            rootEndpoint: #require(PlexEndpoint(key: rootKey)),
+            pageSize: 2,
+        ) { _, start, limit in
+            let window = items[min(start, items.count) ..< min(start + limit, items.count)]
+            return PlexAdvancedBrowsePage(items: Array(window.dropFirst()), totalCount: items.count, meta: nil)
+        }
+
+        await model.loadRoot()
+
+        #expect(model.rootItems == [items[1], items[3]])
+    }
+
     @Test func `a failed expansion collapses the folder`() async {
         let model = makeModel(listings: [rootKey: [folder(moviesKey, "Movies")]])
         await model.loadRoot()

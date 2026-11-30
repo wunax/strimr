@@ -16,6 +16,8 @@ struct ProfileDetailView: View {
     @State private var isConfirmingDeletion = false
     @State private var hasPresentedInitialConnection = false
     @State private var linkPendingRemoval: ProfileLink?
+    @State private var isUnlockingParentalControls = false
+    @State private var isEditingParentalControls = false
 
     private var profile: StrimrProfile? {
         sessionManager.profileStore.profile(id: profileID, accounts: sessionManager.accounts)
@@ -53,6 +55,14 @@ struct ProfileDetailView: View {
         }
         .taskPresentation(isPresented: $isEditingPIN) {
             ProfilePINSettingsView(profileID: profileID)
+        }
+        .parentalPINPrompt(isPresented: $isUnlockingParentalControls) {
+            isEditingParentalControls = true
+        }
+        .taskPresentation(isPresented: $isEditingParentalControls) {
+            TaskModalNavigationView {
+                ParentalControlsEditorView(profileID: profileID)
+            }
         }
         .confirmationDialog(
             linkPendingRemoval.map(title(of:)) ?? "",
@@ -118,6 +128,23 @@ struct ProfileDetailView: View {
                         }
                     }
                     .foregroundStyle(.primary)
+                }
+
+                Section {
+                    Button { isUnlockingParentalControls = true } label: {
+                        HStack {
+                            Text("parental.section.title")
+                            Spacer()
+                            Text(local.parentalControls == nil ? "parental.status.off" : "parental.status.on")
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                } footer: {
+                    Text("parental.section.footer")
                 }
             }
 
@@ -260,11 +287,12 @@ struct ProfilePINSettingsView: View {
         }
     }
 
-    private func save(_ pin: String) {
-        guard var updated = profile else { return }
+    private func save(_ pin: String) -> String? {
+        guard var updated = profile else { return nil }
         updated.pin = LocalProfilePIN(pin: pin)
         sessionManager.profileStore.updateLocalProfile(updated)
         dismiss()
+        return nil
     }
 
     private func removePIN() {

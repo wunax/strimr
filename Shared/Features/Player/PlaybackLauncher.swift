@@ -4,6 +4,7 @@ import Foundation
 protocol PlaybackPresenting: AnyObject {
     /// Player chosen in the settings for on-demand playback, nil for the built-in player.
     var externalPlayer: ExternalPlayer? { get }
+    var specialsOrder: SpecialsOrder { get }
     func showPlayer(
         for queue: PlaybackQueue,
         services: MediaServices,
@@ -46,6 +47,7 @@ struct PlaybackLauncher {
                 startingWith: ratingKey,
                 kind: type,
                 shuffle: shuffle,
+                specialsOrder: coordinator.specialsOrder,
             )
             queue.startOptions = startOptions
             await present(

@@ -14,6 +14,7 @@ struct DeepLinkProfileGateTests {
         active: String? = "local.anna",
         status: SessionManager.Status = .ready,
         awaited: String? = nil,
+        isChildActive: Bool = false,
     ) -> DeepLinkProfileGate.Decision {
         DeepLinkProfileGate.decide(
             reference: reference,
@@ -21,7 +22,13 @@ struct DeepLinkProfileGateTests {
             activeProfileID: active,
             status: status,
             awaitedProfileID: awaited,
+            isChildProfileActive: isChildActive,
         )
+    }
+
+    @Test func `a link leaving a child profile goes through the picker`() {
+        #expect(decide("Anna", active: "local.kids", isChildActive: true) == .askForPIN("local.anna"))
+        #expect(decide("Enfants", active: "local.kids", isChildActive: true) == .proceed)
     }
 
     @Test func `profiles match by id, then by name ignoring case and accents`() {

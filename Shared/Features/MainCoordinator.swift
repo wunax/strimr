@@ -454,6 +454,10 @@ final class MainCoordinator: ObservableObject, PlaybackPresenting {
         settingsManager.playback.resolvedExternalPlayer
     }
 
+    var specialsOrder: SpecialsOrder {
+        settingsManager.playback.specialsOrder
+    }
+
     func showPlayer(
         for queue: PlaybackQueue,
         services: MediaServices,

@@ -20,6 +20,11 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        ParentalSettingsLock { settings }
+            .background(Color("Background").ignoresSafeArea())
+    }
+
+    private var settings: some View {
         GeometryReader { geometry in
             HStack(alignment: .top, spacing: 36) {
                 SettingsSidebar(
@@ -167,7 +172,10 @@ struct SettingsView: View {
     }
 
     private var visibleCategories: [SettingsCategory] {
-        SettingsCategory.visible(canManageAccounts: sessionManager.canManageAccounts)
+        SettingsCategory.visible(
+            canManageAccounts: sessionManager.canManageAccounts,
+            isChildProfile: sessionManager.isChildProfileActive,
+        )
     }
 
     private var detail: some View {
@@ -226,6 +234,10 @@ struct SettingsView: View {
     @ViewBuilder
     private func categoryContent(_ category: SettingsCategory) -> some View {
         switch category {
+        case .parental:
+            if let profileID = sessionManager.activeProfile?.id {
+                ParentalControlsEditorView(profileID: profileID)
+            }
         case .accounts: TVAccountsSettingsView()
         case .profiles: TVProfilesSettingsView()
         case .playback: SettingsPlaybackView()

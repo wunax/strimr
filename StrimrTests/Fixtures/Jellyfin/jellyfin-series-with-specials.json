@@ -1,0 +1,63 @@
+[
+  {
+    "Id": "episode-s0e1",
+    "Name": "Mini 1",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 1,
+    "PremiereDate": "2024-01-07T00:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-s0e2",
+    "Name": "Mini 2",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 2,
+    "PremiereDate": "2024-01-14T00:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-s0e3",
+    "Name": "Undated Extra",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 3
+  },
+  {
+    "Id": "episode-s1e1",
+    "Name": "Episode 1",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 1,
+    "PremiereDate": "2024-01-07T15:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-s1e2",
+    "Name": "Episode 2",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 2,
+    "PremiereDate": "2024-01-14T15:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-s1e3",
+    "Name": "Episode 3",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 3,
+    "PremiereDate": "2024-01-21T15:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-s1e4",
+    "Name": "Episode 4",
+    "Type": "Episode",
+    "SeriesId": "series-1",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 4
+  }
+]
