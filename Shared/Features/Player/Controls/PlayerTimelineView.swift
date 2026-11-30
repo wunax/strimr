@@ -6,70 +6,52 @@ import SwiftUI
     import AppKit
 #endif
 
-struct PlayerTimelineView: View {
-    @Binding var position: Double
-    var duration: Double?
-    var bufferedAhead: Double
-    var playbackPosition: Double
-    var playbackRate: Float
-    var showsEndsAtTime: Bool
-    var chapters: [MediaChapter]
-    var showsChaptersOnTimeline: Bool
-    var skipSegments: [SkipSegment]
-    var scrubPreview: PlayerScrubPreview?
-    var onEditingChanged: (Bool) -> Void
-    /// Draws the scrub preview and chapter title above the timeline instead of inserting them, so a timeline laid out
-    /// among other controls keeps its height while scrubbing.
-    var floatsScrubDetails = false
-    /// Back during a tvOS scrub: the preview ends without seeking.
-    var onCancel: () -> Void = {}
-    /// Whether a swipe on the tvOS touch surface scrubs; the players allow it only while paused.
-    var swipesScrub = true
-    /// A tvOS swipe that does not scrub, which still counts as an interaction with the controls.
-    var onIdleSwipe: () -> Void = {}
-    @State private var isEditing = false
+#if !os(tvOS)
+    struct PlayerTimelineView: View {
+        @Binding var position: Double
+        var duration: Double?
+        var bufferedAhead: Double
+        var playbackPosition: Double
+        var playbackRate: Float
+        var showsEndsAtTime: Bool
+        var chapters: [MediaChapter]
+        var showsChaptersOnTimeline: Bool
+        var skipSegments: [SkipSegment]
+        var scrubPreview: PlayerScrubPreview?
+        var onEditingChanged: (Bool) -> Void
+        /// Draws the scrub preview and chapter title above the timeline instead of inserting them, so a timeline laid
+        /// out
+        /// among other controls keeps its height while scrubbing.
+        var floatsScrubDetails = false
+        @State private var isEditing = false
 
-    private var sliderUpperBound: Double {
-        max(duration ?? 0, position, playbackPosition, 1)
-    }
+        private var sliderUpperBound: Double {
+            max(duration ?? 0, position, playbackPosition, 1)
+        }
 
-    private var bufferedEnd: Double {
-        let bufferedPosition = playbackPosition + bufferedAhead
-        guard let duration else { return bufferedPosition }
-        return min(bufferedPosition, duration)
-    }
+        private var bufferedEnd: Double {
+            let bufferedPosition = playbackPosition + bufferedAhead
+            guard let duration else { return bufferedPosition }
+            return min(bufferedPosition, duration)
+        }
 
-    private var sliderBinding: Binding<Double> {
-        Binding(
-            get: {
-                min(position, sliderUpperBound)
-            },
-            set: { newValue in
-                position = newValue
-            },
-        )
-    }
+        private var sliderBinding: Binding<Double> {
+            Binding(
+                get: {
+                    min(position, sliderUpperBound)
+                },
+                set: { newValue in
+                    position = newValue
+                },
+            )
+        }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !floatsScrubDetails {
-                scrubDetails
-            }
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                if !floatsScrubDetails {
+                    scrubDetails
+                }
 
-            #if os(tvOS)
-                PlayerTimelineScrubberView(
-                    position: $position,
-                    upperBound: sliderUpperBound,
-                    duration: duration,
-                    bufferedEnd: bufferedEnd,
-                    chapters: timelineChapters,
-                    skipSegments: skipSegments,
-                    onEditingChanged: handleEditingChanged(_:),
-                    onCancel: handleCancel,
-                    swipesScrub: swipesScrub,
-                    onIdleSwipe: onIdleSwipe,
-                )
-            #else
                 ZStack {
                     PlayerSegmentedTimelineRail(
                         chapters: timelineChapters,
@@ -87,124 +69,117 @@ struct PlayerTimelineView: View {
                     )
                     .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 8)
                 }
-            #endif
 
-            HStack(alignment: .top) {
-                Text(elapsedText)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(remainingText)
-                    if showsEndsAtTime {
-                        TimelineView(.periodic(from: .now, by: 30)) { context in
-                            if let endsAtText = playerEndsAtText(
-                                position: position,
-                                duration: duration,
-                                playbackRate: playbackRate,
-                                now: context.date,
-                            ) {
-                                Text(endsAtText)
-                                    .font(.cardMetadata.monospacedDigit())
-                                    .foregroundStyle(.textSecondary)
+                HStack(alignment: .top) {
+                    Text(elapsedText)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(remainingText)
+                        if showsEndsAtTime {
+                            TimelineView(.periodic(from: .now, by: 30)) { context in
+                                if let endsAtText = playerEndsAtText(
+                                    position: position,
+                                    duration: duration,
+                                    playbackRate: playbackRate,
+                                    now: context.date,
+                                ) {
+                                    Text(endsAtText)
+                                        .font(.cardMetadata.monospacedDigit())
+                                        .foregroundStyle(.textSecondary)
+                                }
                             }
                         }
                     }
+                    .fixedSize()
                 }
-                .fixedSize()
-            }
-            .font(.facts.monospacedDigit())
-            .foregroundStyle(.textPrimary)
-            .videoTextShadow()
-        }
-        .overlay(alignment: .top) {
-            if floatsScrubDetails {
-                // A zero-height frame anchored at the bottom grows the details upward from the top of the timeline.
-                VStack(alignment: .leading, spacing: 10) {
-                    scrubDetails
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 0, alignment: .bottom)
-                .offset(y: -Self.floatingDetailsGap)
-                .allowsHitTesting(false)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 8)
-    }
-
-    /// Clears the vertical padding of the timeline and a tile drawn around it.
-    private static let floatingDetailsGap: CGFloat = 24
-
-    @ViewBuilder
-    private var scrubDetails: some View {
-        if isEditing,
-           let scrubPreview,
-           scrubPreview.image != nil
-        {
-            PlayerScrubPreviewRail(
-                preview: scrubPreview,
-                duration: sliderUpperBound,
-            )
-            .transition(.opacity)
-        }
-
-        if showsChaptersOnTimeline,
-           isEditing,
-           let chapter = chapter(at: position)
-        {
-            Text(chapter.displayTitle)
-                .font(.cardMetadata.weight(.semibold))
+                .font(.facts.monospacedDigit())
                 .foregroundStyle(.textPrimary)
                 .videoTextShadow()
+            }
+            .overlay(alignment: .top) {
+                if floatsScrubDetails {
+                    // A zero-height frame anchored at the bottom grows the details upward from the top of the timeline.
+                    VStack(alignment: .leading, spacing: 10) {
+                        scrubDetails
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 0, alignment: .bottom)
+                    .offset(y: -Self.floatingDetailsGap)
+                    .allowsHitTesting(false)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
+        }
+
+        /// Clears the vertical padding of the timeline and a tile drawn around it.
+        private static let floatingDetailsGap: CGFloat = 24
+
+        @ViewBuilder
+        private var scrubDetails: some View {
+            if isEditing,
+               let scrubPreview,
+               scrubPreview.image != nil
+            {
+                PlayerScrubPreviewRail(
+                    preview: scrubPreview,
+                    duration: sliderUpperBound,
+                )
                 .transition(.opacity)
+            }
+
+            if showsChaptersOnTimeline,
+               isEditing,
+               let chapter = chapter(at: position)
+            {
+                Text(chapter.displayTitle)
+                    .font(.cardMetadata.weight(.semibold))
+                    .foregroundStyle(.textPrimary)
+                    .videoTextShadow()
+                    .transition(.opacity)
+            }
+        }
+
+        private var elapsedText: String {
+            formatTime(position)
+        }
+
+        private var timelineChapters: [MediaChapter] {
+            showsChaptersOnTimeline ? chapters : []
+        }
+
+        private var remainingText: String {
+            guard let duration else { return "--:--" }
+            let remaining = max(duration - position, 0)
+            return "-\(formatTime(remaining))"
+        }
+
+        private func formatTime(_ seconds: Double) -> String {
+            let totalSeconds = max(Int(seconds.rounded()), 0)
+            let hours = totalSeconds / 3600
+            let minutes = (totalSeconds % 3600) / 60
+            let secs = totalSeconds % 60
+
+            if hours > 0 {
+                return String(format: "%d:%02d:%02d", hours, minutes, secs)
+            } else {
+                return String(format: "%02d:%02d", minutes, secs)
+            }
+        }
+
+        private func chapter(at time: Double) -> MediaChapter? {
+            chapters.first { $0.contains(time: time) }
+        }
+
+        private func handleEditingChanged(_ editing: Bool) {
+            withAnimation(Motion.crossfade) {
+                isEditing = editing
+            }
+            onEditingChanged(editing)
         }
     }
-
-    private var elapsedText: String {
-        formatTime(position)
-    }
-
-    private var timelineChapters: [MediaChapter] {
-        showsChaptersOnTimeline ? chapters : []
-    }
-
-    private var remainingText: String {
-        guard let duration else { return "--:--" }
-        let remaining = max(duration - position, 0)
-        return "-\(formatTime(remaining))"
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = max(Int(seconds.rounded()), 0)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        } else {
-            return String(format: "%02d:%02d", minutes, secs)
-        }
-    }
-
-    private func chapter(at time: Double) -> MediaChapter? {
-        chapters.first { $0.contains(time: time) }
-    }
-
-    private func handleCancel() {
-        withAnimation(Motion.crossfade) {
-            isEditing = false
-        }
-        onCancel()
-    }
-
-    private func handleEditingChanged(_ editing: Bool) {
-        withAnimation(Motion.crossfade) {
-            isEditing = editing
-        }
-        onEditingChanged(editing)
-    }
-}
+#endif
 
 func playerEndsAtText(
     position: Double,

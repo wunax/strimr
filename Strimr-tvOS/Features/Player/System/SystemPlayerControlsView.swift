@@ -113,7 +113,7 @@ struct SystemPlayerControlsView: View {
     }
 
     private func menuSections(for menu: SystemPlayerMenu) -> [PlayerMenuSection] {
-        state.menus?.sections(menu) ?? []
+        state.menus.sections(menu)
     }
 
     private func handleFocusChange(from previous: SystemPlayerFocus?, to current: SystemPlayerFocus?) {
@@ -252,46 +252,43 @@ struct SystemPlayerControlsView: View {
         .focusSection()
     }
 
-    @ViewBuilder
     private var buttons: some View {
-        if state.menus != nil {
-            HStack(spacing: 24) {
-                if state.live != nil {
-                    SystemPlayerActionButton(
-                        systemImage: "list.bullet",
-                        accessibilityLabel: String(localized: "livetv.player.channels"),
-                        action: actions.showLiveChannels,
-                    )
-                    .focused($focus, equals: .button(.channels))
-                }
-
-                SystemPlayerMenuButton(
-                    systemImage: "captions.bubble",
-                    accessibilityLabel: String(localized: "player.settings.subtitles"),
-                    menu: .subtitles,
-                    presentedMenu: $presentedMenu,
-                    showsIndicator: state.showsSubtitleOffsetIndicator,
+        HStack(spacing: 24) {
+            if state.live != nil {
+                SystemPlayerActionButton(
+                    systemImage: "list.bullet",
+                    accessibilityLabel: String(localized: "livetv.player.channels"),
+                    action: actions.showLiveChannels,
                 )
-                .focused($focus, equals: .button(.menu(.subtitles)))
-
-                SystemPlayerMenuButton(
-                    systemImage: "waveform",
-                    accessibilityLabel: String(localized: "player.settings.audio"),
-                    menu: .audio,
-                    presentedMenu: $presentedMenu,
-                )
-                .focused($focus, equals: .button(.menu(.audio)))
-
-                SystemPlayerMenuButton(
-                    systemImage: "ellipsis",
-                    accessibilityLabel: String(localized: "settings.title"),
-                    menu: .more,
-                    presentedMenu: $presentedMenu,
-                )
-                .focused($focus, equals: .button(.menu(.more)))
+                .focused($focus, equals: .button(.channels))
             }
-            .focusSection()
+
+            SystemPlayerMenuButton(
+                systemImage: "captions.bubble",
+                accessibilityLabel: String(localized: "player.settings.subtitles"),
+                menu: .subtitles,
+                presentedMenu: $presentedMenu,
+                showsIndicator: state.showsSubtitleOffsetIndicator,
+            )
+            .focused($focus, equals: .button(.menu(.subtitles)))
+
+            SystemPlayerMenuButton(
+                systemImage: "waveform",
+                accessibilityLabel: String(localized: "player.settings.audio"),
+                menu: .audio,
+                presentedMenu: $presentedMenu,
+            )
+            .focused($focus, equals: .button(.menu(.audio)))
+
+            SystemPlayerMenuButton(
+                systemImage: "ellipsis",
+                accessibilityLabel: String(localized: "settings.title"),
+                menu: .more,
+                presentedMenu: $presentedMenu,
+            )
+            .focused($focus, equals: .button(.menu(.more)))
         }
+        .focusSection()
     }
 
     @ViewBuilder
