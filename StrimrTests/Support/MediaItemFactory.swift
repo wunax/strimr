@@ -26,6 +26,7 @@ extension MediaItem {
         grandparentThumbPath: String? = nil,
         grandparentArtPath: String? = nil,
         parentThumbPath: String? = nil,
+        contentRating: String? = nil,
     ) -> MediaItem {
         MediaItem(
             id: id,
@@ -43,7 +44,7 @@ extension MediaItem {
             videoResolution: videoResolution,
             rating: nil,
             ratings: [],
-            contentRating: nil,
+            contentRating: contentRating,
             studio: nil,
             tagline: nil,
             thumbPath: thumbPath,

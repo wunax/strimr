@@ -17,7 +17,7 @@ struct UserMenuView: View {
                     Label("settings.title", systemImage: "gearshape.fill")
                 }
 
-                if !settingsManager.interface.displayDownloadsTab {
+                if !settingsManager.interface.displayDownloadsTab, !sessionManager.isChildProfileActive {
                     NavigationLink {
                         DownloadsView()
                     } label: {

@@ -5,6 +5,7 @@ struct ProfilesSettingsView: View {
     @Environment(SessionManager.self) private var sessionManager
     @State private var isCreatingProfile = false
     @State private var createdProfileID: String?
+    @State private var isChangingParentalPIN = false
 
     var body: some View {
         List {
@@ -35,8 +36,18 @@ struct ProfilesSettingsView: View {
                     Text("profiles.askOnLaunch.footer")
                 }
             }
+
+            if sessionManager.parentalPINStore.hasPIN {
+                Section {
+                    Button("parental.pin.change") { isChangingParentalPIN = true }
+                        .foregroundStyle(.primary)
+                }
+            }
         }
         .taskModalTitle("profiles.title")
+        .taskPresentation(isPresented: $isChangingParentalPIN) {
+            ParentalPINChangeView { isChangingParentalPIN = false }
+        }
         .taskPresentation(isPresented: $isCreatingProfile, style: .compactModal) {
             CreateLocalProfileView(
                 onCreate: { profile in
@@ -81,6 +92,7 @@ struct CreateLocalProfileView: View {
                 purpose: .define { entered in
                     pin = entered
                     isEnteringPIN = false
+                    return nil
                 },
                 onCancel: { isEnteringPIN = false },
             ) {

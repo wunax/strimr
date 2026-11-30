@@ -20,6 +20,7 @@ struct DeepLinkHandler {
         case serverUnavailable
         case notFound
         case channelNotFound
+        case blockedByParentalControls
 
         var message: String {
             switch self {
@@ -27,6 +28,7 @@ struct DeepLinkHandler {
             case .serverUnavailable: String(localized: "deepLinks.serverUnavailable")
             case .notFound: String(localized: "deepLinks.notFound")
             case .channelNotFound: String(localized: "deepLinks.channelNotFound")
+            case .blockedByParentalControls: String(localized: "parental.blocked.message")
             }
         }
     }
@@ -139,6 +141,7 @@ struct DeepLinkHandler {
             interface: interface,
             hasLiveTV: !registry.liveTVServices.isEmpty,
             hasExploreSources: exploreRegistry.hasConnectedSources,
+            isChildProfile: sessionManager.isChildProfileActive,
         )
         return isAvailable ? tab : .home
     }
@@ -148,8 +151,12 @@ struct DeepLinkHandler {
         interface: InterfaceSettings,
         hasLiveTV: Bool,
         hasExploreSources: Bool,
+        isChildProfile: Bool = false,
     ) -> Bool {
-        switch tab {
+        if isChildProfile, tab == .downloads || tab == .explore {
+            return false
+        }
+        return switch tab {
         case .home, .search, .libraries:
             true
         case .downloads:
@@ -188,6 +195,9 @@ struct DeepLinkHandler {
                 return .success((media, services))
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return .failure(.serverUnavailable) }
+                if error.isParentalBlock {
+                    return .failure(.blockedByParentalControls)
+                }
                 if error.isTransportFailure {
                     return .failure(.serverUnavailable)
                 }

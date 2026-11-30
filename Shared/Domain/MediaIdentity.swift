@@ -114,6 +114,23 @@ struct ProviderCapabilities: Codable, Equatable, Sendable {
     let topShelf: Bool
     let syncPlay: Bool
 
+    /// A child profile neither downloads nor searches subtitles, and its titles stay off the Top Shelf.
+    var restrictedForChildProfile: ProviderCapabilities {
+        ProviderCapabilities(
+            profiles: profiles,
+            multiServerSearch: multiServerSearch,
+            cloudWatchlist: false,
+            favorites: favorites,
+            remoteSubtitleSearch: false,
+            trickplay: trickplay,
+            skipSegments: skipSegments,
+            downloads: false,
+            sharePlay: sharePlay,
+            topShelf: false,
+            syncPlay: syncPlay,
+        )
+    }
+
     static let jellyfin = ProviderCapabilities(
         profiles: false,
         multiServerSearch: false,
