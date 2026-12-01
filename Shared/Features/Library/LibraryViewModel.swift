@@ -51,9 +51,6 @@ final class LibraryViewModel {
     func setHidden(_ library: Library, hidden: Bool) {
         settingsManager.updateLibraryPreferences(profileID: profileID) {
             $0.setHidden(library.identity, hidden: hidden)
-            if hidden {
-                $0.setPinned(library.identity, pinned: false)
-            }
         }
     }
 

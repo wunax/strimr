@@ -72,7 +72,7 @@ struct LibraryRecommendedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 ForEach(displayedHubs) { hub in
-                    if hub.hasItems {
+                    if hub.hasItems || hub.canShowViewAll {
                         MediaHubSection(title: hub.title, systemImage: HubIcon.systemImage(for: hub)) {
                             carousel(for: hub)
                         }
@@ -88,7 +88,7 @@ struct LibraryRecommendedView: View {
                 if let errorMessage = viewModel.errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                } else if !displayedHubs.contains(where: \.hasItems), !viewModel.isLoading {
+                } else if !displayedHubs.contains(where: { $0.hasItems || $0.canShowViewAll }), !viewModel.isLoading {
                     Text("common.empty.nothingToShow")
                         .foregroundStyle(.secondary)
                 }
