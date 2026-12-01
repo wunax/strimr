@@ -25,6 +25,9 @@
                     URLQueryItem(name: "reason", value: reason),
                 ],
                 method: "POST",
+                encodesPlusSign: true,
+                // Plex answers 401 when the server does not allow stopping playback; the sheet explains that.
+                recoversFromUnauthorized: false,
             )
         }
 
@@ -131,34 +134,56 @@
             )
         }
 
-        func bandwidth() async throws -> [PlexDashboardPoint] {
-            let rows = try await container("/statistics/bandwidth", query: liveQuery).objects("StatisticsBandwidth")
-            let local = String(localized: "plex.dashboard.local")
-            let remote = String(localized: "plex.dashboard.remote")
-            var sums: [String: PlexDashboardPoint] = [:]
+        func bandwidth(now: Date = Date()) async throws -> [PlexDashboardPoint] {
+            let rows = try await container("/statistics/bandwidth", query: liveQuery(now: now))
+                .objects("StatisticsBandwidth")
+            return Self.bandwidthPoints(
+                rows,
+                now: now,
+                local: String(localized: "plex.dashboard.local"),
+                remote: String(localized: "plex.dashboard.remote"),
+            )
+        }
+
+        /// Plex publishes a live sample only for seconds with traffic. Seconds without one become zero, from the
+        /// first sample through the last, and after the last one up to `idleDelay` before `now`: a sample can still
+        /// be on its way during that delay, so only the older seconds count as idle.
+        static func bandwidthPoints(
+            _ rows: [[String: Any]],
+            now: Date,
+            local: String,
+            remote: String,
+            idleDelay: TimeInterval = 10,
+        ) -> [PlexDashboardPoint] {
+            var sums: [Double: (local: Double, remote: Double)] = [:]
             for row in rows {
-                guard row.number("timespan") == 6, let at = row.number("at"),
+                guard row.number("timespan") == 6, let at = row.number("at")?.rounded(.down),
                       let bytes = row.number("bytes") else { continue }
-                let series = row.number("lan") == 1 ? local : remote
-                let key = "\(at)|\(series)"
                 // Plex's live bandwidth buckets cover one second. Bytes become megabits per second.
-                sums[key] = PlexDashboardPoint(
-                    date: Date(timeIntervalSince1970: at),
-                    series: series,
-                    value: (sums[key]?.value ?? 0) + max(0, bytes) * 8 / 1_000_000,
-                )
-            }
-            let dates = Set(sums.values.map(\.date)).sorted()
-            return dates.flatMap { date in
-                [local, remote].map { series in
-                    sums["\(date.timeIntervalSince1970)|\(series)"]
-                        ?? PlexDashboardPoint(date: date, series: series, value: 0)
+                let megabits = max(0, bytes) * 8 / 1_000_000
+                var sum = sums[at] ?? (0, 0)
+                if row.number("lan") == 1 {
+                    sum.local += megabits
+                } else {
+                    sum.remote += megabits
                 }
+                sums[at] = sum
+            }
+            guard let first = sums.keys.min(), let last = sums.keys.max() else { return [] }
+            let end = max(last, (now.timeIntervalSince1970 - idleDelay).rounded(.down))
+            // At most one live window of seconds, whatever the clocks of the server and the device say.
+            return stride(from: max(first, end - liveWindow), through: end, by: 1).flatMap { second in
+                let date = Date(timeIntervalSince1970: second)
+                let sum = sums[second] ?? (0, 0)
+                return [
+                    PlexDashboardPoint(date: date, series: local, value: sum.local),
+                    PlexDashboardPoint(date: date, series: remote, value: sum.remote),
+                ]
             }
         }
 
         func resources() async throws -> (cpu: [PlexDashboardPoint], memory: [PlexDashboardPoint]) {
-            let rows = try await container("/statistics/resources", query: liveQuery).objects("StatisticsResources")
+            let rows = try await container("/statistics/resources", query: liveQuery()).objects("StatisticsResources")
             let host = String(localized: "plex.dashboard.host")
             let process = String(localized: "plex.dashboard.process")
             var cpu: [PlexDashboardPoint] = []
@@ -218,10 +243,16 @@
             )
         }
 
-        private var liveQuery: [URLQueryItem] {
+        /// Seconds of live statistics the dashboard asks for.
+        private static let liveWindow: TimeInterval = 120
+
+        private func liveQuery(now: Date = Date()) -> [URLQueryItem] {
             [
                 URLQueryItem(name: "timespan", value: "6"),
-                URLQueryItem(name: "at>", value: String(Int(Date().addingTimeInterval(-120).timeIntervalSince1970))),
+                URLQueryItem(
+                    name: "at>",
+                    value: String(Int(now.addingTimeInterval(-Self.liveWindow).timeIntervalSince1970)),
+                ),
             ]
         }
 
