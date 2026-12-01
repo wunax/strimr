@@ -551,7 +551,7 @@ struct PlayerView: View {
                     PlayerBadge(badge.title)
                 }
                 if participatesInSharePlay, sharePlayCoordinator.isInSession {
-                    PlayerBadge(String(localized: "sharePlay.badge"))
+                    PlayerBadge(String(localized: "sharePlay.badge"), systemImage: "shareplay")
                 }
                 SleepTimerBadge(sleepTimer: sleepTimer, mediaKind: viewModel.media?.type)
                 PlayerIconButton(

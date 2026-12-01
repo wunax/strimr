@@ -21,12 +21,20 @@ struct PlayerBadge: View {
 }
 
 extension View {
-    /// Glass capsule of a small label shown over playing video, such as the video format or the sleep timer.
+    /// Plain label of a status shown over playing video, such as the video format or the sleep timer. Drawn like the
+    /// time labels, without glass: in the player, glass marks the controls, and a status in a glass capsule reads as a
+    /// button that does nothing.
     func playerBadgeStyle() -> some View {
         font(.badge)
             .foregroundStyle(.textPrimary)
-            .padding(.horizontal, 12)
+            .videoTextShadow()
+    }
+
+    /// Glass capsule of a status that is also a button, such as the sleep timer opening the settings.
+    func playerBadgeButtonSurface() -> some View {
+        padding(.horizontal, 12)
             .padding(.vertical, 8)
             .videoOverlayGlass()
+            .contentShape(Capsule(style: .continuous))
     }
 }

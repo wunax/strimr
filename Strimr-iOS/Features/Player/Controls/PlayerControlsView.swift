@@ -223,7 +223,7 @@ private struct PlayerAuxiliaryControlsRow: View {
     }
 
     private var badgesRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 16) {
             ForEach(badges) { badge in
                 PlayerBadge(badge.title, systemImage: badge.systemImage)
             }
@@ -268,7 +268,7 @@ private struct PlayerControlsHeader: View {
                 }
 
                 if isSharePlay {
-                    PlayerBadge(String(localized: "sharePlay.badge"))
+                    PlayerBadge(String(localized: "sharePlay.badge"), systemImage: "shareplay")
                 }
             }
 
@@ -277,6 +277,7 @@ private struct PlayerControlsHeader: View {
             if let sleepTimer, sleepTimer.isActive {
                 Button(action: onShowSettings) {
                     SleepTimerBadge(sleepTimer: sleepTimer, mediaKind: media?.type)
+                        .playerBadgeButtonSurface()
                 }
                 .buttonStyle(.plain)
             }
