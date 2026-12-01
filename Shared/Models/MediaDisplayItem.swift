@@ -75,8 +75,8 @@ enum MediaDisplayItem: Identifiable, Hashable, Codable {
         switch self {
         case let .playable(item):
             item.artPath
-        case .collection:
-            nil
+        case let .collection(item):
+            item.artPath
         case .playlist:
             nil
         }
@@ -143,8 +143,8 @@ enum MediaDisplayItem: Identifiable, Hashable, Codable {
         switch self {
         case let .playable(item):
             item.preferredArtPath
-        case .collection:
-            nil
+        case let .collection(item):
+            item.artPath
         case .playlist:
             nil
         }

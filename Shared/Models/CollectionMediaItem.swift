@@ -8,6 +8,7 @@ struct CollectionMediaItem: Identifiable, Hashable, Codable {
     let title: String
     let summary: String?
     let thumbPath: String?
+    let artPath: String?
     let childCount: Int?
     let minYear: String?
     let maxYear: String?
@@ -21,6 +22,7 @@ struct CollectionMediaItem: Identifiable, Hashable, Codable {
         title: String,
         summary: String?,
         thumbPath: String?,
+        artPath: String?,
         childCount: Int?,
         minYear: String?,
         maxYear: String?,
@@ -33,6 +35,7 @@ struct CollectionMediaItem: Identifiable, Hashable, Codable {
         self.title = title
         self.summary = summary
         self.thumbPath = thumbPath
+        self.artPath = artPath
         self.childCount = childCount
         self.minYear = minYear
         self.maxYear = maxYear
@@ -48,6 +51,7 @@ struct CollectionMediaItem: Identifiable, Hashable, Codable {
         title = try container.decode(String.self, forKey: .title)
         summary = try container.decodeIfPresent(String.self, forKey: .summary)
         thumbPath = try container.decodeIfPresent(String.self, forKey: .thumbPath)
+        artPath = try container.decodeIfPresent(String.self, forKey: .artPath)
         childCount = try container.decodeIfPresent(Int.self, forKey: .childCount)
         minYear = try container.decodeIfPresent(String.self, forKey: .minYear)
         maxYear = try container.decodeIfPresent(String.self, forKey: .maxYear)
@@ -71,6 +75,7 @@ extension CollectionMediaItem {
             title: plexItem.title,
             summary: plexItem.summary,
             thumbPath: plexItem.thumb,
+            artPath: plexItem.art,
             childCount: plexItem.childCount,
             minYear: plexItem.minYear?.value,
             maxYear: plexItem.maxYear?.value,

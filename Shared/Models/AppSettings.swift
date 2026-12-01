@@ -154,13 +154,41 @@ enum PosterSize: String, Codable, CaseIterable, Hashable {
         case .large: 1.2
         }
     }
+}
 
-    var gridCardWidth: CGFloat {
-        #if os(tvOS)
-            (200 * scale).rounded()
-        #else
-            (112 * scale).rounded()
-        #endif
+enum MovieLibraryCardStyle: String, Codable, CaseIterable, Hashable {
+    case portrait
+    case landscape
+
+    var title: String {
+        switch self {
+        case .portrait:
+            String(localized: "settings.interface.movieLibraryCards.portrait")
+        case .landscape:
+            String(localized: "settings.interface.movieLibraryCards.landscape")
+        }
+    }
+}
+
+enum MovieLibraryContentName: String, Codable, CaseIterable, Hashable {
+    case movies
+    case videos
+    case items
+
+    var title: String {
+        switch self {
+        case .movies: String(localized: "settings.interface.movieLibraryContent.movies")
+        case .videos: String(localized: "settings.interface.movieLibraryContent.videos")
+        case .items: String(localized: "settings.interface.movieLibraryContent.items")
+        }
+    }
+
+    func countLabel(_ count: Int) -> String {
+        switch self {
+        case .movies: String(localized: "media.labels.moviesCount \(count)")
+        case .videos: String(localized: "media.labels.videosCount \(count)")
+        case .items: String(localized: "media.labels.itemsCount \(count)")
+        }
     }
 }
 
@@ -670,6 +698,8 @@ struct InterfaceSettings: Codable, Equatable {
     var landscapeEpisodeArtwork = LandscapeEpisodeArtwork.episode
     var portraitEpisodeArtwork = PortraitEpisodeArtwork.series
     var libraryBrowseByKey: [String: LibraryBrowsePreferences] = [:]
+    var movieLibraryCardStyles: [String: MovieLibraryCardStyle] = [:]
+    var movieLibraryContentNames: [String: MovieLibraryContentName] = [:]
     var libraryDefaultLayout = LibraryDefaultLayout.automatic
     var posterSize = PosterSize.medium
     var themeMusicVolume = ThemeMusicVolume.off
@@ -679,6 +709,8 @@ struct InterfaceSettings: Codable, Equatable {
     var continueWatchingAction = ContinueWatchingAction.openDetails
     /// Jellyfin keeps Next Up apart; Plex already shows a single row.
     var mergesNextUpIntoContinueWatching = false
+    var combinesRecentlyAddedEpisodes = false
+    var hidesWatchedRecentlyAddedEpisodes = false
     var homeHero = HomeHeroSource.discover
     var homeHeroIncludesTrending = true
     var tabBarPlacement = TabBarPlacement.top
@@ -734,6 +766,14 @@ struct InterfaceSettings: Codable, Equatable {
             [String: LibraryBrowsePreferences].self,
             forKey: .libraryBrowseByKey,
         )) ?? [:]
+        movieLibraryCardStyles = (try? container.decode(
+            [String: MovieLibraryCardStyle].self,
+            forKey: .movieLibraryCardStyles,
+        )) ?? [:]
+        movieLibraryContentNames = (try? container.decode(
+            [String: MovieLibraryContentName].self,
+            forKey: .movieLibraryContentNames,
+        )) ?? [:]
         libraryDefaultLayout = (try? container.decode(
             LibraryDefaultLayout.self,
             forKey: .libraryDefaultLayout,
@@ -750,6 +790,14 @@ struct InterfaceSettings: Codable, Equatable {
         mergesNextUpIntoContinueWatching = try container.decodeIfPresent(
             Bool.self,
             forKey: .mergesNextUpIntoContinueWatching,
+        ) ?? false
+        combinesRecentlyAddedEpisodes = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .combinesRecentlyAddedEpisodes,
+        ) ?? false
+        hidesWatchedRecentlyAddedEpisodes = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .hidesWatchedRecentlyAddedEpisodes,
         ) ?? false
         homeHero = (try? container.decode(HomeHeroSource.self, forKey: .homeHero)) ?? .discover
         homeHeroIncludesTrending = try container.decodeIfPresent(Bool.self, forKey: .homeHeroIncludesTrending) ?? true

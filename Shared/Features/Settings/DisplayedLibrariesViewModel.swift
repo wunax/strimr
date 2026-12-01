@@ -47,11 +47,23 @@ final class DisplayedLibrariesViewModel {
         )
     }
 
+    func isDisplayed(_ library: Library) -> Bool {
+        !settingsManager.libraryPreferences(profileID: libraryStore.profileID).isHidden(library.identity)
+    }
+
     func moveLibrary(at index: Int, by offset: Int) {
         var ordered = libraries.map(\.identity)
         let destination = index + offset
         guard ordered.indices.contains(index), ordered.indices.contains(destination) else { return }
         ordered.insert(ordered.remove(at: index), at: destination)
+        settingsManager.updateLibraryPreferences(profileID: libraryStore.profileID) {
+            $0.setOrder(ordered)
+        }
+    }
+
+    func moveLibraries(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        var ordered = libraries.map(\.identity)
+        ordered.move(fromOffsets: offsets, toOffset: destination)
         settingsManager.updateLibraryPreferences(profileID: libraryStore.profileID) {
             $0.setOrder(ordered)
         }

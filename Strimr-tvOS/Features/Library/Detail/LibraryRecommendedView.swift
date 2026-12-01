@@ -71,7 +71,7 @@ struct LibraryRecommendedView: View {
     private var recommendedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
-                ForEach(viewModel.hubs) { hub in
+                ForEach(displayedHubs) { hub in
                     if hub.hasItems {
                         MediaHubSection(title: hub.title, systemImage: HubIcon.systemImage(for: hub)) {
                             carousel(for: hub)
@@ -99,6 +99,16 @@ struct LibraryRecommendedView: View {
         .scrollsFocusedRowToTop(focusedHubID)
     }
 
+    private var displayedHubs: [Hub] {
+        viewModel.hubs.compactMap {
+            RecentlyAddedEpisodes.displayHub(
+                $0,
+                combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+            )
+        }
+    }
+
     @ViewBuilder
     private func carousel(for hub: Hub) -> some View {
         if shouldUseLandscape(for: hub) {
@@ -121,12 +131,17 @@ struct LibraryRecommendedView: View {
     }
 
     private func shouldUseLandscape(for hub: Hub) -> Bool {
+        if viewModel.library.type == .movie,
+           settingsManager.movieCardStyle(for: viewModel.library) == .landscape
+        {
+            return true
+        }
         let identifier = hub.id.lowercased()
         return landscapeHubIdentifiers.contains { identifier.contains($0) }
     }
 
     private var defaultHeroMedia: MediaItem? {
-        for hub in viewModel.hubs where hub.hasItems {
+        for hub in displayedHubs where hub.hasItems {
             if let item = hub.items.compactMap(\.playableItem).first {
                 return item
             }

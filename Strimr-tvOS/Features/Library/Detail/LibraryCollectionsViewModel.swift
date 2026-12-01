@@ -17,11 +17,14 @@ final class LibraryCollectionsViewModel {
     var sectionCharacters: [SectionCharacter] = []
     var isLoading = false
     var errorMessage: String?
+    var mosaicItemsByCollectionID: [String: [MediaDisplayItem]] = [:]
     private var loadedPageStarts: Set<Int> = []
     private var loadingPageStarts: Set<Int> = []
+    private var loadingMosaicIDs: Set<String> = []
 
     @ObservationIgnored private let advancedService: (any PlexAdvancedLibraryService)?
     @ObservationIgnored private let service: any MediaLibraryService
+    @ObservationIgnored private let detailService: any MediaDetailService
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate()
     @ObservationIgnored private var commonItems: [MediaDisplayItem]?
     private let pageSize = 40
@@ -34,6 +37,7 @@ final class LibraryCollectionsViewModel {
         self.library = library
         advancedService = services.library as? any PlexAdvancedLibraryService
         service = services.library
+        detailService = services.detail
     }
 
     func load() async {
@@ -217,6 +221,20 @@ final class LibraryCollectionsViewModel {
         }
     }
 
+    func loadMosaic(for item: MediaDisplayItem) async {
+        guard case let .collection(collection) = item,
+              collection.thumbPath == nil || collection.artPath == nil,
+              collection.childCount != 0,
+              mosaicItemsByCollectionID[collection.id] == nil,
+              loadingMosaicIDs.insert(collection.id).inserted
+        else { return }
+        defer { loadingMosaicIDs.remove(collection.id) }
+
+        if let children = try? await detailService.collectionItems(id: collection.id), !children.isEmpty {
+            mosaicItemsByCollectionID[collection.id] = Array(children.prefix(4))
+        }
+    }
+
     private func resetState(error: String? = nil) {
         itemsByIndex = [:]
         totalItemCount = 0
@@ -226,6 +244,8 @@ final class LibraryCollectionsViewModel {
         loadedPageStarts = []
         loadingPageStarts = []
         commonItems = nil
+        mosaicItemsByCollectionID = [:]
+        loadingMosaicIDs = []
     }
 
     private func handleLoadError(_ message: String, reset: Bool, preservingExistingContent: Bool) {

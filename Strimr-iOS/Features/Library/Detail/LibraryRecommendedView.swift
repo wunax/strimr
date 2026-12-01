@@ -16,7 +16,7 @@ struct LibraryRecommendedView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ForEach(viewModel.hubs) { hub in
+                ForEach(displayedHubs) { hub in
                     if hub.hasItems {
                         MediaHubSection(
                             title: hub.title,
@@ -73,6 +73,16 @@ struct LibraryRecommendedView: View {
         .onChange(of: scenePhase) { _, newValue in
             guard newValue == .active else { return }
             Task { await viewModel.refreshIfNeeded() }
+        }
+    }
+
+    private var displayedHubs: [Hub] {
+        viewModel.hubs.compactMap {
+            RecentlyAddedEpisodes.displayHub(
+                $0,
+                combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+            )
         }
     }
 

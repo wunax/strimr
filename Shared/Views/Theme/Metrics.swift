@@ -192,6 +192,16 @@ enum LayoutMetrics {
             return CGSize(width: height * 16 / 9, height: height)
         }
     }
+
+    /// Uses the same dimensions as a carousel card. A grid may widen cards slightly to fill its row,
+    /// but the poster-size preference starts from one consistent visual size everywhere.
+    static func gridCardWidth(
+        for layout: MediaCarousel.Layout,
+        sizeClass: UserInterfaceSizeClass?,
+        posterScale: CGFloat,
+    ) -> CGFloat {
+        cardSize(for: layout, sizeClass: sizeClass, posterScale: posterScale).width.rounded()
+    }
 }
 
 /// Sizes of the Live TV guide grid.

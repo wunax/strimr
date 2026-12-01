@@ -5664,6 +5664,13 @@
         }
       }
     },
+    "library.browse.collections.ungrouped" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Autres" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "其他" } }
+      }
+    },
     "library.browse.filters.title" : {
       "localizations" : {
         "en" : {
@@ -11682,6 +11689,24 @@
         }
       }
     },
+    "media.labels.moviesCount %lld" : {
+      "localizations" : { "en" : { "variations" : { "plural" : {
+        "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld movie" } },
+        "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld movies" } }
+      } } } }
+    },
+    "media.labels.videosCount %lld" : {
+      "localizations" : { "en" : { "variations" : { "plural" : {
+        "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld video" } },
+        "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld videos" } }
+      } } } }
+    },
+    "media.labels.itemsCount %lld" : {
+      "localizations" : { "en" : { "variations" : { "plural" : {
+        "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld item" } },
+        "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld items" } }
+      } } } }
+    },
     "media.labels.elementsCount %lld" : {
       "localizations" : {
         "en" : {
@@ -11796,6 +11821,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "剩余 %@"
+          }
+        }
+      }
+    },
+    "media.labels.recentEpisodes %lld" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recent episode"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recent episodes"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld épisode récent"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld épisodes récents"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个最近剧集"
           }
         }
       }
@@ -24943,6 +25014,50 @@
         }
       }
     },
+    "settings.interface.libraries.cards.title" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Movie card shape" } } }
+    },
+    "settings.interface.libraries.contentName.title" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Content name" } } }
+    },
+    "settings.interface.movieLibraryContent.movies" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Movies" } } }
+    },
+    "settings.interface.movieLibraryContent.videos" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Videos" } } }
+    },
+    "settings.interface.movieLibraryContent.items" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Items" } } }
+    },
+    "settings.interface.libraries.displayed.title" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Display this library" } } }
+    },
+    "settings.interface.libraries.sidebarOrder" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Sidebar order" } } }
+    },
+    "settings.interface.libraries.sidebarOrder.footer" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose which displayed libraries appear in the sidebar, and arrange the checked libraries in the order you prefer." } } }
+    },
+    "settings.interface.libraries.configuration" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libraries"
+          }
+        }
+      }
+    },
+    "settings.interface.libraries.configuration.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The checkbox controls whether a library is displayed. For movie libraries, choose the card shape and content name; the arrows set the general library order."
+          }
+        }
+      }
+    },
     "settings.interface.displayCollections" : {
       "localizations" : {
         "en" : {
@@ -25739,6 +25854,176 @@
         }
       }
     },
+    "settings.interface.movieLibraryCards.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the card shape used when browsing each movie library."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez la forme des cartes utilisée pour parcourir chaque bibliothèque de films."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择浏览每个电影媒体库时使用的卡片形状。"
+          }
+        }
+      }
+    },
+    "settings.interface.movieLibraryCards.landscape" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landscape"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paysage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "横向"
+          }
+        }
+      }
+    },
+    "settings.interface.movieLibraryCards.portrait" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portrait"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portrait"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纵向"
+          }
+        }
+      }
+    },
+    "settings.interface.movieLibraryCards.section" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movie cards"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cartes de films"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电影卡片"
+          }
+        }
+      }
+    },
+    "settings.interface.movieLibraryCollections.groupBy" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Group by" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Regrouper par" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分组" } }
+      }
+    },
+    "settings.interface.movieLibraryCollections.hide" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Masquer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "隐藏" } }
+      }
+    },
+    "settings.interface.movieLibraryCollections.label %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ collections" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Collections %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@ 合集" } }
+      }
+    },
+    "settings.interface.movieLibraryCollections.show" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "显示" } }
+      }
+    },
+    "settings.interface.combineRecentlyAddedEpisodes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combine recently added episodes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regrouper les épisodes ajoutés récemment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并最近添加的剧集"
+          }
+        }
+      }
+    },
+    "settings.interface.combineRecentlyAddedEpisodes.footer" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Shows one card per series in Recently Added, with its recent and unwatched episode counts." } }
+      }
+    },
+    "settings.interface.hideWatchedRecentlyAddedEpisodes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide watched recently added episodes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les épisodes récents déjà regardés"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏已观看的最近剧集"
+          }
+        }
+      }
+    },
+    "settings.interface.hideWatchedRecentlyAddedEpisodes.footer" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Removes episodes you have already watched from Recently Added and from combined episode counts." } }
+      }
+    },
     "settings.interface.mergeNextUp" : {
       "localizations" : {
         "en" : {
@@ -25779,6 +26064,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅限 Jellyfin。接下来播放的剧集会并入继续观看。"
+          }
+        }
+      }
+    },
+    "settings.interface.recentlyAddedEpisodes.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combine TV episodes into one series card, or remove episodes you have already watched. Jellyfin can also merge Next Up into Continue Watching."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regroupez les épisodes TV dans une seule fiche de série ou masquez ceux déjà regardés. Jellyfin peut aussi fusionner À suivre dans Continuer à regarder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将电视节目合并为一张剧集卡片，或移除已观看的剧集。Jellyfin 还可将接下来播放合并到继续观看。"
           }
         }
       }

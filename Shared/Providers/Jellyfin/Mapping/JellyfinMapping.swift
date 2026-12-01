@@ -132,6 +132,7 @@ extension MediaDisplayItem {
                     title: media.title,
                     summary: media.summary,
                     thumbPath: media.thumbPath,
+                    artPath: media.artPath,
                     childCount: media.childCount,
                     minYear: nil,
                     maxYear: nil,

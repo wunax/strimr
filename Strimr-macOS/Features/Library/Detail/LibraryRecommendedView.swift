@@ -16,7 +16,7 @@ struct LibraryRecommendedView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ForEach(viewModel.hubs) { hub in
+                ForEach(displayedHubs) { hub in
                     if hub.hasItems {
                         MediaHubSection(
                             title: hub.title,
@@ -76,6 +76,16 @@ struct LibraryRecommendedView: View {
         }
     }
 
+    private var displayedHubs: [Hub] {
+        viewModel.hubs.compactMap {
+            RecentlyAddedEpisodes.displayHub(
+                $0,
+                combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+            )
+        }
+    }
+
     @ViewBuilder
     private func carousel(for hub: Hub) -> some View {
         if shouldUseLandscape(for: hub) {
@@ -96,6 +106,11 @@ struct LibraryRecommendedView: View {
     }
 
     private func shouldUseLandscape(for hub: Hub) -> Bool {
+        if viewModel.library.type == .movie,
+           settingsManager.movieCardStyle(for: viewModel.library) == .landscape
+        {
+            return true
+        }
         let identifier = hub.id.lowercased()
         return landscapeHubIdentifiers.contains { identifier.contains($0) }
     }

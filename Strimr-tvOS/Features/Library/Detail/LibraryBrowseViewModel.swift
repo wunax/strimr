@@ -19,6 +19,7 @@ final class LibraryBrowseViewModel {
     var controls: LibraryBrowseControlsViewModel
     var scrollResetID = 0
     private(set) var layout: LibraryBrowseLayout
+    let cardStyle: MovieLibraryCardStyle
     private(set) var showsFolderTree: Bool
     private(set) var folderTree: FolderTreeModel?
 
@@ -55,6 +56,7 @@ final class LibraryBrowseViewModel {
             for: library.type,
             defaultLayout: settingsManager.interface.libraryDefaultLayout,
         )
+        cardStyle = library.type == .movie ? settingsManager.movieCardStyle(for: library) : .portrait
         showsFolderTree = preferences.showsFolderTree ?? false
         browseSession.restoreQueryIfNeeded(preferences.jellyfinQuery)
         controls = LibraryBrowseControlsViewModel(

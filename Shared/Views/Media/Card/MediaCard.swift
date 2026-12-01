@@ -16,6 +16,8 @@ struct MediaCard: View {
     let size: CGSize
     let media: MediaDisplayItem
     let artworkKind: MediaImageViewModel.ArtworkKind
+    var mosaicItems: [MediaDisplayItem] = []
+    var secondaryLabelOverride: String?
     let showsLabels: Bool
     let onTap: () -> Void
 
@@ -54,11 +56,22 @@ struct MediaCard: View {
     }
 
     private var artwork: some View {
-        ItemArtworkView(
-            services: registry.services(for: media, scoped: scopedServices),
-            kind: artworkKind,
-            media: media,
-        )
+        Group {
+            if !usesMosaic {
+                ItemArtworkView(
+                    services: registry.services(for: media, scoped: scopedServices),
+                    kind: artworkKind,
+                    media: media,
+                )
+            } else {
+                ArtworkMosaicView(
+                    items: mosaicItems,
+                    artworkKind: artworkKind,
+                    registry: registry,
+                    scopedServices: scopedServices,
+                )
+            }
+        }
         .frame(width: size.width, height: size.height)
         .mediaArtworkStyle()
         .overlay(alignment: .topTrailing) {
@@ -71,6 +84,16 @@ struct MediaCard: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
             }
+        }
+    }
+
+    private var usesMosaic: Bool {
+        guard !mosaicItems.isEmpty else { return false }
+        switch artworkKind {
+        case .thumb, .cardThumb:
+            return media.preferredThumbPath == nil
+        case .art, .cardArt:
+            return media.preferredArtPath == nil
         }
     }
 
@@ -111,7 +134,10 @@ struct MediaCard: View {
     }
 
     private var secondaryLabel: String? {
-        media.cardSecondaryLabel(
+        if let secondaryLabelOverride {
+            return secondaryLabelOverride
+        }
+        return media.cardSecondaryLabel(
             remainingTime: remainingTimeLine == .secondary ? remainingTimeText : nil,
             spoilerProtection: settingsManager.interface.spoilerProtection,
         )
@@ -139,6 +165,41 @@ struct MediaCard: View {
         #else
             1
         #endif
+    }
+}
+
+private struct ArtworkMosaicView: View {
+    let items: [MediaDisplayItem]
+    let artworkKind: MediaImageViewModel.ArtworkKind
+    let registry: ServerRegistry
+    let scopedServices: MediaServices?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let cellWidth = proxy.size.width / 2
+            let cellHeight = proxy.size.height / 2
+            ForEach(0 ..< 4, id: \.self) { index in
+                Group {
+                    if index < items.count {
+                        let item = items[index]
+                        ItemArtworkView(
+                            services: registry.services(for: item, scoped: scopedServices),
+                            kind: artworkKind,
+                            media: item,
+                        )
+                    } else {
+                        Rectangle().fill(.surfaceSubtle)
+                    }
+                }
+                .frame(width: cellWidth, height: cellHeight)
+                .clipped()
+                .position(
+                    x: (CGFloat(index % 2) + 0.5) * cellWidth,
+                    y: (CGFloat(index / 2) + 0.5) * cellHeight,
+                )
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

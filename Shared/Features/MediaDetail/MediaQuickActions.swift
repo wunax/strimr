@@ -209,7 +209,9 @@ struct MediaQuickActions {
     }
 
     func canFavorite(_ item: MediaItem) -> Bool {
-        supportsFavorites && [.movie, .series, .season, .episode].contains(item.type)
+        supportsFavorites
+            && item.recentlyAddedEpisodeCount == nil
+            && [.movie, .series, .season, .episode].contains(item.type)
     }
 
     /// Series and seasons have no play entry: what to play first is only known once the detail page has loaded.
