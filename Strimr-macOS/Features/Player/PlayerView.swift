@@ -542,7 +542,7 @@ struct PlayerView: View {
 
     private var controls: some View {
         VStack {
-            HStack {
+            HStack(spacing: 16) {
                 if let media = viewModel.media {
                     titleButton(for: media)
                 }
