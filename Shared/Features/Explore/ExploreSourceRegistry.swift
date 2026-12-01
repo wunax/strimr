@@ -1,10 +1,19 @@
 import Foundation
 import Observation
 
+/// What the Explore tab needs to know about its sources.
+@MainActor
+protocol ExploreActiveSourceProvider: AnyObject {
+    var activeSource: (any ExploreSource)? { get }
+    var failedSources: Set<ExploreSourceID> { get }
+    var hasConnectedSources: Bool { get }
+    func retryFailedSources() async
+}
+
 /// The active profile's connected Explore sources, and the one the tab shows.
 @MainActor
 @Observable
-final class ExploreSourceRegistry {
+final class ExploreSourceRegistry: ExploreActiveSourceProvider {
     private(set) var sources: [any ExploreSource] = []
     /// Connected sources that could not be built, tried again by `retryFailedSources()`.
     private(set) var failedSources: Set<ExploreSourceID> = []
