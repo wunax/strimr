@@ -17,9 +17,7 @@ struct PlayerControlsBackground: View {
     }
 
     private static var topHeight: CGFloat {
-        #if os(tvOS)
-            200
-        #elseif os(macOS)
+        #if os(macOS)
             160
         #else
             180
@@ -27,9 +25,7 @@ struct PlayerControlsBackground: View {
     }
 
     private static var bottomHeight: CGFloat {
-        #if os(tvOS)
-            280
-        #elseif os(macOS)
+        #if os(macOS)
             240
         #else
             260

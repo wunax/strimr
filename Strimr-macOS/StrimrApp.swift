@@ -2,11 +2,13 @@ import SwiftUI
 
 @main
 struct StrimrApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var sessionManager: SessionManager
     @State private var settingsManager: SettingsManager
     @State private var downloadManager: DownloadManager
     @State private var libraryStore: LibraryStore
     @State private var seerrStore: SeerrStore
+    @State private var exploreRegistry: ExploreSourceRegistry
     @State private var appModel: AppModel
     @State private var sharePlayCoordinator: SharePlayCoordinator
     @State private var externalPlaybackCallbackRouter = ExternalPlaybackCallbackRouter()
@@ -42,17 +44,23 @@ struct StrimrApp: App {
         #endif
 
         _sessionManager = State(initialValue: sessionManager)
+        AppIntentsEnvironment.sessionManager = sessionManager
         _settingsManager = State(initialValue: settingsManager)
         _downloadManager = State(initialValue: DownloadManager(settingsManager: settingsManager))
-        _libraryStore = State(initialValue: LibraryStore(
+        let libraryStore = LibraryStore(sessionManager: sessionManager, settingsManager: settingsManager)
+        _libraryStore = State(initialValue: libraryStore)
+        AppIntentsEnvironment.libraryStore = libraryStore
+        #if DEBUG
+            let seerrStore = SeerrStore(userDefaults: demoStores?.defaults ?? .standard)
+        #else
+            let seerrStore = SeerrStore()
+        #endif
+        _seerrStore = State(initialValue: seerrStore)
+        _exploreRegistry = State(initialValue: ExploreSourceRegistry(
             sessionManager: sessionManager,
             settingsManager: settingsManager,
+            seerrStore: seerrStore,
         ))
-        #if DEBUG
-            _seerrStore = State(initialValue: SeerrStore(userDefaults: demoStores?.defaults ?? .standard))
-        #else
-            _seerrStore = State(initialValue: SeerrStore())
-        #endif
         _appModel = State(initialValue: AppModel(settingsManager: settingsManager))
         _sharePlayCoordinator = State(initialValue: SharePlayCoordinator(
             sessionManager: sessionManager,
@@ -68,6 +76,9 @@ struct StrimrApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1440, height: 900)
+        .commands {
+            GoCommands()
+        }
 
         Window("player.window.title", id: AppModel.playerWindowID) {
             configured(PlayerWindowView())
@@ -87,9 +98,11 @@ struct StrimrApp: App {
             .environment(downloadManager)
             .environment(libraryStore)
             .environment(seerrStore)
+            .environment(exploreRegistry)
             .environment(appModel)
             .environment(sharePlayCoordinator)
             .environment(OfflineCoordinator.shared)
             .environment(externalPlaybackCallbackRouter)
+            .environment(DeepLinkRouter.shared)
     }
 }

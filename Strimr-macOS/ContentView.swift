@@ -35,12 +35,14 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                sessionManager.sceneWillReturnFromBackground()
                 offlineCoordinator.availability.refresh()
                 registry.retryUnavailable()
             case .background:
+                sessionManager.sceneDidEnterBackground()
                 offlineCoordinator.evictCacheIfNeeded()
             case .inactive:
-                break
+                sessionManager.sceneWillReturnFromBackground()
             @unknown default:
                 break
             }
@@ -55,8 +57,16 @@ struct ContentView: View {
         .onChange(of: registry.connectedServices.map(ObjectIdentifier.init), initial: true) { _, _ in
             downloadManager.activateSession(services: registry.connectedServices)
         }
-        // This window takes the external player callbacks so the window group does not open a new one.
-        .onOpenURL { externalPlaybackCallbackRouter.receive($0) }
+        // This window takes the external player callbacks and links so the window group does not open a new one.
+        .onOpenURL { url in
+            if externalPlaybackCallbackRouter.receive(url) {
+                sessionManager.didReturnFromExternalPlayback()
+            } else {
+                DeepLinkRouter.shared.receive(url)
+            }
+        }
+        .appliesDeepLinkProfiles()
+        .continuesUserActivities()
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
 

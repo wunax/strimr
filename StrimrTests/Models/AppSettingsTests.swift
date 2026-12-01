@@ -11,6 +11,17 @@ struct AppSettingsTests {
         #expect(!settings.interface.displayPlaylists)
     }
 
+    @Test func `a Discover tab hidden before the rename stays hidden`() throws {
+        #expect(try !decode(#"{"interface":{"displaySeerrDiscoverTab":false}}"#).interface.displayExploreTab)
+        #expect(try decode(#"{"interface":{}}"#).interface.displayExploreTab)
+        #expect(try decode(#"{"interface":{"displaySeerrDiscoverTab":false,"displayExploreTab":true}}"#)
+            .interface.displayExploreTab)
+    }
+
+    @Test func `the Discover startup screen opens Explore`() throws {
+        #expect(try decode(#"{"interface":{"startupScreen":"discover"}}"#).interface.startupScreen == .explore)
+    }
+
     @Test func `theme music is off unless chosen`() throws {
         #expect(try decode(#"{"interface":{}}"#).interface.themeMusicVolume == .off)
         #expect(try decode(#"{"interface":{"themeMusicVolume":"loud"}}"#).interface.themeMusicVolume == .off)
@@ -360,6 +371,12 @@ struct AppSettingsTests {
         #expect(try !decode(#"{"playback":{"doubleTapToSeek":false}}"#).playback.doubleTapToSeek)
     }
 
+    @Test func `swipe for brightness and volume is on unless turned off`() throws {
+        #expect(try decode(#"{"playback":{"autoSkipIntros":true}}"#).playback.swipeForBrightnessAndVolume)
+        #expect(try !decode(#"{"playback":{"swipeForBrightnessAndVolume":false}}"#).playback
+            .swipeForBrightnessAndVolume)
+    }
+
     @Test func `subtitles on skip back are on unless turned off`() throws {
         #expect(try decode(#"{"playback":{"autoSkipIntros":true}}"#).playback.showSubtitlesOnSkipBack)
         #expect(try !decode(#"{"playback":{"showSubtitlesOnSkipBack":false}}"#).playback.showSubtitlesOnSkipBack)
@@ -368,6 +385,16 @@ struct AppSettingsTests {
     @Test func `automatic subtitle search stays off unless turned on`() throws {
         #expect(try !decode(#"{"playback":{"autoSkipIntros":true}}"#).playback.automaticSubtitleSearch)
         #expect(try decode(#"{"playback":{"automaticSubtitleSearch":true}}"#).playback.automaticSubtitleSearch)
+    }
+
+    @Test func `center click plays and pauses unless changed`() throws {
+        #expect(try decode(#"{"playback":{}}"#).playback.centerClickAction == .playPause)
+        #expect(try decode(#"{"playback":{"centerClickAction":"x"}}"#).playback.centerClickAction == .playPause)
+
+        var settings = AppSettings()
+        settings.playback.centerClickAction = .showControls
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.playback.centerClickAction == .showControls)
     }
 
     private func decode(_ json: String) throws -> AppSettings {

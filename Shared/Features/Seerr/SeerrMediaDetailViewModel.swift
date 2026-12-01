@@ -299,20 +299,10 @@ final class SeerrMediaDetailViewModel {
         await loadSeason(number: number)
     }
 
-    func seasonTitle(for season: SeerrSeason) -> String {
-        if let name = season.name, !name.isEmpty {
-            return name
-        }
-        if let number = season.seasonNumber {
-            return String(localized: "media.detail.season") + " \(number)"
-        }
-        return String(localized: "media.detail.season")
-    }
-
     func episodeLabel(for episode: SeerrEpisode) -> String? {
         let seasonNumber = episode.seasonNumber ?? selectedSeasonNumber
         guard let seasonNumber, let episodeNumber = episode.episodeNumber else { return nil }
-        return String(localized: "media.labels.seasonEpisode \(seasonNumber) \(episodeNumber)")
+        return String(localized: "media.labels.seasonEpisode \(String(seasonNumber)) \(String(episodeNumber))")
     }
 
     func episodeAirDateText(for episode: SeerrEpisode) -> String? {
@@ -380,7 +370,9 @@ final class SeerrMediaDetailViewModel {
 
         switch media.mediaType {
         case .movie:
-            return requestTypes.allSatisfy { isMediaAvailable(is4k: $0.is4k) }
+            return requestTypes.allSatisfy { type in
+                !SeerrMediaRequestAvailability.isMovieRequestable(media: media, is4k: type.is4k)
+            }
         case .tv:
             return requestTypes.allSatisfy { type in
                 let available = isMediaAvailable(is4k: type.is4k)

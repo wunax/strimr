@@ -39,7 +39,7 @@ struct MediaDetailView: View {
         @Bindable var bindableViewModel = viewModel
 
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
                 MediaDetailHeaderSection(
                     viewModel: bindableViewModel,
                     isSummaryExpanded: $isSummaryExpanded,
@@ -121,6 +121,7 @@ struct MediaDetailView: View {
         }
         .background(gradientBackground(for: bindableViewModel))
         .themeMusic(for: bindableViewModel.media.mediaItem)
+        .handoffMedia(bindableViewModel.media.mediaItem)
     }
 
     private func gradientBackground(for viewModel: MediaDetailViewModel) -> some View {

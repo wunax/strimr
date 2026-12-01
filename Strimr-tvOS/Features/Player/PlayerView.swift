@@ -39,8 +39,6 @@ struct PlayerView: View {
     @State private var timelinePosition = 0.0
     @State private var sheetPresentation = IsolatedSheetPresentation<PlayerSettingsSheet>()
     @State private var isSearchingSubtitles = false
-    @State private var settingsControl: PlayerSettingsControl?
-    @State private var settingsMenuFocusID: String?
     @State private var videoAreaSize = CGSize.zero
     @State private var settingsFocusGeneration = 0
     @State private var seekFeedback: SeekFeedback?
@@ -57,9 +55,7 @@ struct PlayerView: View {
     @State private var shouldPauseAfterMediaLoad = false
     @State private var isRecoveringServerAccess = false
     @State private var isShowingServerRecoveryAlert = false
-    @State private var isShowingInfoPanel = false
     @State private var isShowingLiveChannels = false
-    @State private var infoPanelTab = PlayerInfoTab.info
     @State private var serverRecoveryError: MediaServerAccessRecoveryError?
     @State private var lastReloadedServerAccessGeneration = -1
     @State private var nextEpisodePresentation = NextEpisodePresentation()
@@ -68,6 +64,13 @@ struct PlayerView: View {
     @State private var qualityNoticeMessage: String?
     @State private var activeAdjustmentBar: PlayerAdjustmentBar?
     @State private var showsPlaybackStatistics = false
+    @State private var isSystemMenuPresented = false
+    @State private var isShowingSystemTabs = false
+    @State private var autoScroll: PlayerAutoScroll?
+    /// Where playback stood when the last left or right press started, before its move command seeked.
+    @State private var arrowPressOrigin: Double?
+    /// Where the playhead stood when that press started: the previewed position while a swipe scrub runs.
+    @State private var arrowPressStart: Double?
     @FocusState private var focusedPlayerSurface: PlayerFocusTarget?
 
     private let controlsHideDelay: TimeInterval = 3.0
@@ -105,9 +108,6 @@ struct PlayerView: View {
                         .disabled(sheetPresentation.item != nil || activeAdjustmentBar != nil)
                         .accessibilityHidden(sheetPresentation.item != nil)
                         .opacity(sheetPresentation.item != nil ? 0 : 1)
-                }
-                .overlay(alignment: .bottom) {
-                    infoPanelOverlay
                 },
         )
 
@@ -163,6 +163,9 @@ struct PlayerView: View {
                 .task(id: automaticSubtitleSearchKey) {
                     await searchMissingSubtitle()
                 }
+                .task(id: autoScroll != nil) {
+                    await runAutoScroll()
+                }
                 .toast($automaticSubtitleToast),
         )
 
@@ -174,6 +177,7 @@ struct PlayerView: View {
                 .onChange(of: playerController.isPaused) { _, isPaused in
                     syncPlaybackState()
                     sleepTimer.handlePlaybackStateChange(isPaused: isPaused)
+                    handlePauseChangeForControls(isPaused: isPaused)
                 }
                 .onChange(of: playerController.isBuffering) { _, _ in
                     syncPlaybackState()
@@ -214,6 +218,8 @@ struct PlayerView: View {
                         focusedPlayerSurface = nil
                         return
                     }
+                    isShowingSystemTabs = false
+                    finishAutoScroll(commit: false)
 
                     focusHiddenControlsTarget(hasSkipOverlay: viewModel.activeSkipMarker != nil)
                 }
@@ -224,7 +230,7 @@ struct PlayerView: View {
                 .onChange(of: nextEpisodePresentation.isPresented) { _, isPresented in
                     guard isPresented else { return }
 
-                    hideInfoPanel()
+                    hideTabs()
                     hideControlsWorkItem?.cancel()
                     focusedPlayerSurface = nil
                     withAnimation(Motion.animation(Motion.controls, reduceMotion: reduceMotion)) {
@@ -237,7 +243,7 @@ struct PlayerView: View {
                             closeAdjustmentBar()
                         }
                         sheetPresentation.item = nil
-                        hideInfoPanel()
+                        hideTabs()
                         hideControlsWorkItem?.cancel()
                         focusedPlayerSurface = nil
                         withAnimation(Motion.animation(Motion.controls, reduceMotion: reduceMotion)) {
@@ -264,11 +270,6 @@ struct PlayerView: View {
                 .onChange(of: timelinePosition) { _, newValue in
                     guard isScrubbing else { return }
                     playerController.updateScrubPreview(to: newValue)
-                }
-                .onChange(of: viewModel.hasNavigableChapters) { _, hasChapters in
-                    if !hasChapters, infoPanelTab == .chapters {
-                        infoPanelTab = .info
-                    }
                 }
                 .onChange(of: viewModel.terminationMessage) { _, newValue in
                     guard let newValue else { return }
@@ -308,15 +309,10 @@ struct PlayerView: View {
                 ZStack {
                     if let sheet = sheetPresentation.item {
                         TVContextPanelView {
-                            ZStack {
-                                playbackSettingsSheet(sheet)
-                                    .id(sheet)
-                                    .transition(settingsPanelPageTransition(for: sheet))
-                            }
-                            .clipped()
+                            playbackSettingsSheet(sheet)
                         }
                         .transition(.move(edge: .trailing))
-                        .onExitCommand { navigateBackInSettingsPanel() }
+                        .onExitCommand { closeSettingsPanel() }
                         .onPlayPauseCommand { togglePlayPause() }
                     }
                 }
@@ -334,6 +330,8 @@ struct PlayerView: View {
             }
             .taskPresentation(isPresented: $isSearchingSubtitles, onDismiss: {
                 refreshTracks()
+                // The search opens straight from the subtitles menu: the focus goes back to its button.
+                settingsFocusGeneration += 1
             }) {
                 playbackSettingsSheet(.subtitleSearch)
             }
@@ -452,7 +450,158 @@ struct PlayerView: View {
     private var subtitleControlsInset: CGFloat {
         // The controls are hidden behind the settings panel, and would misrepresent the subtitle position.
         guard controlsVisible, !isShowingSubtitleAppearance else { return 0 }
-        return isShowingInfoPanel ? 440 : 380
+        return isShowingSystemTabs
+            ? PlayerControlsMetrics.expandedSubtitleInset
+            : PlayerControlsMetrics.subtitleInset
+    }
+
+    private var controlsState: PlayerControlsState {
+        PlayerControlsState(
+            media: viewModel.media,
+            isPaused: viewModel.isPaused,
+            badges: PlayerControlBadge.playback(
+                resolution: viewModel.media?.playbackResolutionLabel,
+                format: videoFormatBadge,
+            ),
+            duration: viewModel.duration,
+            bufferedAhead: viewModel.bufferedAhead,
+            bufferBasePosition: viewModel.position,
+            playbackRate: playbackRate,
+            showsEndsAtTime: settingsManager.playback.showEndsAtTime,
+            showsClock: settingsManager.playback.showClock,
+            isScrubbing: isScrubbing,
+            sleepTimer: sleepTimer,
+            chapters: viewModel.chapters,
+            showsChaptersOnTimeline: settingsManager.playback.showChaptersOnTimeline,
+            skipSegments: timelineSkipSegments,
+            scrubPreview: playerController.scrubPreview,
+            seekBackwardSeconds: settingsManager.playback.seekBackwardSeconds,
+            seekForwardSeconds: settingsManager.playback.seekForwardSeconds,
+            isSharePlay: sharePlayCoordinator.isInSession,
+            live: viewModel.isLivePlayback
+                ? PlayerLiveState(
+                    behindLiveSeconds: playerController.behindLiveSeconds,
+                    isAtLiveEdge: playerController.isAtLiveEdge,
+                    canSwitchPreviousChannel: viewModel.canSwitchToPreviousLiveChannel,
+                    canSwitchNextChannel: viewModel.canSwitchToNextLiveChannel,
+                )
+                : nil,
+            showsSubtitleOffsetIndicator: playerController.subtitleDelayMilliseconds != 0,
+            settingsFocusGeneration: settingsFocusGeneration,
+            isShowingPanel: sheetPresentation.item != nil || activeAdjustmentBar != nil,
+            menus: systemMenus,
+            tabs: canShowTabs
+                ? PlayerTabsContent(
+                    services: viewModel.artworkServices,
+                    queueItems: viewModel.queueItems,
+                    queueCurrentIndex: viewModel.queueCurrentIndex ?? 0,
+                    showsQueue: showsQueueTab,
+                )
+                : nil,
+            isShowingTabs: isShowingSystemTabs,
+            autoScroll: autoScroll,
+        )
+    }
+
+    private var systemMenus: PlayerSystemMenus {
+        PlayerSystemMenus { menu in
+            switch menu {
+            case .subtitles: systemSubtitlesMenu
+            case .audio: systemAudioMenu
+            case .more: systemMoreMenu
+            }
+        }
+    }
+
+    private var systemSubtitlesMenu: [PlayerMenuSection] {
+        PlayerMenus.subtitles(PlayerMenus.Subtitles(
+            tracks: settingsSubtitleTracks,
+            selectedTrackID: selectedSubtitleTrackID,
+            canSearch: viewModel.canSearchSubtitles,
+            canResetTrackSelections: viewModel.canResetRememberedTrackSelections,
+            sync: playerController.offsetMenuItem(.subtitles, burnsSubtitles: viewModel.burnsSubtitles),
+            appearance: subtitleAppearanceAvailability,
+            onSelect: selectSubtitleTrack(_:),
+            onSearch: { isSearchingSubtitles = true },
+            onResetTrackSelections: { viewModel.resetRememberedTrackSelections() },
+            onSync: openOffsetBar(_:),
+            onAppearance: { sheetPresentation.item = .subtitleAppearance },
+        ))
+    }
+
+    private var systemAudioMenu: [PlayerMenuSection] {
+        let playback = settingsManager.playback
+        return PlayerMenus.audio(PlayerMenus.Audio(
+            tracks: settingsAudioTracks,
+            selectedTrackID: selectedAudioTrackID,
+            nightMode: playback.nightMode,
+            dialogueBoost: playback.dialogueBoost,
+            isAudioShapingAvailable: playerController.isAudioShapingAvailable,
+            sync: playerController.offsetMenuItem(.audio, burnsSubtitles: viewModel.burnsSubtitles),
+            onSelect: selectAudioTrack(_:),
+            onToggleNightMode: { setNightMode(!settingsManager.playback.nightMode) },
+            onSelectDialogueBoost: selectDialogueBoost(_:),
+            onSync: openOffsetBar(_:),
+        ))
+    }
+
+    private var systemMoreMenu: [PlayerMenuSection] {
+        PlayerMenus.more(PlayerMenus.More(
+            isLive: viewModel.isLivePlayback,
+            playbackRate: playbackRate,
+            quality: viewModel.selectedQuality,
+            versions: viewModel.showsVersionSelection ? viewModel.versionOptions : [],
+            zoom: playerController.videoZoom,
+            fillScale: videoFillScale,
+            sleepTimerMode: sleepTimer.mode,
+            sleepTimerDeadline: sleepTimer.deadline,
+            sleepTimerModes: SleepTimerMode.available(
+                isLive: viewModel.isLivePlayback,
+                hasChapters: viewModel.hasNavigableChapters,
+            ),
+            mediaKind: viewModel.media?.type,
+            isSharePlay: sharePlayCoordinator.isInSession,
+            showsStatistics: showsPlaybackStatistics,
+            canSwitchPreviousChannel: viewModel.canSwitchToPreviousLiveChannel,
+            canSwitchNextChannel: viewModel.canSwitchToNextLiveChannel,
+            onSelectRate: selectPlaybackRate(_:),
+            onSelectQuality: { selectQuality($0) },
+            onSelectVersion: selectVersion(_:),
+            onSelectZoom: selectVideoZoom(_:),
+            onCustomZoom: openZoomBar,
+            onSelectSleepTimer: selectSleepTimer(_:),
+            onExtendSleepTimer: { sleepTimer.extend() },
+            onToggleStatistics: { showsPlaybackStatistics.toggle() },
+            onPreviousChannel: { switchLiveChannel(by: -1) },
+            onNextChannel: { switchLiveChannel(by: 1) },
+        ))
+    }
+
+    private var controlsActions: PlayerControlsActions {
+        PlayerControlsActions(
+            playPause: togglePlayPause,
+            seekBackward: { jump(by: -seekBackwardInterval) },
+            seekForward: { jump(by: seekForwardInterval) },
+            scrubbingChanged: handleScrubbing(editing:),
+            scrubbingCancelled: cancelScrubbing,
+            userInteraction: { showControls(temporarily: true) },
+            goLive: playerController.seekToLiveEdge,
+            showLiveChannels: {
+                controlsVisible = false
+                isShowingLiveChannels = true
+            },
+            menuPresentationChanged: handleSystemMenuPresentation(_:),
+            tabsPresentationChanged: handleSystemTabsPresentation(_:),
+            selectChapter: selectChapter(_:),
+            restartFromBeginning: restartFromBeginning,
+            selectQueueItem: selectQueueItem(at:),
+            arrowPressed: handleArrowPress(forward:),
+            arrowHeld: handleArrowHold(forward:),
+        )
+    }
+
+    private var controlsLayer: some View {
+        SystemPlayerControlsView(state: controlsState, actions: controlsActions, position: timelineBinding)
     }
 
     private var playerOverlay: some View {
@@ -461,95 +610,51 @@ struct PlayerView: View {
         let hasSkipOverlay = activeMarker != nil
 
         return ZStack {
-            if !controlsVisible, !isShowingInfoPanel, !isShowingLiveChannels, !hasSkipOverlay,
+            if !controlsVisible, !isShowingLiveChannels, !hasSkipOverlay,
                !sleepTimer.isPromptPresented
             {
                 Color.clear
                     .contentShape(Rectangle())
                     .focusable()
                     .focused($focusedPlayerSurface, equals: .controlsProxy)
-                    .onTapGesture {
-                        showControls(temporarily: true)
-                    }
+                    .onTapGesture(perform: handleHiddenControlsClick)
                     .onMoveCommand { direction in
                         handleMoveCommand(direction)
                     }
+                    .playerArrowHold(
+                        isEnabled: focusedPlayerSurface == .controlsProxy,
+                        onPress: handleArrowPress(forward:),
+                        onHold: handleArrowHold(forward:),
+                    )
             }
 
             if viewModel.isBuffering || isRecoveringServerAccess {
                 bufferingOverlay
             }
 
-            if showsPlaybackStatistics, !isShowingInfoPanel {
+            if showsPlaybackStatistics {
                 PlaybackStatisticsOverlay(controller: playerController, viewModel: viewModel)
-                    .padding(.top, controlsVisible ? 150 : 0)
+                    .padding(.top, controlsVisible ? PlayerControlsMetrics.statisticsTopInset : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .animation(Motion.animation(Motion.controls, reduceMotion: reduceMotion), value: controlsVisible)
                     .transition(.opacity)
             }
 
-            if controlsVisible, !isShowingInfoPanel {
-                PlayerControlsView(
-                    media: viewModel.media,
-                    isPaused: viewModel.isPaused,
-                    videoResolution: viewModel.media?.playbackResolutionLabel,
-                    videoFormatBadge: videoFormatBadge,
-                    position: timelineBinding,
-                    duration: viewModel.duration,
-                    bufferedAhead: viewModel.bufferedAhead,
-                    bufferBasePosition: viewModel.position,
-                    playbackRate: playbackRate,
-                    showsEndsAtTime: settingsManager.playback.showEndsAtTime,
-                    showsClock: settingsManager.playback.showClock,
-                    isScrubbing: isScrubbing,
-                    onShowAudioSettings: showAudioSettings,
-                    onShowSubtitleSettings: showSubtitleSettings,
-                    onShowSpeedSettings: showSpeedSettings,
-                    onShowSettings: showSettings,
-                    sleepTimer: sleepTimer,
-                    chapters: viewModel.chapters,
-                    showsChaptersOnTimeline: settingsManager.playback.showChaptersOnTimeline,
-                    skipSegments: timelineSkipSegments,
-                    scrubPreview: playerController.scrubPreview,
-                    onSeekBackward: { jump(by: -seekBackwardInterval) },
-                    onPlayPause: togglePlayPause,
-                    onSeekForward: { jump(by: seekForwardInterval) },
-                    seekBackwardSeconds: settingsManager.playback.seekBackwardSeconds,
-                    seekForwardSeconds: settingsManager.playback.seekForwardSeconds,
-                    onScrubbingChanged: handleScrubbing(editing:),
-                    skipMarkerTitle: skipTitle,
-                    onSkipMarker: activeMarker.map { marker in
-                        { skipMarker(to: marker) }
-                    },
-                    onUserInteraction: { showControls(temporarily: true) },
-                    isSharePlay: sharePlayCoordinator.isInSession,
-                    hasInfoPanel: canShowInfoPanel,
-                    onShowInfoPanel: showInfoPanel,
-                    isLive: viewModel.isLivePlayback,
-                    behindLiveSeconds: playerController.behindLiveSeconds,
-                    isAtLiveEdge: playerController.isAtLiveEdge,
-                    onGoLive: playerController.seekToLiveEdge,
-                    onShowLiveChannels: {
-                        controlsVisible = false
-                        isShowingLiveChannels = true
-                    },
-                    canSwitchPreviousChannel: viewModel.canSwitchToPreviousLiveChannel,
-                    canSwitchNextChannel: viewModel.canSwitchToNextLiveChannel,
-                    onPreviousChannel: { switchLiveChannel(by: -1) },
-                    onNextChannel: { switchLiveChannel(by: 1) },
-                    settingsControl: settingsControl,
-                    showsSubtitleOffsetIndicator: playerController.subtitleDelayMilliseconds != 0,
-                    settingsFocusGeneration: settingsFocusGeneration,
-                    isShowingPanel: sheetPresentation.item != nil || activeAdjustmentBar != nil,
-                )
-                .transition(.opacity)
+            if controlsVisible {
+                controlsLayer
+                    .transition(.opacity)
             }
 
-            if !controlsVisible, !isShowingInfoPanel, let activeMarker, let skipTitle {
+            if !controlsVisible, let activeMarker, let skipTitle {
                 skipOverlay(marker: activeMarker, title: skipTitle)
                     .onMoveCommand { direction in
                         handleSkipOverlayMoveCommand(direction)
                     }
+                    .playerArrowHold(
+                        isEnabled: focusedPlayerSurface == .skipOverlay,
+                        onPress: handleArrowPress(forward:),
+                        onHold: handleArrowHold(forward:),
+                    )
             }
 
             if let seekFeedback {
@@ -559,7 +664,7 @@ struct PlayerView: View {
             if let feedbackMessage {
                 PlayerFeedbackView(message: feedbackMessage, systemImage: feedbackSystemImage)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, controlsVisible ? 330 : 48)
+                    .padding(.bottom, controlsVisible ? PlayerControlsMetrics.feedbackBottomInset : 48)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .allowsHitTesting(false)
             }
@@ -602,28 +707,7 @@ struct PlayerView: View {
         .animation(Motion.animation(Motion.controls, reduceMotion: reduceMotion), value: pauseScreen.isPresented)
     }
 
-    @ViewBuilder
-    private var infoPanelOverlay: some View {
-        if isShowingInfoPanel, let media = viewModel.media {
-            PlayerInfoPanelView(
-                media: media,
-                services: viewModel.artworkServices,
-                queueItems: viewModel.queueItems,
-                queueCurrentIndex: viewModel.queueCurrentIndex ?? 0,
-                showsQueue: showsQueueTab,
-                chapters: viewModel.chapters,
-                currentPosition: viewModel.position,
-                selectedTab: $infoPanelTab,
-                onSelectQueueItem: selectQueueItem(at:),
-                onSelectChapter: selectChapter(_:),
-                onClose: hideInfoPanel,
-            )
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .onExitCommand(perform: hideInfoPanel)
-        }
-    }
-
-    private var canShowInfoPanel: Bool {
+    private var canShowTabs: Bool {
         viewModel.media != nil && !viewModel.isLivePlayback
     }
 
@@ -652,100 +736,8 @@ struct PlayerView: View {
     @ViewBuilder
     private func playbackSettingsSheet(_ sheet: PlayerSettingsSheet) -> some View {
         switch sheet {
-        case .audio:
-            PlayerTrackSelectionView(
-                titleKey: sheet.titleKey,
-                tracks: settingsAudioTracks,
-                selectedTrackID: selectedAudioTrackID,
-                showOffOption: false,
-                onSelect: selectAudioTrack(_:),
-                syncItem: playerController.offsetMenuItem(.audio, burnsSubtitles: viewModel.burnsSubtitles),
-                onSelectSync: openOffsetBar(_:),
-                audioEnhancements: PlayerAudioEnhancements(
-                    nightMode: settingsManager.playback.nightMode,
-                    dialogueBoost: settingsManager.playback.dialogueBoost,
-                    isAvailable: playerController.isAudioShapingAvailable,
-                    onToggleNightMode: { setNightMode(!settingsManager.playback.nightMode) },
-                    onShowDialogueBoost: { sheetPresentation.item = .dialogueBoost },
-                ),
-                initialOptionID: settingsMenuFocusID,
-            )
-        case .subtitle:
-            PlayerTrackSelectionView(
-                titleKey: sheet.titleKey,
-                tracks: settingsSubtitleTracks,
-                selectedTrackID: selectedSubtitleTrackID,
-                showOffOption: true,
-                onSelect: selectSubtitleTrack(_:),
-                onSearchSubtitles: viewModel.canSearchSubtitles
-                    ? { isSearchingSubtitles = true }
-                    : nil,
-                onResetTrackSelections: viewModel.canResetRememberedTrackSelections
-                    ? { viewModel.resetRememberedTrackSelections() }
-                    : nil,
-                syncItem: playerController.offsetMenuItem(.subtitles, burnsSubtitles: viewModel.burnsSubtitles),
-                onSelectSync: openOffsetBar(_:),
-                subtitleAppearance: subtitleAppearanceAvailability,
-                onShowSubtitleAppearance: { sheetPresentation.item = .subtitleAppearance },
-                initialOptionID: settingsMenuFocusID,
-            )
         case .subtitleAppearance:
             PlayerSubtitleAppearanceView(availability: subtitleAppearanceAvailability)
-        case .speed:
-            PlayerSpeedSelectionView(
-                selectedRate: playbackRate,
-                onSelect: selectPlaybackRate(_:),
-            )
-        case .settings:
-            PlayerSettingsMenuView(
-                qualityTitle: viewModel.isLivePlayback ? nil : viewModel.selectedQuality.title,
-                versionTitle: viewModel.showsVersionSelection
-                    ? viewModel.versionOptions.first(where: \.isSelected)?.title ?? ""
-                    : nil,
-                displayTitle: playerController.videoZoom.feedbackTitle(fillScale: videoFillScale),
-                sleepTimer: sleepTimer,
-                mediaKind: viewModel.media?.type,
-                initialOptionID: settingsMenuFocusID,
-                onShowQuality: { sheetPresentation.item = .quality },
-                onShowVersions: { sheetPresentation.item = .version },
-                onShowDisplay: { sheetPresentation.item = .display },
-                onShowSleepTimer: { sheetPresentation.item = .sleepTimer },
-                showsPlaybackStatistics: showsPlaybackStatistics,
-                onTogglePlaybackStatistics: { showsPlaybackStatistics.toggle() },
-            )
-        case .dialogueBoost:
-            PlayerDialogueBoostSelectionView(
-                selectedBoost: settingsManager.playback.dialogueBoost,
-                onSelect: selectDialogueBoost(_:),
-            )
-        case .quality:
-            PlayerQualitySelectionView(
-                selectedQuality: viewModel.selectedQuality,
-                onSelect: { selectQuality($0) },
-            )
-        case .version:
-            PlayerVersionSelectionView(
-                versions: viewModel.versionOptions,
-                onSelect: selectVersion(_:),
-            )
-        case .display:
-            PlayerDisplaySelectionView(
-                zoom: playerController.videoZoom,
-                fillScale: videoFillScale,
-                onSelect: selectVideoZoom(_:),
-                onShowZoom: openZoomBar,
-            )
-        case .sleepTimer:
-            PlayerSleepTimerSelectionView(
-                sleepTimer: sleepTimer,
-                modes: SleepTimerMode.available(
-                    isLive: viewModel.isLivePlayback,
-                    hasChapters: viewModel.hasNavigableChapters,
-                ),
-                mediaKind: viewModel.media?.type,
-                isAvailable: !sharePlayCoordinator.isInSession,
-                onSelect: selectSleepTimer(_:),
-            )
         case .subtitleSearch:
             if let services = viewModel.subtitleSearchServices {
                 SubtitleSearchView(
@@ -761,7 +753,9 @@ struct PlayerView: View {
     private func offsetBar(_ kind: PlaybackOffsetKind) -> some View {
         let alignment = PlayerOffsetBar.alignment(for: settingsManager.playback.subtitleVerticalPosition)
         let edge: Edge.Set = alignment == .top ? .top : .bottom
-        let inset: CGFloat = alignment == .top || !controlsVisible ? 40 : 380
+        let inset: CGFloat = alignment == .top || !controlsVisible
+            ? 40
+            : PlayerControlsMetrics.adjustmentBarBottomInset
         return PlayerOffsetBar(
             controller: playerController,
             kind: kind,
@@ -800,6 +794,10 @@ struct PlayerView: View {
     }
 
     private func togglePlayPause() {
+        if autoScroll != nil {
+            finishAutoScroll(commit: true)
+            return
+        }
         if sleepTimer.isPromptPresented {
             sleepTimer.pauseNow()
             return
@@ -811,51 +809,6 @@ struct PlayerView: View {
             return
         }
         showControls(temporarily: true)
-    }
-
-    private func showAudioSettings() {
-        refreshTracks()
-        settingsControl = .audio
-        settingsMenuFocusID = nil
-        sheetPresentation.item = .audio
-        showControls(temporarily: true)
-    }
-
-    private func showSubtitleSettings() {
-        refreshTracks()
-        settingsControl = .subtitle
-        settingsMenuFocusID = nil
-        sheetPresentation.item = .subtitle
-        showControls(temporarily: true)
-    }
-
-    private func showSpeedSettings() {
-        settingsControl = .speed
-        sheetPresentation.item = .speed
-        showControls(temporarily: true)
-    }
-
-    private func showSettings() {
-        settingsControl = .settings
-        settingsMenuFocusID = nil
-        sheetPresentation.item = .settings
-        showControls(temporarily: true)
-    }
-
-    /// Submenus enter and leave on the trailing side and their parent on the leading side,
-    /// so pushing and popping slide in opposite directions without tracking navigation state.
-    private func settingsPanelPageTransition(for sheet: PlayerSettingsSheet) -> AnyTransition {
-        let edge: Edge = sheet.parent == nil ? .leading : .trailing
-        return .move(edge: edge).combined(with: .opacity)
-    }
-
-    private func navigateBackInSettingsPanel() {
-        guard let sheet = sheetPresentation.item, let parent = sheet.parent else {
-            closeSettingsPanel()
-            return
-        }
-        settingsMenuFocusID = sheet.rawValue
-        sheetPresentation.item = parent
     }
 
     private func configureSleepTimer() {
@@ -978,6 +931,10 @@ struct PlayerView: View {
     }
 
     private func handleExitCommand() {
+        if autoScroll != nil {
+            finishAutoScroll(commit: false)
+            return
+        }
         if dismissPauseScreen() {
             return
         }
@@ -990,17 +947,12 @@ struct PlayerView: View {
             return
         }
         if sheetPresentation.item != nil {
-            navigateBackInSettingsPanel()
+            closeSettingsPanel()
             return
         }
         if nextEpisodePresentation.isPresented {
             nextEpisodePresentation.cancel()
             dismissPlayer(force: true)
-            return
-        }
-
-        if isShowingInfoPanel {
-            hideInfoPanel()
             return
         }
 
@@ -1018,39 +970,40 @@ struct PlayerView: View {
         dismissPlayer(force: true)
     }
 
+    private func restartFromBeginning() {
+        playerController.seek(to: 0)
+        viewModel.position = 0
+        timelinePosition = 0
+        if playerController.isPaused {
+            playerController.resume()
+        }
+        hideTabs()
+    }
+
     private func selectChapter(_ chapter: MediaChapter) {
         playerController.seek(to: chapter.startTime)
         viewModel.position = chapter.startTime
         timelinePosition = chapter.startTime
-        hideInfoPanel()
+        hideTabs()
     }
 
-    private func showInfoPanel() {
-        guard canShowInfoPanel else { return }
-
-        hideControlsWorkItem?.cancel()
-        focusedPlayerSurface = nil
-        infoPanelTab = .info
-        withAnimation(Motion.animation(Motion.panel, reduceMotion: reduceMotion)) {
-            isShowingInfoPanel = true
-        }
+    private func showTabs() {
+        guard canShowTabs else { return }
+        isShowingSystemTabs = true
+        showControls(temporarily: false)
     }
 
-    private func hideInfoPanel() {
-        guard isShowingInfoPanel else { return }
-        withAnimation(Motion.animation(Motion.panel, reduceMotion: reduceMotion)) {
-            isShowingInfoPanel = false
-        }
-        DispatchQueue.main.async {
-            showControls(temporarily: true)
-        }
+    private func hideTabs() {
+        guard isShowingSystemTabs else { return }
+        isShowingSystemTabs = false
+        showControls(temporarily: true)
     }
 
     private func selectQueueItem(at index: Int) {
         guard let currentIndex = viewModel.queueCurrentIndex,
               index != currentIndex
         else {
-            hideInfoPanel()
+            hideTabs()
             return
         }
 
@@ -1059,7 +1012,7 @@ struct PlayerView: View {
             shouldResumeFromOffset: true,
         ) else { return }
 
-        hideInfoPanel()
+        hideTabs()
         Task {
             await startPlayback(using: nextViewModel)
         }
@@ -1306,6 +1259,88 @@ struct PlayerView: View {
         }
     }
 
+    private var canAutoScroll: Bool {
+        !viewModel.isLivePlayback
+            && (viewModel.duration ?? 0) > 0
+            && sheetPresentation.item == nil
+            && activeAdjustmentBar == nil
+            && !isShowingSystemTabs
+            && !isSystemMenuPresented
+            && !isShowingLiveChannels
+            && !nextEpisodePresentation.isPresented
+            && !sleepTimer.isPromptPresented
+    }
+
+    private func handleArrowPress(forward: Bool) {
+        if autoScroll != nil {
+            autoScroll?.press(forward: forward)
+        } else {
+            arrowPressOrigin = playerController.seekOrigin
+            arrowPressStart = isScrubbing ? timelinePosition : playerController.seekOrigin
+        }
+    }
+
+    /// The press that started the hold already jumped or stepped; the fast forward starts from before it.
+    private func handleArrowHold(forward: Bool) {
+        guard autoScroll == nil, canAutoScroll else { return }
+        let origin = arrowPressOrigin ?? playerController.seekOrigin
+        let start = arrowPressStart ?? origin
+        seekFeedbackWorkItem?.cancel()
+        seekFeedback = nil
+        playerController.pause()
+        if !isScrubbing {
+            isScrubbing = true
+            playerController.beginScrubPreviewing(at: start)
+        }
+        timelinePosition = start
+        autoScroll = PlayerAutoScroll(origin: origin, forward: forward)
+        showControls(temporarily: false)
+    }
+
+    private func runAutoScroll() async {
+        let clock = ContinuousClock()
+        var last = clock.now
+        while !Task.isCancelled, let autoScroll {
+            try? await Task.sleep(for: .milliseconds(33))
+            guard !Task.isCancelled, let duration = viewModel.duration else { return }
+            let now = clock.now
+            // Time spent with the app suspended must not move the playhead on resume.
+            let elapsed = min((now - last) / .seconds(1), 0.1)
+            timelinePosition = autoScroll.advance(
+                timelinePosition,
+                by: elapsed,
+                upperBound: duration,
+            )
+            last = now
+        }
+    }
+
+    /// Plays from the reached position, or from where the fast forward started when cancelled.
+    private func finishAutoScroll(commit: Bool) {
+        guard let autoScroll else { return }
+        endAutoScrollSession()
+        let target = commit ? timelinePosition : autoScroll.origin
+        playerController.seek(to: target)
+        viewModel.position = target
+        timelinePosition = target
+        playerController.resume()
+    }
+
+    private func endAutoScrollSession() {
+        autoScroll = nil
+        arrowPressOrigin = nil
+        arrowPressStart = nil
+        isScrubbing = false
+        playerController.endScrubPreviewing()
+    }
+
+    private func cancelScrubbing() {
+        isScrubbing = false
+        playerController.endScrubPreviewing()
+        timelinePosition = viewModel.position
+        scheduleControlsHide()
+    }
+
     private func startPlaybackIfNeeded(url: URL?) {
         guard let url, activePlaybackURL != url else { return }
 
@@ -1501,7 +1536,8 @@ struct PlayerView: View {
             && !isVoiceOverEnabled
             && !isSearchingSubtitles
             && sheetPresentation.item == nil
-            && !isShowingInfoPanel
+            && !isShowingSystemTabs
+            && !isSystemMenuPresented
             && activeAdjustmentBar == nil
             && viewModel.activeSkipMarker == nil
             && !nextEpisodePresentation.isPresented
@@ -1514,6 +1550,38 @@ struct PlayerView: View {
             && viewModel.launchNotice == nil
     }
 
+    private func handlePauseChangeForControls(isPaused: Bool) {
+        if isPaused {
+            guard !pauseScreen.isPresented, !isShowingLiveChannels,
+                  activeAdjustmentBar != .zoom
+            else { return }
+            showControls(temporarily: false)
+        } else if controlsVisible {
+            scheduleControlsHide()
+        }
+    }
+
+    private func handleHiddenControlsClick() {
+        let result = PlayerCenterClickResult.resolve(
+            setting: settingsManager.playback.centerClickAction,
+            hasContextualAction: viewModel.activeSkipMarker != nil,
+            isPauseScreenPresented: pauseScreen.isPresented,
+        )
+        switch result {
+        case .activateContextualAction:
+            if let marker = viewModel.activeSkipMarker {
+                skipMarker(to: marker)
+            }
+        case .resumeFromPauseScreen:
+            _ = dismissPauseScreen()
+            playerController.resume()
+        case .togglePlayPause:
+            togglePlayPause()
+        case .showControls:
+            showControls(temporarily: true)
+        }
+    }
+
     /// Returns whether the pause screen was visible, in which case the input only dismisses it.
     private func dismissPauseScreen() -> Bool {
         guard pauseScreen.registerInteraction() else { return false }
@@ -1521,9 +1589,31 @@ struct PlayerView: View {
         return true
     }
 
+    private func handleSystemTabsPresentation(_ isPresented: Bool) {
+        guard isShowingSystemTabs != isPresented else { return }
+        isShowingSystemTabs = isPresented
+        if isPresented {
+            hideControlsWorkItem?.cancel()
+        } else {
+            scheduleControlsHide()
+        }
+    }
+
+    private func handleSystemMenuPresentation(_ isPresented: Bool) {
+        isSystemMenuPresented = isPresented
+        if isPresented {
+            hideControlsWorkItem?.cancel()
+        } else {
+            scheduleControlsHide()
+        }
+    }
+
     private func scheduleControlsHide() {
         hideControlsWorkItem?.cancel()
-        guard sheetPresentation.item == nil, activeAdjustmentBar == nil else { return }
+        // The controls stay up for the whole pause, until the pause screen takes their place.
+        guard sheetPresentation.item == nil, activeAdjustmentBar == nil, !playerController.isPaused,
+              !isScrubbing, !isSystemMenuPresented, !isShowingSystemTabs
+        else { return }
 
         let workItem = DispatchWorkItem {
             withAnimation(Motion.animation(Motion.controls, reduceMotion: reduceMotion)) {
@@ -1605,25 +1695,16 @@ struct PlayerView: View {
     }
 
     private func skipOverlay(marker: SkipSegment, title: String) -> some View {
-        VStack {
-            Spacer()
-            HStack {
-                Spacer()
-                SkipMarkerButton(title: title) {
-                    skipMarker(to: marker)
-                }
-                .focused($focusedPlayerSurface, equals: .skipOverlay)
-            }
-            .padding(.horizontal, 40)
-            .padding(.bottom, 40)
+        SystemPlayerContextualAction(title: title) {
+            skipMarker(to: marker)
         }
+        .focused($focusedPlayerSurface, equals: .skipOverlay)
     }
 
     private func focusHiddenControlsTarget(hasSkipOverlay: Bool) {
         let target: PlayerFocusTarget = hasSkipOverlay ? .skipOverlay : .controlsProxy
         DispatchQueue.main.async {
             guard !controlsVisible,
-                  !isShowingInfoPanel,
                   !nextEpisodePresentation.isPresented,
                   !sleepTimer.isPromptPresented
             else { return }
@@ -1654,7 +1735,7 @@ struct PlayerView: View {
             quickSeek(by: seekForwardInterval)
         case .down:
             guard !controlsVisible else { return }
-            showInfoPanel()
+            showTabs()
         default:
             break
         }
@@ -1663,10 +1744,10 @@ struct PlayerView: View {
     private func handleSkipOverlayMoveCommand(_ direction: MoveCommandDirection) {
         handleMoveCommand(direction)
 
-        guard !controlsVisible, !isShowingInfoPanel, viewModel.activeSkipMarker != nil else { return }
+        guard !controlsVisible, viewModel.activeSkipMarker != nil else { return }
 
         DispatchQueue.main.async {
-            guard !controlsVisible, !isShowingInfoPanel, viewModel.activeSkipMarker != nil else { return }
+            guard !controlsVisible, viewModel.activeSkipMarker != nil else { return }
             focusedPlayerSurface = .skipOverlay
         }
     }
@@ -1754,6 +1835,10 @@ struct PlayerView: View {
 
     private func startPlayback(using nextViewModel: PlayerViewModel) async {
         await MainActor.run {
+            // The outgoing item's fast forward must neither seek nor resume the new one.
+            if autoScroll != nil {
+                endAutoScrollSession()
+            }
             activePlaybackURL = nil
             viewModel = nextViewModel
         }
@@ -1897,60 +1982,11 @@ private enum PlayerAdjustmentBar: Hashable {
 }
 
 private enum PlayerSettingsSheet: String, Identifiable {
-    case audio
-    case subtitle
-    case speed
-    case settings
-    case quality
-    case version
-    case display
-    case sleepTimer
-    case dialogueBoost
     case subtitleAppearance
     case subtitleSearch
 
     var id: String {
         rawValue
-    }
-
-    var parent: PlayerSettingsSheet? {
-        switch self {
-        case .quality, .version, .display, .sleepTimer:
-            .settings
-        case .dialogueBoost:
-            .audio
-        case .subtitleAppearance:
-            .subtitle
-        case .audio, .subtitle, .speed, .settings, .subtitleSearch:
-            nil
-        }
-    }
-
-    var titleKey: LocalizedStringKey {
-        switch self {
-        case .audio:
-            "player.settings.audio"
-        case .subtitle:
-            "player.settings.subtitles"
-        case .speed:
-            "player.settings.speed"
-        case .settings:
-            "settings.title"
-        case .quality:
-            "player.settings.quality"
-        case .version:
-            "player.settings.version"
-        case .display:
-            "player.settings.display"
-        case .sleepTimer:
-            "player.sleepTimer.title"
-        case .dialogueBoost:
-            "settings.playback.dialogueBoost"
-        case .subtitleAppearance:
-            "player.settings.subtitles.appearance"
-        case .subtitleSearch:
-            "subtitles.search.title"
-        }
     }
 }
 

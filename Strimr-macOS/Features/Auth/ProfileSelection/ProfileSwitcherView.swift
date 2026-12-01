@@ -26,6 +26,7 @@ struct ProfileSwitcherView: View {
         }
         .animation(ProfilePickerMetrics.entranceAnimation, value: viewModel.enteringID)
         .animation(ProfilePickerMetrics.entranceAnimation, value: viewModel.pinChoice)
+        .parentalExitGate(viewModel)
         .environment(\.colorScheme, .dark)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .focusable()
@@ -34,6 +35,9 @@ struct ProfileSwitcherView: View {
         .onKeyPress(action: handleKey)
         .onAppear { isKeyboardFocused = true }
         .task { await viewModel.load() }
+        .onChange(of: viewModel.preferredProfileID, initial: true) { _, _ in
+            viewModel.choosePreferredProfile()
+        }
         .sheet(isPresented: $isShowingProfiles, onDismiss: refreshAfterSheet) {
             NavigationStack { ProfilesSettingsView() }
                 .frame(minWidth: 520, minHeight: 480)

@@ -75,6 +75,12 @@ struct SettingsPlaybackView: View {
                     }
                 }
 
+                Picker("settings.playback.specialsOrder", selection: viewModel.specialsOrderBinding) {
+                    ForEach(SpecialsOrder.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+
                 Picker("settings.playback.defaultSpeed", selection: viewModel.defaultPlaybackRateBinding) {
                     ForEach(PlaybackSpeedOptions.all) { option in
                         Text("player.settings.speed.value \(option.valueText)").tag(option.rate)
@@ -103,6 +109,16 @@ struct SettingsPlaybackView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Toggle("settings.playback.doubleTapToSeek", isOn: viewModel.doubleTapToSeekBinding)
                         Text("settings.playback.doubleTapToSeek.description")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle(
+                            "settings.playback.swipeForBrightnessAndVolume",
+                            isOn: viewModel.swipeForBrightnessAndVolumeBinding,
+                        )
+                        Text("settings.playback.swipeForBrightnessAndVolume.description")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

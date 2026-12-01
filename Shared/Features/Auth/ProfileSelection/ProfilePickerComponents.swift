@@ -59,7 +59,7 @@ struct ProfilePickerBackground: View {
     }
 }
 
-/// Round profile avatar: a ring marks the active profile, a glass badge a PIN-protected one.
+/// Round profile avatar: a ring marks the active profile, glass badges a PIN-protected or a child profile.
 struct ProfileAvatarView: View {
     let choice: ProfileChoice
     var size: CGFloat = ProfilePickerMetrics.avatarSize
@@ -96,6 +96,11 @@ struct ProfileAvatarView: View {
                     lockBadge
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if showsBadges, choice.isChild {
+                    childBadge
+                }
+            }
             .animation(.spring(duration: 0.35)) { content in
                 content
                     .shadow(color: choice.tint.opacity(isHighlighted ? 0.7 : 0), radius: size * 0.16)
@@ -127,6 +132,15 @@ struct ProfileAvatarView: View {
                 .foregroundStyle(.textPrimary)
                 .padding(size * 0.26)
         }
+    }
+
+    private var childBadge: some View {
+        Image(systemName: "figure.child")
+            .font(.system(size: size * 0.12, weight: .semibold))
+            .foregroundStyle(.textPrimary)
+            .frame(width: size * 0.26, height: size * 0.26)
+            .glassSurface(in: Circle())
+            .accessibilityLabel(Text("parental.badge"))
     }
 
     private var lockBadge: some View {

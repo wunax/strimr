@@ -4,6 +4,7 @@ import Foundation
 protocol PlaybackPresenting: AnyObject {
     /// Player chosen in the settings for on-demand playback, nil for the built-in player.
     var externalPlayer: ExternalPlayer? { get }
+    var specialsOrder: SpecialsOrder { get }
     func showPlayer(
         for queue: PlaybackQueue,
         services: MediaServices,
@@ -22,12 +23,15 @@ struct PlaybackLauncher {
     let services: MediaServices
     let coordinator: any PlaybackPresenting
 
-    /// - Parameter allowsExternalPlayer: false keeps the built-in player, which SharePlay needs to stay in sync.
+    /// - Parameters:
+    ///   - allowsExternalPlayer: false keeps the built-in player, which SharePlay needs to stay in sync.
+    ///   - startOptions: only the built-in player streaming from the server applies them.
     func play(
         ratingKey: String,
         type: MediaKind,
         shuffle: Bool = false,
         shouldResumeFromOffset: Bool = true,
+        startOptions: PlaybackStartOptions = .none,
         allowsExternalPlayer: Bool = true,
     ) async {
         ThemeMusicPlayer.shared.silence()
@@ -39,11 +43,13 @@ struct PlaybackLauncher {
             }
         #endif
         do {
-            let queue = try await services.playback.queue(
+            var queue = try await services.playback.queue(
                 startingWith: ratingKey,
                 kind: type,
                 shuffle: shuffle,
+                specialsOrder: coordinator.specialsOrder,
             )
+            queue.startOptions = startOptions
             await present(
                 queue,
                 shouldResumeFromOffset: shouldResumeFromOffset,

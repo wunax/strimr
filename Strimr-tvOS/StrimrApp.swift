@@ -7,9 +7,9 @@ struct StrimrApp: App {
     @State private var libraryStore: LibraryStore
     @State private var mediaFocusModel: MediaFocusModel
     @State private var seerrStore: SeerrStore
+    @State private var exploreRegistry: ExploreSourceRegistry
     @State private var seerrFocusModel: SeerrFocusModel
     @State private var sharePlayCoordinator: SharePlayCoordinator
-    @State private var topShelfDeepLinkRouter = TopShelfDeepLinkRouter()
     @State private var externalPlaybackCallbackRouter = ExternalPlaybackCallbackRouter()
 
     init() {
@@ -42,17 +42,23 @@ struct StrimrApp: App {
             )
         #endif
         _sessionManager = State(initialValue: sessionManager)
+        AppIntentsEnvironment.sessionManager = sessionManager
         _settingsManager = State(initialValue: settingsManager)
-        _libraryStore = State(initialValue: LibraryStore(
-            sessionManager: sessionManager,
-            settingsManager: settingsManager,
-        ))
+        let libraryStore = LibraryStore(sessionManager: sessionManager, settingsManager: settingsManager)
+        _libraryStore = State(initialValue: libraryStore)
+        AppIntentsEnvironment.libraryStore = libraryStore
         _mediaFocusModel = State(initialValue: MediaFocusModel())
         #if DEBUG
-            _seerrStore = State(initialValue: SeerrStore(userDefaults: demoStores?.defaults ?? .standard))
+            let seerrStore = SeerrStore(userDefaults: demoStores?.defaults ?? .standard)
         #else
-            _seerrStore = State(initialValue: SeerrStore())
+            let seerrStore = SeerrStore()
         #endif
+        _seerrStore = State(initialValue: seerrStore)
+        _exploreRegistry = State(initialValue: ExploreSourceRegistry(
+            sessionManager: sessionManager,
+            settingsManager: settingsManager,
+            seerrStore: seerrStore,
+        ))
         _seerrFocusModel = State(initialValue: SeerrFocusModel())
         _sharePlayCoordinator = State(initialValue: SharePlayCoordinator(
             sessionManager: sessionManager,
@@ -68,16 +74,20 @@ struct StrimrApp: App {
                 .environment(libraryStore)
                 .environment(mediaFocusModel)
                 .environment(seerrStore)
+                .environment(exploreRegistry)
                 .environment(seerrFocusModel)
                 .environment(sharePlayCoordinator)
-                .environment(topShelfDeepLinkRouter)
+                .environment(DeepLinkRouter.shared)
                 .environment(externalPlaybackCallbackRouter)
                 .flushesTrackerQueue()
                 .toastHost()
                 .preferredColorScheme(.dark)
                 .onOpenURL { url in
-                    if !externalPlaybackCallbackRouter.receive(url) {
-                        topShelfDeepLinkRouter.receive(url)
+                    if externalPlaybackCallbackRouter.receive(url) {
+                        sessionManager.didReturnFromExternalPlayback()
+                    } else {
+                        sessionManager.sceneWillReturnFromBackground()
+                        DeepLinkRouter.shared.receive(url)
                     }
                 }
         }

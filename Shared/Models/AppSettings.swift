@@ -80,7 +80,8 @@ enum HomeHeroSource: String, Codable, CaseIterable, Hashable {
 
 enum StartupScreen: String, Codable, CaseIterable, Hashable {
     case home
-    case discover
+    /// Kept as `discover` from when the tab showed Seerr only.
+    case explore = "discover"
     case search
     case downloads
     case libraries
@@ -99,8 +100,8 @@ enum StartupScreen: String, Codable, CaseIterable, Hashable {
         switch self {
         case .home:
             String(localized: "tabs.home")
-        case .discover:
-            String(localized: "tabs.discover")
+        case .explore:
+            String(localized: "tabs.explore")
         case .search:
             String(localized: "tabs.search")
         case .downloads:
@@ -261,6 +262,23 @@ enum SubtitleBottomMargin: String, Codable, CaseIterable, Hashable {
     }
 }
 
+/// Where specials (season 0) fall in the queue that plays one episode after another.
+enum SpecialsOrder: String, Codable, CaseIterable, Hashable {
+    /// The server's order: regular seasons, with specials only where the server places them.
+    case seasons
+    /// Every episode by air date, so a special plays between the episodes it aired with.
+    case airDate
+
+    var title: String {
+        switch self {
+        case .seasons:
+            String(localized: "settings.playback.specialsOrder.seasons")
+        case .airDate:
+            String(localized: "settings.playback.specialsOrder.airDate")
+        }
+    }
+}
+
 enum NextEpisodeAutoplay: String, Codable, CaseIterable, Hashable {
     case disabled
     case immediately
@@ -390,9 +408,27 @@ enum PlaybackReadAhead: String, Codable, CaseIterable, Hashable, Identifiable {
     }
 }
 
+/// What a center click does on tvOS while the player controls are hidden.
+enum PlayerCenterClickAction: String, Codable, CaseIterable, Hashable, Identifiable {
+    case playPause
+    case showControls
+
+    var id: Self {
+        self
+    }
+
+    var title: String {
+        switch self {
+        case .playPause: String(localized: "settings.playback.centerClick.playPause")
+        case .showControls: String(localized: "settings.playback.centerClick.showControls")
+        }
+    }
+}
+
 struct PlaybackSettings: Codable, Equatable {
     var qualityPreset = TranscodeQualityPreset.original
     var nextEpisodeAutoplay = NextEpisodeAutoplay.after15Seconds
+    var specialsOrder = SpecialsOrder.seasons
     /// Armed when the player opens. Nil leaves the sleep timer off.
     var defaultSleepTimer: SleepTimerMode?
     var videoScaleMode = PlayerVideoScaleMode.fit
@@ -420,6 +456,7 @@ struct PlaybackSettings: Codable, Equatable {
     var seekBackwardSeconds = 10
     var seekForwardSeconds = 10
     var doubleTapToSeek = true
+    var swipeForBrightnessAndVolume = true
     var defaultPlaybackRate: Float = 1.0
     var audioDelayMilliseconds = 0
     var subtitleFontSize = defaultSubtitleFontSize
@@ -439,6 +476,7 @@ struct PlaybackSettings: Codable, Equatable {
     /// Forces the server-side transcode for Live TV, the route used before the engine played broadcast streams.
     var transcodeLiveTV = false
     var readAhead = PlaybackReadAhead.standard
+    var centerClickAction = PlayerCenterClickAction.playPause
 
     init() {}
 
@@ -452,6 +490,7 @@ struct PlaybackSettings: Codable, Equatable {
             NextEpisodeAutoplay.self,
             forKey: .nextEpisodeAutoplay,
         ) ?? .after15Seconds
+        specialsOrder = (try? container.decodeIfPresent(SpecialsOrder.self, forKey: .specialsOrder)) ?? .seasons
         defaultSleepTimer = try? container.decodeIfPresent(SleepTimerMode.self, forKey: .defaultSleepTimer)
         videoScaleMode = (try? container.decodeIfPresent(PlayerVideoScaleMode.self, forKey: .videoScaleMode)) ?? .fit
         autoRotateVideo = try container.decodeIfPresent(Bool.self, forKey: .autoRotateVideo) ?? true
@@ -505,6 +544,10 @@ struct PlaybackSettings: Codable, Equatable {
         seekBackwardSeconds = try container.decodeIfPresent(Int.self, forKey: .seekBackwardSeconds) ?? 10
         seekForwardSeconds = try container.decodeIfPresent(Int.self, forKey: .seekForwardSeconds) ?? 10
         doubleTapToSeek = try container.decodeIfPresent(Bool.self, forKey: .doubleTapToSeek) ?? true
+        swipeForBrightnessAndVolume = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .swipeForBrightnessAndVolume,
+        ) ?? true
         let decodedRate = (try? container.decodeIfPresent(Float.self, forKey: .defaultPlaybackRate)) ?? 1.0
         defaultPlaybackRate = PlaybackSpeedOptions.all.contains { $0.rate == decodedRate } ? decodedRate : 1.0
         audioDelayMilliseconds = PlaybackOffsetRange.audio.clamp(
@@ -541,6 +584,9 @@ struct PlaybackSettings: Codable, Equatable {
         )
         transcodeLiveTV = (try? container.decodeIfPresent(Bool.self, forKey: .transcodeLiveTV)) ?? false
         readAhead = (try? container.decodeIfPresent(PlaybackReadAhead.self, forKey: .readAhead)) ?? .standard
+        centerClickAction = (
+            try? container.decodeIfPresent(PlayerCenterClickAction.self, forKey: .centerClickAction),
+        ) ?? .playPause
     }
 
     var audioShaping: AudioShaping {
@@ -596,7 +642,7 @@ struct InterfaceSettings: Codable, Equatable {
     var displayFavoritesTab = false
     var displayDownloadsTab = false
     var displayLiveTVTab = true
-    var displaySeerrDiscoverTab = true
+    var displayExploreTab = true
     var multiServerSearchEnabled: Bool?
     var groupsSearchResults = true
     var spoilerProtection = SpoilerProtectionLevel.off
@@ -619,6 +665,11 @@ struct InterfaceSettings: Codable, Equatable {
     var tintsLiveTVGuideCategories = true
     var liveTVSectionByServer: [String: String] = [:]
     var liveTVChannelSortByServer: [String: LiveTVChannelSort] = [:]
+
+    /// Read when the newer key is absent, so a tab hidden before the rename stays hidden.
+    private enum LegacyCodingKeys: String, CodingKey {
+        case displaySeerrDiscoverTab
+    }
 
     init() {}
 
@@ -643,7 +694,10 @@ struct InterfaceSettings: Codable, Equatable {
         displayFavoritesTab = try container.decodeIfPresent(Bool.self, forKey: .displayFavoritesTab) ?? false
         displayDownloadsTab = try container.decodeIfPresent(Bool.self, forKey: .displayDownloadsTab) ?? false
         displayLiveTVTab = try container.decodeIfPresent(Bool.self, forKey: .displayLiveTVTab) ?? true
-        displaySeerrDiscoverTab = try container.decodeIfPresent(Bool.self, forKey: .displaySeerrDiscoverTab) ?? true
+        let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+        displayExploreTab = try container.decodeIfPresent(Bool.self, forKey: .displayExploreTab)
+            ?? legacy.decodeIfPresent(Bool.self, forKey: .displaySeerrDiscoverTab)
+            ?? true
         multiServerSearchEnabled = try container.decodeIfPresent(Bool.self, forKey: .multiServerSearchEnabled)
         groupsSearchResults = try container.decodeIfPresent(Bool.self, forKey: .groupsSearchResults) ?? true
         spoilerProtection = (try? container.decode(SpoilerProtectionLevel.self, forKey: .spoilerProtection)) ?? .off

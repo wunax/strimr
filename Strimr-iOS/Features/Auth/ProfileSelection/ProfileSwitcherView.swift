@@ -24,6 +24,7 @@ struct ProfileSwitcherView: View {
         }
         .animation(ProfilePickerMetrics.entranceAnimation, value: viewModel.enteringID)
         .animation(ProfilePickerMetrics.entranceAnimation, value: viewModel.pinChoice)
+        .parentalExitGate(viewModel)
         .environment(\.colorScheme, .dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -53,6 +54,9 @@ struct ProfileSwitcherView: View {
         }
         .sensoryFeedback(.error, trigger: viewModel.rejectedPINCount)
         .task { await viewModel.load() }
+        .onChange(of: viewModel.preferredProfileID, initial: true) { _, _ in
+            viewModel.choosePreferredProfile()
+        }
     }
 
     private var picker: some View {

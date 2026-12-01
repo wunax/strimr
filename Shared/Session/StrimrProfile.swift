@@ -31,10 +31,22 @@ enum StrimrProfile: Identifiable, Hashable, Sendable {
         return false
     }
 
-    /// While active, a managed Plex user cannot manage accounts, profiles or their connections.
+    /// While active, a managed Plex user or a child profile cannot manage accounts, profiles or their connections.
     var isRestricted: Bool {
-        guard case let .plexHome(profile) = self else { return false }
-        return profile.user.restricted ?? false
+        switch self {
+        case let .local(profile):
+            profile.parentalControls != nil
+        case let .plexHome(profile):
+            profile.user.restricted ?? false
+        }
+    }
+
+    var parentalControls: ParentalControls? {
+        localProfile?.parentalControls
+    }
+
+    var isChild: Bool {
+        parentalControls != nil
     }
 
     var localProfile: LocalProfile? {
@@ -52,11 +64,19 @@ struct LocalProfile: Codable, Hashable, Sendable, Identifiable {
     let id: String
     var name: String
     var pin: LocalProfilePIN?
+    /// Set on a child profile.
+    var parentalControls: ParentalControls?
 
-    init(id: String = LocalProfile.makeID(), name: String, pin: LocalProfilePIN? = nil) {
+    init(
+        id: String = LocalProfile.makeID(),
+        name: String,
+        pin: LocalProfilePIN? = nil,
+        parentalControls: ParentalControls? = nil,
+    ) {
         self.id = id
         self.name = name
         self.pin = pin
+        self.parentalControls = parentalControls
     }
 
     static func makeID() -> String {

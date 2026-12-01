@@ -22,6 +22,7 @@ struct HomeView: View {
     @State private var autoAdvanceStartedAt: Date?
     @State private var isZoomedIn = false
     @FocusState private var focusedHeroButton: HomeHeroButton?
+    @FocusState private var focusedRowID: String?
 
     private static let autoAdvanceInterval: Duration = .seconds(8)
     private static let showcaseRowsTop: CGFloat = 0.85
@@ -77,8 +78,10 @@ struct HomeView: View {
                 heroMode = .browsing
             }
         }
-        .onChange(of: focusModel.cardFocusCount) {
-            setHeroMode(.browsing)
+        .background {
+            CardFocusObserver {
+                setHeroMode(.browsing)
+            }
         }
         .onChange(of: focusedHeroButton) { previous, button in
             if button == .pageBack {
@@ -216,8 +219,13 @@ struct HomeView: View {
         // Full width, so moving up from any card of the first row lands on the buttons rather than the tab bar.
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
-        // Just above the 0.01 alpha under which tvOS stops giving focus to a view.
-        .opacity(isShowcase ? 1 : 0.02)
+        // A mask rather than opacity: the buttons' glass still shows through a near-zero opacity, while a view under
+        // 0.01 alpha stops taking focus. Outset so the focused button's lift is not clipped.
+        .mask {
+            Rectangle()
+                .padding(-60)
+                .opacity(isShowcase ? 1 : 0)
+        }
         .accessibilityHidden(!isShowcase)
     }
 
@@ -318,6 +326,8 @@ struct HomeView: View {
                         onViewAll: coordinator.showHubDetail,
                         onSelectMedia: onSelectMedia,
                     )
+                    .id(row.id)
+                    .focused($focusedRowID, equals: row.id)
                 }
 
                 if viewModel.isLoading, !viewModel.hasContent {
@@ -334,6 +344,7 @@ struct HomeView: View {
             }
             .padding(.trailing, LayoutMetrics.pageMargin)
         }
+        .scrollsFocusedRowToTop(focusedRowID)
     }
 
     @ViewBuilder
@@ -392,5 +403,19 @@ struct HomeView: View {
             return
         }
         focusModel.focusedMedia = heroMedia
+    }
+}
+
+/// Reads `cardFocusCount` apart from `HomeView`, which re-rendered the whole home and all of its cards on every focus
+/// move along a row when it read it itself.
+private struct CardFocusObserver: View {
+    @Environment(MediaFocusModel.self) private var focusModel
+    let onCardFocus: () -> Void
+
+    var body: some View {
+        Color.clear
+            .onChange(of: focusModel.cardFocusCount) {
+                onCardFocus()
+            }
     }
 }

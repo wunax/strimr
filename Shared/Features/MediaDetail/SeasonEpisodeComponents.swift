@@ -3,6 +3,7 @@ import SwiftUI
 /// Season chips of the iOS and macOS detail pages, with their loading and error states. Tapping the selected season
 /// opens it.
 struct SeasonPillsRow: View {
+    @Environment(SettingsManager.self) private var settingsManager
     @Bindable var viewModel: MediaDetailViewModel
     let onSelectSeason: (MediaItem) -> Void
 
@@ -27,7 +28,13 @@ struct SeasonPillsRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: LayoutMetrics.chipSpacing) {
                     ForEach(viewModel.seasons) { season in
-                        FilterChip(title: season.title, isSelected: season.id == viewModel.selectedSeasonId) {
+                        FilterChip(
+                            title: season.title,
+                            progress: settingsManager.interface.showsWatchStatusBadges
+                                ? season.startedSeasonProgress
+                                : nil,
+                            isSelected: season.id == viewModel.selectedSeasonId,
+                        ) {
                             if season.id == viewModel.selectedSeasonId {
                                 onSelectSeason(season)
                             } else {
@@ -54,7 +61,7 @@ struct EpisodeRowText: View {
     var body: some View {
         EpisodeCaption(
             eyebrow: [episode.tertiaryLabel, runtime].compactMap(\.self).joined(separator: " · "),
-            title: episode.title,
+            title: episode.spoilerSafeTitle(at: settingsManager.interface.spoilerProtection),
             summaryLineLimit: summaryLineLimit,
         ) {
             if episode.shouldHideSpoilerSummary(at: settingsManager.interface.spoilerProtection) {

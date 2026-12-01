@@ -38,6 +38,11 @@ final class SettingsManager {
         persist()
     }
 
+    func setSpecialsOrder(_ order: SpecialsOrder) {
+        settings.playback.specialsOrder = order
+        persist()
+    }
+
     func setDefaultSleepTimer(_ mode: SleepTimerMode?) {
         settings.playback.defaultSleepTimer = mode
         persist()
@@ -121,6 +126,11 @@ final class SettingsManager {
 
     func setReadAhead(_ readAhead: PlaybackReadAhead) {
         settings.playback.readAhead = readAhead
+        persist()
+    }
+
+    func setCenterClickAction(_ action: PlayerCenterClickAction) {
+        settings.playback.centerClickAction = action
         persist()
     }
 
@@ -216,6 +226,11 @@ final class SettingsManager {
 
     func setDoubleTapToSeek(_ enabled: Bool) {
         settings.playback.doubleTapToSeek = enabled
+        persist()
+    }
+
+    func setSwipeForBrightnessAndVolume(_ enabled: Bool) {
+        settings.playback.swipeForBrightnessAndVolume = enabled
         persist()
     }
 
@@ -550,8 +565,8 @@ final class SettingsManager {
         persist()
     }
 
-    func setDisplaySeerrDiscoverTab(_ enabled: Bool) {
-        settings.interface.displaySeerrDiscoverTab = enabled
+    func setDisplayExploreTab(_ enabled: Bool) {
+        settings.interface.displayExploreTab = enabled
         persist()
     }
 

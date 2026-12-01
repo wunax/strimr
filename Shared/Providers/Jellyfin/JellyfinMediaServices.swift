@@ -32,10 +32,6 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         playbackService = JellyfinPlaybackService(context: context)
     }
 
-    var supportsWatchlist: Bool {
-        false
-    }
-
     var supportsFavorites: Bool {
         true
     }
@@ -397,6 +393,8 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             isFavorite: query.isFavorite,
             genreIDs: query.genreIDs,
             years: query.years,
+            officialRatings: query.officialRatings,
+            maxOfficialRating: query.maxOfficialRating,
         )
         return MediaPage(
             items: response.items.compactMap { MediaDisplayItem(jellyfinItem: $0, server: server) },
@@ -605,12 +603,6 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         try await catalog.markPlayed(itemID: itemID, played: played)
     }
 
-    func isWatchlisted(_: MediaItem) async throws -> Bool {
-        false
-    }
-
-    func setWatchlisted(_: Bool, media _: MediaItem) async throws {}
-
     func trackSelection(itemID: String, versionID: String?) async throws -> MediaTrackSelection {
         let item = try await catalog.item(id: itemID)
         let sources = item.mediaSources ?? []
@@ -700,9 +692,13 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             .compactMap { MediaDisplayItem(jellyfinItem: $0, server: server) }
     }
 
-    func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith media: MediaItem,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         let item = try await catalog.item(id: media.id)
-        let queue = try await catalog.playbackQueue(startingWith: item)
+        let queue = try await catalog.playbackQueue(startingWith: item, specialsOrder: specialsOrder)
         // A shuffled series starts anywhere, not at its next episode.
         let startID = shuffle ? media.id : queue.startItemID ?? media.id
         return PlaybackQueue(
@@ -731,9 +727,18 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         )
     }
 
-    func queue(startingWith itemID: String, kind _: MediaKind, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith itemID: String,
+        kind _: MediaKind,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         let item = try await catalog.item(id: itemID)
-        return try await queue(startingWith: MediaItem(jellyfinItem: item, server: server), shuffle: shuffle)
+        return try await queue(
+            startingWith: MediaItem(jellyfinItem: item, server: server),
+            shuffle: shuffle,
+            specialsOrder: specialsOrder,
+        )
     }
 
     func prepare(
@@ -759,31 +764,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         )
         activePlans[plan.playSessionID] = plan
         let segments = await (try? catalog.mediaSegments(itemID: item.id)) ?? []
-        let tracks = plan.mediaStreams.sorted { lhs, rhs in
-            let lhsPriority = lhs.type.lowercased() == "subtitle" && lhs.isExternal == true ? 0 : 1
-            let rhsPriority = rhs.type.lowercased() == "subtitle" && rhs.isExternal == true ? 0 : 1
-            return lhsPriority == rhsPriority ? lhs.index < rhs.index : lhsPriority < rhsPriority
-        }.compactMap { stream -> PlaybackTrack? in
-            let kind: PlaybackTrackKind
-            switch stream.type.lowercased() {
-            case "audio": kind = .audio
-            case "subtitle": kind = .subtitle
-            default: return nil
-            }
-            return PlaybackTrack(
-                id: "jellyfin.\(stream.index)",
-                sourceIndex: stream.index,
-                kind: kind,
-                isExternal: stream.isExternal == true,
-                title: stream.displayTitle ?? stream.language ?? stream.codec ?? "",
-                name: stream.title,
-                language: stream.language,
-                codec: stream.codec,
-                isDefault: stream.isDefault ?? false,
-                isForced: stream.isForced ?? false,
-                isHearingImpaired: stream.isHearingImpaired ?? false,
-            )
-        }
+        let tracks = Self.playbackTracks(from: plan.mediaStreams)
         let scrubSource: ScrubThumbnailSource? = {
             guard let variants = item.trickplay?[plan.mediaSourceID],
                   let info = variants.values
@@ -823,7 +804,9 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             playSessionID: plan.playSessionID,
             transcodeSessionID: plan.method == .transcode ? plan.playSessionID : nil,
             initialPosition: plan.initialPosition,
-            selectedAudioIndex: plan.preferredAudioStreamIndex,
+            selectedAudioIndex: plan.preferredAudioStreamIndex.map {
+                Self.containerStreamIndex(ofStream: $0, in: plan.mediaStreams)
+            },
             selectedSubtitleIndex: plan.preferredSubtitleStreamIndex,
             subtitleSelectionIsOff: plan.subtitleSelectionIsOff,
             tracks: tracks,
@@ -1154,7 +1137,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             plan: source,
             position: position,
             isPaused: isPaused,
-            currentSelection: currentSelection,
+            currentSelection: Self.serverSelection(currentSelection, tracks: plan.tracks),
         )
     }
 
@@ -1169,7 +1152,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             plan: source,
             position: position,
             isPaused: isPaused,
-            currentSelection: currentSelection,
+            currentSelection: Self.serverSelection(currentSelection, tracks: plan.tracks),
         )
     }
 
@@ -1183,7 +1166,65 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         try await playbackService.reportStopped(
             plan: source,
             position: position,
-            currentSelection: currentSelection,
+            currentSelection: Self.serverSelection(currentSelection, tracks: plan.tracks),
+        )
+    }
+
+    nonisolated static func playbackTracks(from streams: [JellyfinMediaStream]) -> [PlaybackTrack] {
+        streams.sorted { lhs, rhs in
+            let lhsPriority = lhs.type.lowercased() == "subtitle" && lhs.isExternal == true ? 0 : 1
+            let rhsPriority = rhs.type.lowercased() == "subtitle" && rhs.isExternal == true ? 0 : 1
+            return lhsPriority == rhsPriority ? lhs.index < rhs.index : lhsPriority < rhsPriority
+        }.compactMap { stream -> PlaybackTrack? in
+            let kind: PlaybackTrackKind
+            switch stream.type.lowercased() {
+            case "audio": kind = .audio
+            case "subtitle": kind = .subtitle
+            default: return nil
+            }
+            return PlaybackTrack(
+                id: String(stream.index),
+                sourceIndex: containerStreamIndex(ofStream: stream.index, in: streams),
+                kind: kind,
+                isExternal: stream.isExternal == true,
+                title: stream.displayTitle ?? stream.language ?? stream.codec ?? "",
+                name: stream.title,
+                language: stream.language,
+                codec: stream.codec,
+                isDefault: stream.isDefault ?? false,
+                isForced: stream.isForced ?? false,
+                isHearingImpaired: stream.isHearingImpaired ?? false,
+            )
+        }
+    }
+
+    /// Jellyfin numbers external subtitles before the file's own streams (after them on older servers),
+    /// so its index only matches the container's once the external streams numbered earlier are skipped.
+    /// External streams are not in the file: they are numbered after its streams so no index is shared.
+    nonisolated static func containerStreamIndex(ofStream index: Int, in streams: [JellyfinMediaStream]) -> Int {
+        guard let stream = streams.first(where: { $0.index == index }) else { return index }
+        let externalIndices = streams.filter { $0.isExternal == true }.map(\.index)
+        guard stream.isExternal == true else {
+            return index - externalIndices.count(where: { $0 < index })
+        }
+        let lastContainerIndex = streams
+            .filter { $0.isExternal != true }
+            .map { stream in stream.index - externalIndices.count(where: { $0 < stream.index }) }
+            .max() ?? -1
+        return lastContainerIndex + 1 + externalIndices.count(where: { $0 < index })
+    }
+
+    nonisolated static func serverSelection(
+        _ selection: PlaybackStreamSelection?,
+        tracks: [PlaybackTrack],
+    ) -> PlaybackStreamSelection? {
+        guard let selection, let audioIndex = selection.audioStreamIndex else { return selection }
+        return PlaybackStreamSelection(
+            audioStreamIndex: tracks
+                .first { $0.kind == .audio && $0.sourceIndex == audioIndex }
+                .flatMap { Int($0.id) } ?? audioIndex,
+            subtitleStreamIndex: selection.subtitleStreamIndex,
+            subtitleIsOff: selection.subtitleIsOff,
         )
     }
 
@@ -1438,7 +1479,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         let items = if item.kind == .series {
             try await catalog.episodes(seriesID: item.id)
         } else {
-            try await catalog.playbackQueue(startingWith: item).items
+            try await catalog.playbackQueue(startingWith: item, specialsOrder: .seasons).items
         }
         return items
             .filter(\.isPlayable)
@@ -1640,6 +1681,7 @@ enum JellyfinMediaServicesFactory {
         capabilities: ProviderCapabilities,
         trackSelectionCoordinator: TrackSelectionCoordinator? = nil,
         versionSelectionStore: MediaVersionSelectionStore? = nil,
+        parentalControls: ParentalControls? = nil,
     ) -> MediaServices? {
         guard let connection = context.connection else { return nil }
         let adapter = JellyfinMediaServiceAdapter(context: context, server: connection.serverIdentity)
@@ -1671,23 +1713,43 @@ enum JellyfinMediaServicesFactory {
                 playlists: playlists,
             )
         #endif
+        let library = decorated.library
+        let parental = parentalControls.map { controls in
+            let source = JellyfinParentalMetadataSource(
+                context: context,
+                allowedLibraryIDs: controls.allowedLibraryIDs(on: connection.serverIdentity),
+            ) { try await library.libraries() }
+            let filter = ParentalFilter(server: connection.serverIdentity, controls: controls, source: source)
+            return ParentalServiceDecorators(
+                filter: filter,
+                browseRatings: ParentalBrowseRatings(filter: filter),
+                home: decorated.home,
+                library: decorated.library,
+                search: decorated.search,
+                detail: decorated.detail,
+                favorites: decorated.favorites,
+                playlists: decorated.playlists,
+                playback: adapter,
+                liveTV: liveTV,
+            )
+        }
         let services = MediaServices(
             provider: .jellyfin,
             identity: connection.serverIdentity,
             serverName: connection.serverName,
-            capabilities: capabilities,
-            home: decorated.home,
-            library: decorated.library,
-            search: decorated.search,
+            capabilities: parental == nil ? capabilities : capabilities.restrictedForChildProfile,
+            home: parental?.home ?? decorated.home,
+            library: parental?.library ?? decorated.library,
+            search: parental?.search ?? decorated.search,
             artwork: decorated.artwork,
-            detail: decorated.detail,
-            favorites: decorated.favorites,
-            playlists: decorated.playlists,
-            playback: adapter,
-            liveTV: liveTV,
-            downloads: adapter,
-            authorization: adapter,
-            management: JellyfinManagementService(context: context),
+            detail: parental?.detail ?? decorated.detail,
+            favorites: parental?.favorites ?? decorated.favorites,
+            playlists: parental?.playlists ?? decorated.playlists,
+            playback: parental?.playback ?? adapter,
+            liveTV: parental?.liveTV ?? liveTV,
+            downloads: parental?.downloads ?? adapter,
+            authorization: parental?.authorization ?? adapter,
+            management: parental == nil ? JellyfinManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: connection.userID,
             versionSelectionStore: versionSelectionStore,

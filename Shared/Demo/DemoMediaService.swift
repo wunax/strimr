@@ -165,10 +165,6 @@
 
         // MARK: - Detail
 
-        var supportsWatchlist: Bool {
-            false
-        }
-
         var supportsRemoteSubtitleSearch: Bool {
             false
         }
@@ -257,12 +253,6 @@
         }
 
         func setPlayed(_: Bool, itemID _: String) async throws {}
-
-        func isWatchlisted(_: MediaItem) async throws -> Bool {
-            false
-        }
-
-        func setWatchlisted(_: Bool, media _: MediaItem) async throws {}
 
         func trackSelection(itemID: String, versionID _: String?) async throws -> MediaTrackSelection {
             MediaTrackSelection(
@@ -381,11 +371,20 @@
             0
         }
 
-        func queue(startingWith itemID: String, kind _: MediaKind, shuffle: Bool) async throws -> PlaybackQueue {
-            try await queue(startingWith: item(id: itemID), shuffle: shuffle)
+        func queue(
+            startingWith itemID: String,
+            kind _: MediaKind,
+            shuffle: Bool,
+            specialsOrder: SpecialsOrder,
+        ) async throws -> PlaybackQueue {
+            try await queue(startingWith: item(id: itemID), shuffle: shuffle, specialsOrder: specialsOrder)
         }
 
-        func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue {
+        func queue(
+            startingWith media: MediaItem,
+            shuffle: Bool,
+            specialsOrder _: SpecialsOrder,
+        ) async throws -> PlaybackQueue {
             let items: [MediaItem] = switch media.type {
             case .series:
                 catalog.onDeck(forSeries: media.id).map { [$0] } ?? []

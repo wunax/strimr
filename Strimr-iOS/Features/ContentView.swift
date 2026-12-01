@@ -52,6 +52,8 @@ struct ContentView: View {
                 }
             }
         }
+        .appliesDeepLinkProfiles()
+        .continuesUserActivities()
         .onChange(of: offlineCoordinator.availability.hasNetworkPath) { _, hasNetworkPath in
             guard hasNetworkPath, sessionManager.status == .migrationFailed else { return }
             Task {
@@ -61,12 +63,14 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                sessionManager.sceneWillReturnFromBackground()
                 offlineCoordinator.availability.refresh()
                 registry.retryUnavailable()
             case .background:
+                sessionManager.sceneDidEnterBackground()
                 offlineCoordinator.evictCacheIfNeeded()
             case .inactive:
-                break
+                sessionManager.sceneWillReturnFromBackground()
             @unknown default:
                 break
             }

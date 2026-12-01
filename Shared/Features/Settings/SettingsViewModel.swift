@@ -40,10 +40,24 @@ final class SettingsViewModel {
         )
     }
 
+    var centerClickActionBinding: Binding<PlayerCenterClickAction> {
+        Binding(
+            get: { self.settingsManager.playback.centerClickAction },
+            set: { self.settingsManager.setCenterClickAction($0) },
+        )
+    }
+
     var nextEpisodeAutoplayBinding: Binding<NextEpisodeAutoplay> {
         Binding(
             get: { self.settingsManager.playback.nextEpisodeAutoplay },
             set: { self.settingsManager.setNextEpisodeAutoplay($0) },
+        )
+    }
+
+    var specialsOrderBinding: Binding<SpecialsOrder> {
+        Binding(
+            get: { self.settingsManager.playback.specialsOrder },
+            set: { self.settingsManager.setSpecialsOrder($0) },
         )
     }
 
@@ -227,6 +241,13 @@ final class SettingsViewModel {
         Binding(
             get: { self.settingsManager.playback.doubleTapToSeek },
             set: { self.settingsManager.setDoubleTapToSeek($0) },
+        )
+    }
+
+    var swipeForBrightnessAndVolumeBinding: Binding<Bool> {
+        Binding(
+            get: { self.settingsManager.playback.swipeForBrightnessAndVolume },
+            set: { self.settingsManager.setSwipeForBrightnessAndVolume($0) },
         )
     }
 

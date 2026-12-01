@@ -189,6 +189,15 @@ final class ProfileStore {
         }.map(\.id))
     }
 
+    /// Whether signing in again to the account may reset a forgotten parental PIN. A child may know the password of
+    /// an account only child profiles use, such as their own Jellyfin user.
+    func canRecoverParentalPIN(withAccountID accountID: String, accounts: [MediaAccount]) -> Bool {
+        let users = profiles(accounts: accounts).filter { profile in
+            links(for: profile).contains { $0.accountID == accountID }
+        }
+        return users.isEmpty || users.contains { !$0.isChild }
+    }
+
     /// Connections another profile could lend to `profile`, then the Jellyfin accounts no profile uses: one entry per
     /// (account, user), without the servers the profile already reaches. A Plex account already linked to the profile
     /// brings the same servers, so it is excluded as a whole.

@@ -459,6 +459,22 @@ final class ServerRegistry {
         return user.authToken
     }
 
+    /// The Plex account whose watchlist the profile uses, if it has one.
+    var plexWatchlistAccountID: String? {
+        guard let profile else { return nil }
+        return profileStore.watchlistAccountID(for: profile, accounts: accountStore.accounts)
+    }
+
+    /// A plex.tv context for Discover, signed in as the profile's watchlist account.
+    func plexDiscoverContext() async -> PlexAPIContext? {
+        guard let token = await watchlistToken() else { return nil }
+        let context = PlexAPIContext()
+        await context.waitForBootstrap()
+        context.setAuthToken(token)
+        context.watchlistAuthToken = token
+        return context
+    }
+
     /// Token of the profile's watchlist account: its parent account for a Plex Home profile, otherwise the chosen or
     /// first linked Plex account. There is no merge between Plex accounts.
     private func watchlistToken() async -> String? {
@@ -606,6 +622,7 @@ final class ServerRegistry {
                 favoritesStore: favoritesStore,
                 trackSelectionCoordinator: trackSelectionCoordinator,
                 versionSelectionStore: versionSelectionStore,
+                parentalControls: profile?.parentalControls,
             )
             services?.accountPreferences = plexPreferencesTarget(
                 link: entry.link,
@@ -688,6 +705,7 @@ final class ServerRegistry {
             capabilities: .jellyfin,
             trackSelectionCoordinator: trackSelectionCoordinator,
             versionSelectionStore: versionSelectionStore,
+            parentalControls: profile?.parentalControls,
         )
         services?.accountPreferences = jellyfinPreferencesTarget(link: entry.link, account: account).service
         markReady(server, services: services) { $0.jellyfinContext = context }
@@ -794,8 +812,10 @@ final class ServerRegistry {
 
     #if os(tvOS)
         /// Ready servers with their address and token, for the Top Shelf extension.
+        /// None for a child profile: the extension cannot apply its restrictions.
         func topShelfSessions() -> [TopShelfServerCredentials] {
-            order.compactMap { server -> TopShelfServerCredentials? in
+            guard profile?.isChild != true else { return [] }
+            return order.compactMap { server -> TopShelfServerCredentials? in
                 guard let entry = entries[server], entry.session.isActive else { return nil }
                 if let context = entry.plexContext, let url = context.baseURLServer,
                    let token = context.authTokenServer

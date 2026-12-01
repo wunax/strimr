@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum TraktAPI {
-    static let clientID = "A-yBlYoCBeTGUq8U467O2BkqtgHdV31i9vTLo672F1Y"
+    static let clientID = "RpiVkZiIlP83SPNL8sQiVRHxsrDbkyGb6il3uI5MU18"
     static let baseURL = URL(string: "https://api.trakt.tv")!
     /// The hosted activation page Trakt recommends for a QR code.
     static let activationURL = URL(string: "https://auth.trakt.tv/activate")!
@@ -206,7 +206,18 @@ final class TraktClient: TrackerClient {
         ))
     }
 
-    private func post(path: String, body: [String: Any]) async throws {
+    func get(_ path: String, query: [URLQueryItem] = []) async throws -> TrackerHTTPResponse {
+        try await transport.read { token in
+            .trackerJSON(
+                url: TraktAPI.baseURL.appending(path: path).appending(queryItems: query),
+                method: "GET",
+                headers: TraktAPI.headers(token: token),
+                body: nil,
+            )
+        }
+    }
+
+    func post(path: String, body: [String: Any]) async throws {
         let payload = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
         try await transport.write { token in
             var request = URLRequest.trackerJSON(
