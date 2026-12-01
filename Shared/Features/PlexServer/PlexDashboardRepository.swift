@@ -147,7 +147,9 @@
 
         /// Plex publishes a live sample only for seconds with traffic. Seconds without one become zero, from the
         /// first sample through the last, and after the last one up to `idleDelay` before `now`: a sample can still
-        /// be on its way during that delay, so only the older seconds count as idle.
+        /// be on its way during that delay, so only the older seconds count as idle. Like the request's cutoff, this
+        /// assumes the server and the device agree on the time within `idleDelay`. The chart ends at the newest
+        /// sample or the idle cutoff, whichever is later, and covers at most one live window.
         static func bandwidthPoints(
             _ rows: [[String: Any]],
             now: Date,
@@ -157,8 +159,8 @@
         ) -> [PlexDashboardPoint] {
             var sums: [Double: (local: Double, remote: Double)] = [:]
             for row in rows {
-                guard row.number("timespan") == 6, let at = row.number("at")?.rounded(.down),
-                      let bytes = row.number("bytes") else { continue }
+                guard row.number("timespan") == 6, let at = row.number("at")?.rounded(.down), at.isFinite,
+                      let bytes = row.number("bytes"), bytes.isFinite else { continue }
                 // Plex's live bandwidth buckets cover one second. Bytes become megabits per second.
                 let megabits = max(0, bytes) * 8 / 1_000_000
                 var sum = sums[at] ?? (0, 0)
@@ -172,7 +174,7 @@
             guard let first = sums.keys.min(), let last = sums.keys.max() else { return [] }
             let end = max(last, (now.timeIntervalSince1970 - idleDelay).rounded(.down))
             // At most one live window of seconds, whatever the clocks of the server and the device say.
-            return stride(from: max(first, end - liveWindow), through: end, by: 1).flatMap { second in
+            return stride(from: max(first, end - liveWindow + 1), through: end, by: 1).flatMap { second in
                 let date = Date(timeIntervalSince1970: second)
                 let sum = sums[second] ?? (0, 0)
                 return [

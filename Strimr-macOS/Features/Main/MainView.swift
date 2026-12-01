@@ -83,11 +83,8 @@ struct MainView: View {
             }
         }
         .mediaCardActions(registry: registry, presenter: appModel, showMedia: appModel.showMedia)
-        // The selection outlives a profile switch, and the startup screen can be Downloads.
-        .onChange(of: isShowingItemHiddenForChild, initial: true) { _, isBlocked in
-            if isBlocked {
-                appModel.selection = .home
-            }
+        .onChange(of: isShowingItemHiddenForChild, initial: true) {
+            appModel.leaveItemHiddenForChild(isChildProfileActive: sessionManager.isChildProfileActive)
         }
         .task {
             sharePlayCoordinator.configurePlaybackPresenter(appModel)

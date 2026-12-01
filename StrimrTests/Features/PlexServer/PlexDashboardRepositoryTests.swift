@@ -104,8 +104,21 @@
                 sample(at: 1000, megabits: 1, lan: true),
             ])
 
-            #expect(Set(points.map(\.date)).count == 121)
-            #expect(points.map(\.date).min() == Date(timeIntervalSince1970: 880))
+            #expect(Set(points.map(\.date)).count == 120)
+            #expect(points.map(\.date).min() == Date(timeIntervalSince1970: 881))
+            #expect(points.map(\.date).max() == Date(timeIntervalSince1970: 1000))
+        }
+
+        @Test func `samples without a usable time or size are ignored`() {
+            let points = bandwidth([
+                ["timespan": 6, "at": "NaN", "bytes": 1000, "lan": 1],
+                ["timespan": 6, "at": 995, "bytes": Double.infinity, "lan": 1],
+                sample(at: 995, megabits: 8, lan: false),
+            ])
+
+            #expect(points.count == 2)
+            #expect(value(points, at: 995, series: "local") == 0)
+            #expect(value(points, at: 995, series: "remote") == 8)
         }
 
         // MARK: - Helpers

@@ -195,6 +195,14 @@ final class AppModel: PlaybackPresenting {
         }
     }
 
+    /// The selection outlives a profile switch, and the startup screen can be Downloads: a child profile lands on Home
+    /// instead of an item it is not offered.
+    func leaveItemHiddenForChild(isChildProfileActive: Bool) {
+        if isChildProfileActive, selection.isHiddenForChildProfiles {
+            selection = .home
+        }
+    }
+
     func openPendingStartupSelection(_ candidate: SidebarItem) {
         guard pendingStartupSelection == candidate else { return }
         selection = candidate
