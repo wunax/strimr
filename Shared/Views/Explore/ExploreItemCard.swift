@@ -137,6 +137,10 @@ struct ExploreItemCard: View {
 
 struct ExploreCarousel: View {
     @Environment(\.railPageMargin) private var pageMargin
+    #if os(tvOS)
+        @FocusState private var focusedItemID: String?
+        @State private var lastFocusedItemID: String?
+    #endif
 
     let items: [ExploreItem]
     let showsLabels: Bool
@@ -163,10 +167,14 @@ struct ExploreCarousel: View {
                     ExploreItemCard(item: item, showsLabels: showsLabels) {
                         onSelect(item)
                     }
+                    #if os(tvOS)
+                    .focused($focusedItemID, equals: item.id)
+                    #endif
                 }
                 #if os(tvOS)
                     if let onViewAll {
-                        ExploreViewAllCard(action: onViewAll)
+                        // Moving back from "View all" lands on the last card, which must not be redirected.
+                        ExploreViewAllCard(action: onViewAll) { lastFocusedItemID = items.last?.id }
                     }
                 #endif
             }
@@ -181,14 +189,33 @@ struct ExploreCarousel: View {
         #if os(tvOS)
             .scrollClipDisabled()
             .focusSection()
+            .onChange(of: focusedItemID) { oldID, newID in
+                guard let newID else { return }
+                // `defaultFocus` is ignored when entering a focus section with the remote, so redirect by hand.
+                if oldID == nil, let target = entryItemID, target != newID {
+                    focusedItemID = target
+                    return
+                }
+                lastFocusedItemID = newID
+            }
         #endif
     }
+
+    #if os(tvOS)
+        private var entryItemID: String? {
+            if let lastFocusedItemID, items.contains(where: { $0.id == lastFocusedItemID }) {
+                return lastFocusedItemID
+            }
+            return items.first?.id
+        }
+    #endif
 }
 
 #if os(tvOS)
     /// The "View all" card that ends library rails, for the portrait Explore cards.
     private struct ExploreViewAllCard: View {
         let action: () -> Void
+        let onFocus: () -> Void
 
         @Environment(\.horizontalSizeClass) private var sizeClass
         @Environment(SettingsManager.self) private var settingsManager
@@ -215,6 +242,11 @@ struct ExploreCarousel: View {
             .cardFocusStyle(isFocused: isFocused)
             .focusable()
             .focused($isFocused)
+            .onChange(of: isFocused) { _, isFocused in
+                if isFocused {
+                    onFocus()
+                }
+            }
             .onPlayPauseCommand(perform: action)
             .onTapGesture(perform: action)
             .accessibilityElement(children: .combine)
