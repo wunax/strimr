@@ -56,6 +56,15 @@ struct SettingsPlaybackView: View {
                 .settingsFocus("settings.playback.nextEpisodeAutoplay")
 
                 SettingsPicker(
+                    "settings.playback.specialsOrder",
+                    selection: viewModel.specialsOrderBinding,
+                    options: SpecialsOrder.allCases,
+                ) { option in
+                    Text(option.title)
+                }
+                .settingsFocus("settings.playback.specialsOrder")
+
+                SettingsPicker(
                     "settings.playback.defaultSpeed",
                     selection: viewModel.defaultPlaybackRateBinding,
                     options: PlaybackSpeedOptions.all.map(\.rate),
