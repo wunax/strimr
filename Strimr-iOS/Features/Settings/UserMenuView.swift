@@ -18,7 +18,7 @@ struct UserMenuView: View {
                     Label("settings.title", systemImage: "gearshape.fill")
                 }
 
-                if !registry.administeredPlexServers.isEmpty {
+                if !sessionManager.isChildProfileActive, !registry.administeredPlexServers.isEmpty {
                     NavigationLink {
                         PlexServerView { media in
                             dismiss()

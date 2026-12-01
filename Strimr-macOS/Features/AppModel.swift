@@ -38,6 +38,11 @@ final class AppModel: PlaybackPresenting {
             case .plexServer: "plexServer"
             }
         }
+
+        /// Downloads and the Plex server dashboard are not offered to a child profile.
+        var isHiddenForChildProfiles: Bool {
+            self == .downloads || self == .plexServer
+        }
     }
 
     /// Server-bound routes carry their server: the destination is shown with that server's services.
