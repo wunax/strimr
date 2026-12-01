@@ -123,7 +123,10 @@ struct RecentlyAddedEpisodesTests {
     }
 
     @Test func `does not use episode artwork for a series summary`() throws {
-        let row = recentlyAdded([episode("new", number: 14, seriesThumb: nil)])
+        let row = recentlyAdded([
+            episode("new", number: 14, seriesThumb: nil),
+            episode("older", number: 13, seriesThumb: nil),
+        ])
 
         let result = try #require(RecentlyAddedEpisodes.displayRow(
             row,
@@ -132,7 +135,9 @@ struct RecentlyAddedEpisodesTests {
         ))
         let series = try #require(result.items.first?.playableItem)
 
+        #expect(series.type == .series)
         #expect(series.thumbPath == nil)
+        #expect(series.artPath == nil)
     }
 
     private func recentlyAdded(_ episodes: [MediaItem]) -> HomeRow {
@@ -162,6 +167,7 @@ struct RecentlyAddedEpisodesTests {
             seriesTitle: "I'm a Celebrity",
             seriesID: "series",
             viewCount: watched ? 1 : 0,
+            artPath: "/episode/art",
             grandparentThumbPath: seriesThumb,
         )
     }

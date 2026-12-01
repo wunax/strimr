@@ -180,7 +180,12 @@ struct LibraryBrowseView: View {
                 onSelectMedia(media)
             }
         case let (.folder(folder), .grid):
-            FolderCard(title: folder.title, width: cardWidth, showsLabels: true) {
+            FolderCard(
+                title: folder.title,
+                height: viewModel.cardStyle == .landscape ? cardWidth.map { $0 * 9 / 16 } : nil,
+                width: cardWidth,
+                showsLabels: true,
+            ) {
                 viewModel.enterFolder(folder)
             }
         case let (.folder(folder), .list):

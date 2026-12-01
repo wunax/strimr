@@ -51,7 +51,7 @@ struct LibraryRecommendedView: View {
         .task {
             await viewModel.load()
         }
-        .onChange(of: viewModel.hubs.count) { _, _ in
+        .onChange(of: displayedHubs.flatMap { $0.items.map(\.id) }) { _, _ in
             updateHeroMedia()
         }
         .onChange(of: focusModel.focusedMedia?.id) { _, _ in
@@ -88,7 +88,7 @@ struct LibraryRecommendedView: View {
                 if let errorMessage = viewModel.errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                } else if !viewModel.hasContent, !viewModel.isLoading {
+                } else if !displayedHubs.contains(where: \.hasItems), !viewModel.isLoading {
                     Text("common.empty.nothingToShow")
                         .foregroundStyle(.secondary)
                 }
@@ -151,16 +151,18 @@ struct LibraryRecommendedView: View {
     }
 
     private func updateHeroMedia() {
-        if let focused = focusModel.focusedMedia {
+        if let focused = focusModel.focusedMedia,
+           displayedHubs.contains(where: { $0.items.contains { $0.playableItem?.identity == focused.identity } })
+        {
             if heroMedia?.id != focused.id {
                 heroMedia = focused
             }
             return
         }
 
-        if heroMedia == nil {
-            heroMedia = defaultHeroMedia
-        }
+        let fallback = defaultHeroMedia
+        heroMedia = fallback
+        focusModel.focusedMedia = fallback
     }
 
     private func updateInitialFocus() {

@@ -477,7 +477,9 @@ final class SettingsManager {
     }
 
     func movieContentName(for media: MediaDisplayItem) -> MovieLibraryContentName? {
-        guard let item = media.playableItem, let libraryID = item.librarySectionID else { return nil }
+        guard let item = media.playableItem, item.type == .movie,
+              let libraryID = item.librarySectionID
+        else { return nil }
         let key = LibraryIdentity(server: item.identity.server, libraryID: libraryID).stableKey
         return settings.interface.movieLibraryContentNames[key] ?? .movies
     }
@@ -489,7 +491,8 @@ final class SettingsManager {
     }
 
     func collectionCountLabel(_ count: Int?, in library: Library) -> String? {
-        count.map { movieContentName(for: library).countLabel($0) }
+        let name: MovieLibraryContentName = library.type == .movie ? movieContentName(for: library) : .items
+        return count.map { name.countLabel($0) }
     }
 
     var customLibraryLayoutCount: Int {

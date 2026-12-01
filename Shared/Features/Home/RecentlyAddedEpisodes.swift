@@ -117,9 +117,9 @@ enum RecentlyAddedEpisodes {
             studio: nil,
             tagline: nil,
             // Never promote episode artwork to a series card: doing so bypasses episode spoiler protection.
-            thumbPath: episode.grandparentThumbPath ?? episode.parentThumbPath,
-            artPath: episode.grandparentArtPath ?? episode.artPath,
-            artworkCornerColors: episode.artworkCornerColors,
+            thumbPath: episode.grandparentThumbPath,
+            artPath: episode.grandparentArtPath,
+            artworkCornerColors: nil,
             viewOffset: nil,
             viewCount: unwatched == 0 ? 1 : 0,
             childCount: nil,

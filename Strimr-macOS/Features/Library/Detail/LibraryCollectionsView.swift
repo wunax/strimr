@@ -11,7 +11,7 @@ struct LibraryCollectionsView: View {
             PosterGrid(spacing: 12, rowSpacing: 16, targetWidth: gridCardWidth) { cardWidth in
                 ForEach(viewModel.items) { media in
                     collectionCard(media, width: cardWidth)
-                        .task {
+                        .task(id: viewModel.mosaicGeneration) {
                             await viewModel.loadMosaic(for: media)
                         }
                         .task {

@@ -18,6 +18,7 @@ final class LibraryCollectionsViewModel {
     var isLoading = false
     var errorMessage: String?
     var mosaicItemsByCollectionID: [String: [MediaDisplayItem]] = [:]
+    private(set) var mosaicGeneration = 0
     private var loadedPageStarts: Set<Int> = []
     private var loadingPageStarts: Set<Int> = []
     private var loadingMosaicIDs: Set<String> = []
@@ -162,6 +163,7 @@ final class LibraryCollectionsViewModel {
             let total = response.totalCount ?? (start + newItems.count)
 
             if reset {
+                invalidateMosaics()
                 itemsByIndex = [:]
                 loadedPageStarts = []
             }
@@ -202,6 +204,7 @@ final class LibraryCollectionsViewModel {
             }
             let page = Array(allItems.dropFirst(start).prefix(pageSize))
             if reset {
+                invalidateMosaics()
                 itemsByIndex = [:]
             }
             for (offset, item) in page.enumerated() {
@@ -228,9 +231,15 @@ final class LibraryCollectionsViewModel {
               mosaicItemsByCollectionID[collection.id] == nil,
               loadingMosaicIDs.insert(collection.id).inserted
         else { return }
-        defer { loadingMosaicIDs.remove(collection.id) }
+        let generation = mosaicGeneration
+        defer {
+            if generation == mosaicGeneration {
+                loadingMosaicIDs.remove(collection.id)
+            }
+        }
 
         if let children = try? await detailService.collectionItems(id: collection.id), !children.isEmpty {
+            guard generation == mosaicGeneration else { return }
             mosaicItemsByCollectionID[collection.id] = Array(children.prefix(4))
         }
     }
@@ -244,6 +253,11 @@ final class LibraryCollectionsViewModel {
         loadedPageStarts = []
         loadingPageStarts = []
         commonItems = nil
+        invalidateMosaics()
+    }
+
+    private func invalidateMosaics() {
+        mosaicGeneration &+= 1
         mosaicItemsByCollectionID = [:]
         loadingMosaicIDs = []
     }

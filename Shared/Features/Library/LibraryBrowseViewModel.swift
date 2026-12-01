@@ -23,7 +23,10 @@ final class LibraryBrowseViewModel {
     var controls: LibraryBrowseControlsViewModel
     var scrollResetID = 0
     private(set) var layout: LibraryBrowseLayout
-    let cardStyle: MovieLibraryCardStyle
+    var cardStyle: MovieLibraryCardStyle {
+        library.type == .movie ? settingsManager.movieCardStyle(for: library) : .portrait
+    }
+
     /// The user's choice for the downloads filter; `nil` follows the connection.
     private var downloadedOnlyChoice: Bool?
     private(set) var hasDownloads = false
@@ -70,7 +73,6 @@ final class LibraryBrowseViewModel {
             for: library.type,
             defaultLayout: settingsManager.interface.libraryDefaultLayout,
         )
-        cardStyle = library.type == .movie ? settingsManager.movieCardStyle(for: library) : .portrait
         showsFolderTree = preferences.showsFolderTree ?? false
         browseSession.restoreQueryIfNeeded(preferences.jellyfinQuery)
         controls = LibraryBrowseControlsViewModel(

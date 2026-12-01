@@ -113,7 +113,7 @@ struct LibraryCollectionsView: View {
                 }
             }
         }
-        .task {
+        .task(id: viewModel.mosaicGeneration) {
             await viewModel.loadMosaic(for: media)
         }
     }

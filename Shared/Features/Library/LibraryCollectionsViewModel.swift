@@ -12,7 +12,7 @@ final class LibraryCollectionsViewModel {
     var mosaicItemsByCollectionID: [String: [MediaDisplayItem]] = [:]
     private var reachedEnd = false
     private var loadingMosaicIDs: Set<String> = []
-    private var mosaicGeneration = 0
+    private(set) var mosaicGeneration = 0
 
     @ObservationIgnored private let service: any MediaLibraryService
     @ObservationIgnored private let detailService: any MediaDetailService
