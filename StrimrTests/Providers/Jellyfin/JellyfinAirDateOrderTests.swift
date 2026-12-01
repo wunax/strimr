@@ -28,4 +28,20 @@ struct JellyfinAirDateOrderTests {
 
         #expect(ids.suffix(2) == ["episode-s1e4", "episode-s0e3"])
     }
+
+    @Test func `places same-day specials where the server airs them`() throws {
+        let episodes = try Fixtures.decode([JellyfinItem].self, from: "jellyfin-series-with-placed-specials")
+        let ids = JellyfinCatalogService.airDateOrdered(episodes).map(\.id)
+
+        #expect(ids == [
+            "episode-1",
+            "special-1",
+            "episode-2",
+            "special-2",
+            "special-3",
+            "episode-3",
+            "special-5",
+            "special-4",
+        ])
+    }
 }
