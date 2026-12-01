@@ -1,0 +1,81 @@
+[
+  {
+    "Id": "special-1",
+    "Name": "special-1",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 1,
+    "PremiereDate": "2024-02-27T00:00:00.0000000Z",
+    "AirsBeforeSeasonNumber": 1,
+    "AirsBeforeEpisodeNumber": 2
+  },
+  {
+    "Id": "special-2",
+    "Name": "special-2",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 2,
+    "PremiereDate": "2024-02-27T00:00:00.0000000Z",
+    "AirsBeforeSeasonNumber": 1,
+    "AirsBeforeEpisodeNumber": 3
+  },
+  {
+    "Id": "special-3",
+    "Name": "special-3",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 3,
+    "PremiereDate": "2024-02-27T00:00:00.0000000Z"
+  },
+  {
+    "Id": "special-4",
+    "Name": "special-4",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 4,
+    "PremiereDate": "2024-03-12T00:00:00.0000000Z",
+    "AirsBeforeSeasonNumber": 1,
+    "AirsBeforeEpisodeNumber": 3
+  },
+  {
+    "Id": "special-5",
+    "Name": "special-5",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 0,
+    "IndexNumber": 5,
+    "PremiereDate": "2024-03-05T00:00:00.0000000Z",
+    "AirsAfterSeasonNumber": 1
+  },
+  {
+    "Id": "episode-1",
+    "Name": "episode-1",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 1,
+    "PremiereDate": "2024-02-27T00:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-2",
+    "Name": "episode-2",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 2,
+    "PremiereDate": "2024-02-27T00:00:00.0000000Z"
+  },
+  {
+    "Id": "episode-3",
+    "Name": "episode-3",
+    "Type": "Episode",
+    "SeriesId": "series-2",
+    "ParentIndexNumber": 1,
+    "IndexNumber": 3,
+    "PremiereDate": "2024-03-05T00:00:00.0000000Z"
+  }
+]

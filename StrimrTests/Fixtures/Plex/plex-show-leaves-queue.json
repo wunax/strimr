@@ -1,0 +1,92 @@
+{
+  "MediaContainer": {
+    "size": 6,
+    "playQueueID": 1,
+    "playQueueSelectedItemID": 9000,
+    "playQueueSelectedItemOffset": 0,
+    "playQueueSelectedMetadataItemID": "401",
+    "playQueueShuffled": false,
+    "playQueueTotalCount": 6,
+    "playQueueVersion": 1,
+    "Metadata": [
+      {
+        "playQueueItemID": 9000,
+        "ratingKey": "401",
+        "key": "/library/metadata/401",
+        "guid": "plex://episode/5d77680000000000000401",
+        "type": "episode",
+        "title": "Mini 1",
+        "grandparentRatingKey": "400",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 0,
+        "index": 1,
+        "originallyAvailableAt": "2024-01-07"
+      },
+      {
+        "playQueueItemID": 9001,
+        "ratingKey": "402",
+        "key": "/library/metadata/402",
+        "guid": "plex://episode/5d77680000000000000402",
+        "type": "episode",
+        "title": "Episode 1",
+        "grandparentRatingKey": "400",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 1,
+        "index": 1,
+        "originallyAvailableAt": "2024-01-07"
+      },
+      {
+        "playQueueItemID": 9002,
+        "ratingKey": "403",
+        "key": "/library/metadata/403",
+        "guid": "plex://episode/5d77680000000000000403",
+        "type": "episode",
+        "title": "Episode 2",
+        "grandparentRatingKey": "400",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 1,
+        "index": 2,
+        "originallyAvailableAt": "2024-01-14"
+      },
+      {
+        "playQueueItemID": 9003,
+        "ratingKey": "404",
+        "key": "/library/metadata/404",
+        "guid": "plex://episode/5d77680000000000000404",
+        "type": "episode",
+        "title": "Mini 2",
+        "grandparentRatingKey": "400",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 0,
+        "index": 2,
+        "originallyAvailableAt": "2024-01-21"
+      },
+      {
+        "playQueueItemID": 9004,
+        "ratingKey": "405",
+        "key": "/library/metadata/405",
+        "guid": "plex://episode/5d77680000000000000405",
+        "type": "episode",
+        "title": "Episode 3",
+        "grandparentRatingKey": "400",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 1,
+        "index": 3,
+        "originallyAvailableAt": "2024-01-21"
+      },
+      {
+        "playQueueItemID": 9005,
+        "ratingKey": "406",
+        "key": "/library/metadata/406",
+        "guid": "plex://episode/5d77680000000000000406",
+        "type": "episode",
+        "title": "Episode 4",
+        "grandparentRatingKey": "400",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 1,
+        "index": 4,
+        "originallyAvailableAt": "2024-01-28"
+      }
+    ]
+  }
+}
