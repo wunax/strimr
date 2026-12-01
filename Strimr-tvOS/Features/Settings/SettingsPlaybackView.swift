@@ -21,21 +21,6 @@ struct SettingsPlaybackView: View {
 
             Section {
                 SettingsPicker(
-                    "settings.playback.playerStyle",
-                    selection: viewModel.playerControlsStyleBinding,
-                    options: PlayerControlsStyle.allCases,
-                ) { style in
-                    Text(style.title)
-                }
-                .settingsFocus("settings.playback.playerStyle")
-            } header: {
-                Text("settings.playback.appearance.title")
-            } footer: {
-                Text("settings.playback.playerStyle.footer")
-            }
-
-            Section {
-                SettingsPicker(
                     "settings.playback.quality",
                     selection: viewModel.qualityPresetBinding,
                     options: Array(TranscodeQualityPreset.displayOrder),

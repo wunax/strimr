@@ -19,6 +19,8 @@ final class AppEntryPoints {
         let watching: [MediaItem]
         let downloads: [DownloadedTitle]
         let hasLiveTV: Bool
+        /// A child profile has no downloads tab.
+        var hasDownloads = true
     }
 
     struct DownloadedTitle: Equatable {
@@ -211,6 +213,7 @@ private struct AppEntryPointsModifier: ViewModifier {
             watching: HomeHeroSlides.watchingItems(in: rows),
             downloads: downloads,
             hasLiveTV: !registry.liveTVServices.isEmpty && settingsManager.interface.displayLiveTVTab,
+            hasDownloads: !profile.isChild,
         )
     }
 
@@ -218,7 +221,8 @@ private struct AppEntryPointsModifier: ViewModifier {
         #if os(tvOS)
             []
         #else
-            downloadManager.ownedItems
+            guard !sessionManager.isChildProfileActive else { return [] }
+            return downloadManager.ownedItems
                 .filter(\.isPlayable)
                 .compactMap { item in
                     guard let identity = item.identity else { return nil }

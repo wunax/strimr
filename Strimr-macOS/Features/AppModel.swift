@@ -199,6 +199,10 @@ final class AppModel: PlaybackPresenting {
         settingsManager.playback.resolvedExternalPlayer
     }
 
+    var specialsOrder: SpecialsOrder {
+        settingsManager.playback.specialsOrder
+    }
+
     func pathBinding(for item: SidebarItem) -> Binding<NavigationPath> {
         Binding(
             get: { self.paths[item] ?? NavigationPath() },

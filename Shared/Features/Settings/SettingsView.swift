@@ -7,7 +7,22 @@ struct SettingsView: View {
     @Environment(SessionManager.self) private var sessionManager
 
     var body: some View {
+        ParentalSettingsLock { settingsList }
+            .navigationTitle("settings.title")
+    }
+
+    private var settingsList: some View {
         List {
+            if let profile = sessionManager.activeProfile, profile.isChild {
+                Section {
+                    NavigationLink {
+                        ParentalControlsEditorView(profileID: profile.id)
+                    } label: {
+                        Label("parental.section.title", systemImage: "figure.and.child.holdinghands")
+                    }
+                }
+            }
+
             if sessionManager.canManageAccounts {
                 Section {
                     NavigationLink {
@@ -119,6 +134,5 @@ struct SettingsView: View {
         #if os(iOS)
         .listStyle(.insetGrouped)
         #endif
-        .navigationTitle("settings.title")
     }
 }

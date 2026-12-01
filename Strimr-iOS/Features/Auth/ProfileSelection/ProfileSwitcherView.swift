@@ -24,6 +24,7 @@ struct ProfileSwitcherView: View {
         }
         .animation(ProfilePickerMetrics.entranceAnimation, value: viewModel.enteringID)
         .animation(ProfilePickerMetrics.entranceAnimation, value: viewModel.pinChoice)
+        .parentalExitGate(viewModel)
         .environment(\.colorScheme, .dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)

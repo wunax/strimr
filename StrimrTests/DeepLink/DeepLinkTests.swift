@@ -166,4 +166,27 @@ struct DeepLinkTests {
         #expect(DeepLinkHandler.isAvailable(.explore, interface: interface, hasLiveTV: true, hasExploreSources: true))
         #expect(DeepLinkHandler.isAvailable(.home, interface: interface, hasLiveTV: false, hasExploreSources: false))
     }
+
+    @Test @MainActor func `a child profile has no downloads nor explore tab`() {
+        var interface = InterfaceSettings()
+        interface.displayExploreTab = true
+        interface.displayDownloadsTab = true
+
+        for tab in [DeepLink.Tab.downloads, .explore] {
+            #expect(!DeepLinkHandler.isAvailable(
+                tab,
+                interface: interface,
+                hasLiveTV: true,
+                hasExploreSources: true,
+                isChildProfile: true,
+            ))
+        }
+        #expect(DeepLinkHandler.isAvailable(
+            .home,
+            interface: interface,
+            hasLiveTV: true,
+            hasExploreSources: true,
+            isChildProfile: true,
+        ))
+    }
 }

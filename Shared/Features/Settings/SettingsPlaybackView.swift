@@ -75,6 +75,12 @@ struct SettingsPlaybackView: View {
                     }
                 }
 
+                Picker("settings.playback.specialsOrder", selection: viewModel.specialsOrderBinding) {
+                    ForEach(SpecialsOrder.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+
                 Picker("settings.playback.defaultSpeed", selection: viewModel.defaultPlaybackRateBinding) {
                     ForEach(PlaybackSpeedOptions.all) { option in
                         Text("player.settings.speed.value \(option.valueText)").tag(option.rate)

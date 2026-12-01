@@ -19,10 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             title: String(localized: "quickActions.search"),
             link: DeepLink(.search(nil), profile: snapshot.profileID),
         ))
-        menu.addItem(item(
-            title: String(localized: "quickActions.downloads"),
-            link: DeepLink(.tab(.downloads), profile: snapshot.profileID),
-        ))
+        if snapshot.hasDownloads {
+            menu.addItem(item(
+                title: String(localized: "quickActions.downloads"),
+                link: DeepLink(.tab(.downloads), profile: snapshot.profileID),
+            ))
+        }
         if snapshot.hasLiveTV {
             menu.addItem(item(
                 title: String(localized: "quickActions.liveTV"),

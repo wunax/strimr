@@ -22,6 +22,7 @@ struct MainTabView: View {
 
     private var isExploreAvailable: Bool {
         settingsManager.interface.displayExploreTab && exploreRegistry.hasConnectedSources
+            && !sessionManager.isChildProfileActive
     }
 
     private var isLiveTVAvailable: Bool {
@@ -191,7 +192,9 @@ struct MainTabView: View {
                             case .settings:
                                 SettingsView(
                                     navigation: settingsNavigationCache.navigation(
+                                        profileID: sessionManager.activeProfile?.id,
                                         canManageAccounts: sessionManager.canManageAccounts,
+                                        isChildProfile: sessionManager.isChildProfileActive,
                                     ),
                                 )
                             case .favorites:

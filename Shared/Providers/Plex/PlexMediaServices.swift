@@ -680,7 +680,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         return (response.mediaContainer.metadata ?? []).compactMap(mapDisplayItem)
     }
 
-    func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith media: MediaItem,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         if media.type == .clip {
             queueItemIDs = [:]
             let item = PlaybackQueueItem(
@@ -702,8 +706,25 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             let response = try await repository.createQueue(
                 for: showRatingKey,
                 itemType: .show,
+                allLeaves: specialsOrder == .airDate,
                 startingRatingKey: media.id,
             )
+            return playbackQueue(from: response, shuffle: false)
+        }
+        if media.type == .series, !shuffle, specialsOrder == .airDate {
+            let metadata = try await MetadataRepository(context: context).getMetadata(
+                ratingKey: media.id,
+                params: .init(includeOnDeck: true),
+            )
+            if let onDeck = metadata.mediaContainer.metadata?.first?.onDeck?.metadata {
+                return try await queue(
+                    startingWith: MediaItem(plexItem: onDeck, server: server),
+                    shuffle: false,
+                    specialsOrder: specialsOrder,
+                )
+            }
+            // Nothing on deck: the leaves queue starts at the first episode aired.
+            let response = try await repository.createQueue(for: media.id, itemType: .show, allLeaves: true)
             return playbackQueue(from: response, shuffle: false)
         }
         let response = try await repository.createQueue(
@@ -749,12 +770,21 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         )
     }
 
-    func queue(startingWith itemID: String, kind _: MediaKind, shuffle: Bool) async throws -> PlaybackQueue {
+    func queue(
+        startingWith itemID: String,
+        kind _: MediaKind,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue {
         let response = try await MetadataRepository(context: context).getMetadata(ratingKey: itemID)
         guard let item = response.mediaContainer.metadata?.first else {
             throw PlexAPIError.invalidResponse
         }
-        return try await queue(startingWith: MediaItem(plexItem: item, server: server), shuffle: shuffle)
+        return try await queue(
+            startingWith: MediaItem(plexItem: item, server: server),
+            shuffle: shuffle,
+            specialsOrder: specialsOrder,
+        )
     }
 
     func prepare(
@@ -1590,6 +1620,7 @@ enum PlexMediaServicesFactory {
         favoritesStore: FavoritesStore,
         trackSelectionCoordinator: TrackSelectionCoordinator?,
         versionSelectionStore: MediaVersionSelectionStore?,
+        parentalControls: ParentalControls? = nil,
     ) -> MediaServices? {
         guard let snapshot = try? context.serverAccessSnapshot() else { return nil }
         let identity = ServerIdentity(provider: .plex, id: snapshot.serverIdentifier)
@@ -1627,23 +1658,40 @@ enum PlexMediaServicesFactory {
                 playlists: playlists,
             )
         #endif
+        let library = decorated.library
+        let parental = parentalControls.map { controls in
+            let source = PlexParentalMetadataSource(context: context) { try await library.libraries() }
+            let filter = ParentalFilter(server: identity, controls: controls, source: source)
+            return ParentalServiceDecorators(
+                filter: filter,
+                browseRatings: ParentalBrowseRatings(filter: filter, plexSource: source),
+                home: decorated.home,
+                library: decorated.library,
+                search: decorated.search,
+                detail: decorated.detail,
+                favorites: decorated.favorites,
+                playlists: decorated.playlists,
+                playback: adapter,
+                liveTV: liveTV,
+            )
+        }
         let services = MediaServices(
             provider: .plex,
             identity: identity,
             serverName: serverName,
-            capabilities: .plex,
-            home: decorated.home,
-            library: decorated.library,
-            search: decorated.search,
+            capabilities: parental == nil ? .plex : ProviderCapabilities.plex.restrictedForChildProfile,
+            home: parental?.home ?? decorated.home,
+            library: parental?.library ?? decorated.library,
+            search: parental?.search ?? decorated.search,
             artwork: decorated.artwork,
-            detail: decorated.detail,
-            favorites: decorated.favorites,
-            playlists: decorated.playlists,
-            playback: adapter,
-            liveTV: liveTV,
-            downloads: adapter,
-            authorization: adapter,
-            management: PlexManagementService(context: context),
+            detail: parental?.detail ?? decorated.detail,
+            favorites: parental?.favorites ?? decorated.favorites,
+            playlists: parental?.playlists ?? decorated.playlists,
+            playback: parental?.playback ?? adapter,
+            liveTV: parental?.liveTV ?? liveTV,
+            downloads: parental?.downloads ?? adapter,
+            authorization: parental?.authorization ?? adapter,
+            management: parental == nil ? PlexManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: userID,
             versionSelectionStore: versionSelectionStore,

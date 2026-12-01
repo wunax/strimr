@@ -113,6 +113,7 @@ struct MainTabView: View {
 
     private var isExploreAvailable: Bool {
         settingsManager.interface.displayExploreTab && exploreRegistry.hasConnectedSources
+            && !sessionManager.isChildProfileActive
     }
 
     private var isLiveTVAvailable: Bool {
@@ -124,7 +125,7 @@ struct MainTabView: View {
         if isExploreAvailable {
             tabs.append(.explore)
         }
-        if settingsManager.interface.displayDownloadsTab {
+        if settingsManager.interface.displayDownloadsTab, !sessionManager.isChildProfileActive {
             tabs.append(.downloads)
         }
         tabs.append(.library)

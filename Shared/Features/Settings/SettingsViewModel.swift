@@ -40,13 +40,6 @@ final class SettingsViewModel {
         )
     }
 
-    var playerControlsStyleBinding: Binding<PlayerControlsStyle> {
-        Binding(
-            get: { self.settingsManager.playback.playerControlsStyle },
-            set: { self.settingsManager.setPlayerControlsStyle($0) },
-        )
-    }
-
     var centerClickActionBinding: Binding<PlayerCenterClickAction> {
         Binding(
             get: { self.settingsManager.playback.centerClickAction },
@@ -58,6 +51,13 @@ final class SettingsViewModel {
         Binding(
             get: { self.settingsManager.playback.nextEpisodeAutoplay },
             set: { self.settingsManager.setNextEpisodeAutoplay($0) },
+        )
+    }
+
+    var specialsOrderBinding: Binding<SpecialsOrder> {
+        Binding(
+            get: { self.settingsManager.playback.specialsOrder },
+            set: { self.settingsManager.setSpecialsOrder($0) },
         )
     }
 

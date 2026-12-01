@@ -366,8 +366,13 @@ protocol MediaPlaylistService: AnyObject {
 @MainActor
 protocol MediaPlaybackService: AnyObject {
     var serverAccessGeneration: Int { get }
-    func queue(startingWith itemID: String, kind: MediaKind, shuffle: Bool) async throws -> PlaybackQueue
-    func queue(startingWith media: MediaItem, shuffle: Bool) async throws -> PlaybackQueue
+    func queue(
+        startingWith itemID: String,
+        kind: MediaKind,
+        shuffle: Bool,
+        specialsOrder: SpecialsOrder,
+    ) async throws -> PlaybackQueue
+    func queue(startingWith media: MediaItem, shuffle: Bool, specialsOrder: SpecialsOrder) async throws -> PlaybackQueue
     /// The whole playlist in its order, starting at `entry`.
     func queue(playlistID: String, startingWith entry: PlaylistEntry) async throws -> PlaybackQueue
     func prepare(

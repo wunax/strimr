@@ -29,7 +29,7 @@ struct UserMenuView: View {
                     }
                 }
 
-                if !settingsManager.interface.displayDownloadsTab {
+                if !settingsManager.interface.displayDownloadsTab, !sessionManager.isChildProfileActive {
                     NavigationLink {
                         DownloadsView()
                     } label: {
