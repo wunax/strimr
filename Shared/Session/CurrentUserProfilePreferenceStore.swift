@@ -10,6 +10,7 @@ import Observation
 @Observable
 final class CurrentUserProfilePreferenceStore {
     static let storageKey = "strimr.currentAppleTVUser.profile.v1"
+    static let optOutKey = "strimr.currentAppleTVUser.profile.optOut.v1"
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let shouldStorePreferences: () -> Bool
@@ -33,13 +34,28 @@ final class CurrentUserProfilePreferenceStore {
     }
 
     var preferredProfileID: String? {
-        guard canRememberProfile else { return nil }
+        guard canRememberProfile, !isOptedOut else { return nil }
         return defaults.string(forKey: Self.storageKey)
     }
 
+    var isOptedOut: Bool {
+        defaults.bool(forKey: Self.optOutKey)
+    }
+
     func remember(profileID: String) {
-        guard canRememberProfile else { return }
+        guard canRememberProfile, !isOptedOut else { return }
         defaults.set(profileID, forKey: Self.storageKey)
+    }
+
+    func optIn(profileID: String) {
+        guard canRememberProfile else { return }
+        defaults.removeObject(forKey: Self.optOutKey)
+        defaults.set(profileID, forKey: Self.storageKey)
+    }
+
+    func optOut() {
+        defaults.removeObject(forKey: Self.storageKey)
+        defaults.set(true, forKey: Self.optOutKey)
     }
 
     func forgetProfile() {

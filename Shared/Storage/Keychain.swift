@@ -62,8 +62,13 @@ struct Keychain {
                     var legacyItem: CFTypeRef?
                     if SecItemCopyMatching(legacyQuery as CFDictionary, &legacyItem) == errSecSuccess,
                        let data = legacyItem as? Data,
-                       let value = String(data: data, encoding: .utf8) {
-                        try? setString(value, forKey: key)
+                       let value = String(data: data, encoding: .utf8)
+                    {
+                        try setString(value, forKey: key)
+                        let deleteStatus = SecItemDelete(legacyQuery as CFDictionary)
+                        guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
+                            throw KeychainError.unexpectedStatus(deleteStatus)
+                        }
                         return value
                     }
                 }

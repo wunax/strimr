@@ -30,4 +30,20 @@ struct CurrentUserProfilePreferenceStoreTests {
 
         #expect(store.preferredProfileID == nil)
     }
+
+    @Test func `opting out survives activation until explicitly enabled`() {
+        let defaults = TestDefaults.make()
+        let store = CurrentUserProfilePreferenceStore(userDefaults: defaults) { true }
+        store.remember(profileID: "plex.marty")
+
+        store.optOut()
+        store.remember(profileID: "plex.martin")
+
+        #expect(store.isOptedOut)
+        #expect(store.preferredProfileID == nil)
+
+        store.optIn(profileID: "plex.martin")
+        #expect(!store.isOptedOut)
+        #expect(store.preferredProfileID == "plex.martin")
+    }
 }

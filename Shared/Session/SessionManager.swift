@@ -257,22 +257,28 @@ final class SessionManager {
 
     private func resumeProfile() async {
         let profiles = profiles
-        let rememberedID = currentUserProfilePreference.map(\.preferredProfileID) ?? profileStore.activeProfileID
-        let lastProfile = rememberedID.flatMap { id in profiles.first { $0.id == id } }
+        let persistedProfile = profileStore.activeProfileID.flatMap { id in profiles.first { $0.id == id } }
         // A child profile stays on: the picker would let the child pick another profile.
-        if let lastProfile, lastProfile.isChild, profileStore.hasLinks(lastProfile) {
-            await activate(lastProfile)
+        if let persistedProfile, persistedProfile.isChild, profileStore.hasLinks(persistedProfile) {
+            await activate(persistedProfile)
             return
         }
-        if currentUserProfilePreference != nil, lastProfile == nil {
-            status = .needsProfileSelection
-            return
+        let candidate: StrimrProfile?
+        if let preference = currentUserProfilePreference, preference.canRememberProfile {
+            if preference.isOptedOut {
+                status = .needsProfileSelection
+                return
+            }
+            candidate = preference.preferredProfileID
+                .flatMap { id in profiles.first { $0.id == id } }
+                ?? persistedProfile
+        } else {
+            if profileStore.asksProfileOnLaunch, profiles.count > 1 {
+                status = .needsProfileSelection
+                return
+            }
+            candidate = persistedProfile ?? (profiles.count == 1 ? profiles.first : nil)
         }
-        if currentUserProfilePreference == nil, profileStore.asksProfileOnLaunch, profiles.count > 1 {
-            status = .needsProfileSelection
-            return
-        }
-        let candidate = lastProfile ?? (profiles.count == 1 ? profiles.first : nil)
         if let candidate, profileStore.hasLinks(candidate) {
             await activate(candidate)
         } else {
@@ -397,9 +403,9 @@ final class SessionManager {
     func setRemembersProfileForCurrentAppleTVUser(_ remembers: Bool) {
         guard let currentUserProfilePreference else { return }
         if remembers, let activeProfile {
-            currentUserProfilePreference.remember(profileID: activeProfile.id)
+            currentUserProfilePreference.optIn(profileID: activeProfile.id)
         } else {
-            currentUserProfilePreference.forgetProfile()
+            currentUserProfilePreference.optOut()
         }
     }
 
@@ -631,12 +637,13 @@ final class SessionManager {
                 .contains { $0.accountID == accountID }
         } ?? false
 
-        profileStore.removeAccount(accountID)
         do {
             try accountStore.remove(accountID: accountID)
         } catch {
             ErrorReporter.capture(error)
+            return
         }
+        profileStore.removeAccount(accountID)
         for user in homeUsers {
             accountStore.removeHomeToken(accountID: accountID, userUUID: user.uuid)
             accountStore.removeCachedResources(userUUID: user.uuid)

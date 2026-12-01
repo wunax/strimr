@@ -57,6 +57,19 @@ struct ProfileSettingsTests {
         #expect(!preferences.isPinned(a1))
     }
 
+    @Test func `general library order does not change sidebar order`() {
+        var preferences = LibraryPreferences()
+        let a1 = LibraryIdentity(server: serverA, libraryID: "1")
+        let a2 = LibraryIdentity(server: serverA, libraryID: "2")
+        preferences.setOrder([a1, a2])
+        preferences.setPinned(a1, pinned: true)
+        preferences.setPinned(a2, pinned: true)
+
+        preferences.setOrder([a2, a1])
+
+        #expect(preferences.navigationLibraries == [a1, a2])
+    }
+
     @Test func `new libraries go after the ordered ones`() {
         var preferences = LibraryPreferences()
         preferences.setOrder([LibraryIdentity(server: serverB, libraryID: "1")])

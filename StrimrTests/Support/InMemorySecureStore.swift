@@ -6,12 +6,15 @@ final class InMemorySecureStore: SecureStore {
 
     var values: [String: String] = [:]
     var failsReads = false
+    var failsWrites = false
+    var readKeys: [String] = []
 
     init(_ values: [String: String] = [:]) {
         self.values = values
     }
 
     func string(forKey key: String) throws -> String? {
+        readKeys.append(key)
         if failsReads {
             throw Failure()
         }
@@ -19,6 +22,9 @@ final class InMemorySecureStore: SecureStore {
     }
 
     func setString(_ value: String, forKey key: String) throws {
+        if failsWrites {
+            throw Failure()
+        }
         values[key] = value
     }
 
