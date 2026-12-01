@@ -77,4 +77,27 @@ struct TrackerItemResolverTests {
 
         #expect(episodes.map(\.id) == ["e1", "e2"])
     }
+
+    @Test func `a series uses its own ids`() async throws {
+        let item = try await resolver.resolve(TrackerFixtures.seriesItem(), detail: detail)
+
+        #expect(item == TrackerFixtures.show)
+        #expect(detail.itemRequests.isEmpty)
+    }
+
+    @Test func `a season uses the ids of its series with its number`() async throws {
+        detail.items["series"] = TrackerFixtures.seriesItem()
+
+        let item = try await resolver.resolve(TrackerFixtures.seasonItem(number: 2), detail: detail)
+
+        #expect(item == TrackerFixtures.season(2))
+    }
+
+    @Test func `a series or a season with no id anywhere is not sent`() async throws {
+        let series = TrackerFixtures.seriesItem(ids: ExternalIDs())
+        detail.items["series"] = series
+
+        #expect(try await resolver.resolve(series, detail: detail) == nil)
+        #expect(try await resolver.resolve(TrackerFixtures.seasonItem(), detail: detail) == nil)
+    }
 }

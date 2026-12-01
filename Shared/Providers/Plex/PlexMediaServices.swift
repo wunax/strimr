@@ -1691,6 +1691,7 @@ enum PlexMediaServicesFactory {
             liveTV: parental?.liveTV ?? liveTV,
             downloads: parental?.downloads ?? adapter,
             authorization: parental?.authorization ?? adapter,
+            ratings: PlexRatingService(context: context),
             management: parental == nil ? PlexManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: userID,

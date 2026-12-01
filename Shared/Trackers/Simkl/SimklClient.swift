@@ -231,6 +231,26 @@ final class SimklClient: TrackerClient {
         try await post(path: "sync/history/remove", body: body)
     }
 
+    /// Simkl only rates whole titles: seasons and episodes are left out.
+    func addRatings(_ entries: [TrackerRatingEntry]) async throws {
+        guard let body = TrackerRequestBody.ratings(
+            entries.map { ($0.item, $0.rating) },
+            media: SimklAPI.media,
+            wholeTitlesOnly: true,
+        ) else { return }
+        try await post(path: "sync/ratings", body: body)
+    }
+
+    func removeRatings(_ items: [TrackerItem]) async throws {
+        guard let body = TrackerRequestBody.ratings(
+            items.map { ($0, nil) },
+            media: SimklAPI.media,
+            wholeTitlesOnly: true,
+        )
+        else { return }
+        try await post(path: "sync/ratings/remove", body: body)
+    }
+
     func revoke() async {
         _ = try? await http.send(.trackerForm(
             url: SimklAPI.baseURL.appending(path: "oauth2/revoke"),

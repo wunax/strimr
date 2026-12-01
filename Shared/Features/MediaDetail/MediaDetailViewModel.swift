@@ -88,6 +88,12 @@ final class MediaDetailViewModel {
     private var favoriteStatusByID: [String: Bool] = [:]
     private var loadingFavoriteStatusIDs: Set<String> = []
     private var updatingFavoriteStatusIDs: Set<String> = []
+    /// Ratings changed from this page, shown until the reloaded details carry them. 0 when cleared.
+    private var userRatingByID: [String: Int] = [:]
+    @ObservationIgnored private var ratingWritesByID: [String: RatingWrites] = [:]
+    /// The rating control on screen, if any.
+    var ratingEditor: RatingEditor?
+    var ratingActionErrorMessage: String?
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate()
     @ObservationIgnored private var hasLoadedDetails = false
     @ObservationIgnored private var hasAppliedDetails = false
@@ -410,6 +416,83 @@ final class MediaDetailViewModel {
             guard let self, !Task.isCancelled else { return }
             watchlistOptions = options
             isLoadingWatchlistStatus = false
+        }
+    }
+
+    // MARK: - Rating
+
+    var canRate: Bool {
+        canRate(media.mediaItem)
+    }
+
+    func canRate(_ item: MediaItem) -> Bool {
+        quickActions.canRate(item)
+    }
+
+    var userRating: UserRating? {
+        userRating(for: media.mediaItem)
+    }
+
+    func userRating(for item: MediaItem) -> UserRating? {
+        if let value = userRatingByID[item.id] {
+            return UserRating(value: value)
+        }
+        return item.watchState.userRating
+    }
+
+    func beginRating(for target: MediaItem? = nil) {
+        let item = target ?? media.mediaItem
+        guard canRate(item) else { return }
+        let writes = ratingWritesByID[item.id].flatMap { $0.isBusy ? $0 : nil }
+            ?? RatingWrites(confirmed: userRating(for: item))
+        ratingWritesByID[item.id] = writes
+        ratingEditor = RatingEditor(
+            item: item,
+            rating: userRating(for: item),
+            writes: writes,
+            onChange: { [weak self] rating in
+                self?.userRatingByID[item.id] = rating?.value ?? 0
+            },
+            commit: { [weak self] rating in
+                await self?.commitRating(rating, for: item) ?? false
+            },
+        )
+    }
+
+    /// A failed write leaves the shown rating to the editor, which reports the value it falls back to.
+    private func commitRating(_ rating: UserRating?, for item: MediaItem) async -> Bool {
+        ratingActionErrorMessage = nil
+        switch await quickActions.setRating(rating, for: item) {
+        case .succeeded:
+            confirmedActionCount += 1
+            return true
+        case .failed:
+            ratingActionErrorMessage = String(localized: "media.rating.error.message")
+            return false
+        case .cancelled:
+            return false
+        }
+    }
+
+    private func dropSettledRatingOverrides(loaded: [MediaItem]) {
+        userRatingByID = Self.ratingOverridesAfterLoading(loaded, overrides: userRatingByID) { [self] id in
+            id == ratingEditor?.item.id || ratingWritesByID[id]?.isBusy == true
+        }
+    }
+
+    /// An override goes only once loaded data carries the same value: details requested before the write, a kept
+    /// series episode list, or a cached fallback may all still hold the older rating.
+    static func ratingOverridesAfterLoading(
+        _ loaded: [MediaItem],
+        overrides: [String: Int],
+        isEditing: (String) -> Bool,
+    ) -> [String: Int] {
+        let loadedValues = Dictionary(
+            loaded.map { ($0.id, $0.watchState.userRating?.value ?? 0) },
+            uniquingKeysWith: { first, _ in first },
+        )
+        return overrides.filter { id, value in
+            isEditing(id) || loadedValues[id] != value
         }
     }
 
@@ -1104,6 +1187,7 @@ final class MediaDetailViewModel {
             )
 
             guard selectedSeasonId == seasonId else { return }
+            dropSettledRatingOverrides(loaded: fetchedEpisodes)
             episodes = fetchedEpisodes
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
@@ -1337,6 +1421,7 @@ final class MediaDetailViewModel {
             let onDeck = await Self.playbackEpisode(requested: requestedEpisode, onDeck: content.onDeck)
             guard !Task.isCancelled else { return }
             hasAppliedDetails = true
+            dropSettledRatingOverrides(loaded: [content.media] + content.episodes + [onDeck].compactMap(\.self))
             if let mapped = PlayableMediaItem(mediaItem: content.media) {
                 media = mapped
             }

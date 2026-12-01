@@ -33,10 +33,14 @@ struct DetailHeroTitle: View {
 
             OtherEditionsButton(viewModel: viewModel)
 
-            if !viewModel.media.ratings.isEmpty {
+            if !viewModel.media.ratings.isEmpty || viewModel.userRating != nil {
                 HStack(spacing: 12) {
                     ForEach(Array(viewModel.media.ratings.enumerated()), id: \.offset) { _, rating in
                         MediaRatingLabel(rating: rating, iconHeight: 16)
+                            .font(.facts)
+                    }
+                    if let userRating = viewModel.userRating {
+                        UserRatingLabel(rating: userRating, iconHeight: 16)
                             .font(.facts)
                     }
                 }

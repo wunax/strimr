@@ -34,8 +34,15 @@ struct JellyfinMappingTests {
             resumePosition: 600,
             unplayedItemCount: nil,
             isFavorite: true,
+            userRating: UserRating(value: 8),
         ))
         #expect(media.lastViewedAt == ISO8601DateFormatter().date(from: "2026-03-14T20:15:30Z"))
+    }
+
+    @Test func `an unrated item has no user rating`() throws {
+        let item = try Fixtures.decode(JellyfinItem.self, from: "jellyfin-episode")
+
+        #expect(MediaItem(jellyfinItem: item, server: server).watchState.userRating == nil)
     }
 
     @Test func `maps episode`() throws {

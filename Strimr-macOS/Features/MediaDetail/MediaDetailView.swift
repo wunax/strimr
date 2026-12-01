@@ -304,6 +304,7 @@ struct MediaDetailView: View {
             if let error = viewModel.errorMessage
                 ?? viewModel.watchActionErrorMessage
                 ?? viewModel.favoriteActionErrorMessage
+                ?? viewModel.ratingActionErrorMessage
                 ?? viewModel.watchlistActionErrorMessage
                 ?? viewModel.trackSelectionErrorMessage
             {
@@ -352,6 +353,10 @@ struct MediaDetailView: View {
 
                 if viewModel.shouldShowFavoriteButton {
                     favoriteButton
+                }
+
+                if viewModel.canRate {
+                    rateButton
                 }
 
                 if mediaServices.capabilities.downloads,
@@ -428,7 +433,7 @@ struct MediaDetailView: View {
             Task { await viewModel.toggleFavoriteStatus() }
         } label: {
             DetailCircleActionLabel(
-                systemImage: viewModel.isFavorite ? "star.fill" : "star",
+                systemImage: viewModel.isFavorite ? "heart.fill" : "heart",
                 isActive: viewModel.isFavorite,
                 isLoading: viewModel.isLoadingFavoriteStatus || viewModel.isUpdatingFavoriteStatus,
             )
@@ -441,6 +446,25 @@ struct MediaDetailView: View {
                 || isServerUnreachable,
         )
         .help(Text(viewModel.favoriteActionTitle))
+    }
+
+    private var rateButton: some View {
+        Button {
+            viewModel.beginRating()
+        } label: {
+            DetailCircleActionLabel(
+                systemImage: viewModel.userRating == nil ? "star" : "star.fill",
+                isActive: viewModel.userRating != nil,
+                isLoading: false,
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isLoading || isServerUnreachable)
+        .help(Text(viewModel.userRating
+                .map { "media.rating.mineValue \($0.formattedStars)" } ?? "media.detail.action.rate"))
+        .accessibilityLabel(Text("media.detail.action.rate"))
+        .accessibilityValue(Text(verbatim: UserRating.accessibilityValue(viewModel.userRating?.value ?? 0)))
+        .ratingPresentation($viewModel.ratingEditor)
     }
 
     private var moreActionsMenu: some View {

@@ -83,4 +83,74 @@ struct TrackerWriteQueueTests {
 
         #expect(queue.writes.map(\.service) == [.simkl])
     }
+
+    // MARK: - Ratings
+
+    private func rating(_ value: Int?, item: TrackerItem = TrackerFixtures.movie) -> TrackerQueuedWrite {
+        TrackerQueuedWrite(
+            profileID: "p1",
+            service: .trakt,
+            action: value == nil ? .unrate : .rate,
+            item: item,
+            watchedAt: nil,
+            rating: value,
+        )
+    }
+
+    @Test func `a rating and a watch of the same title both stay`() {
+        let queue = TrackerWriteQueue(userDefaults: defaults)
+
+        queue.enqueue([write(TrackerFixtures.movie, action: .add)])
+        queue.enqueue([rating(8)])
+
+        #expect(queue.writes.map(\.action) == [.add, .rate])
+    }
+
+    @Test func `the latest rating intent wins`() {
+        let queue = TrackerWriteQueue(userDefaults: defaults)
+
+        queue.enqueue([rating(6)])
+        queue.enqueue([rating(8)])
+        queue.enqueue([rating(nil)])
+
+        #expect(queue.writes.map(\.action) == [.unrate])
+        #expect(queue.writes.first?.rating == nil)
+    }
+
+    @Test func `a queue saved before ratings existed still loads`() {
+        let saved = """
+        [{"id":"00000000-0000-0000-0000-000000000001","profileID":"p1","service":"trakt","action":"add",
+        "item":{"kind":"movie","ids":{"imdb":"tt0000001"}},"attempts":0}]
+        """
+        defaults.set(Data(saved.utf8), forKey: "strimr.trackers.queue")
+
+        let queue = TrackerWriteQueue(userDefaults: defaults)
+
+        #expect(queue.writes.map(\.action) == [.add])
+        #expect(queue.writes.first?.rating == nil)
+    }
+
+    @Test func `an unknown entry is skipped without losing the others`() {
+        let saved = """
+        [{"id":"00000000-0000-0000-0000-000000000001","profileID":"p1","service":"trakt","action":"later",
+        "item":{"kind":"movie","ids":{"imdb":"tt0000001"}},"attempts":0},
+        {"id":"00000000-0000-0000-0000-000000000002","profileID":"p1","service":"trakt","action":"rate",
+        "item":{"kind":"show","ids":{"imdb":"tt0000002"}},"rating":7,"attempts":0}]
+        """
+        defaults.set(Data(saved.utf8), forKey: "strimr.trackers.queue")
+
+        let queue = TrackerWriteQueue(userDefaults: defaults)
+
+        #expect(queue.writes.map(\.action) == [.rate])
+        #expect(queue.writes.first?.rating == 7)
+    }
+
+    @Test func `removing ratings leaves the history`() {
+        let queue = TrackerWriteQueue(userDefaults: defaults)
+        queue.enqueue([write(TrackerFixtures.movie, action: .add), rating(8, item: TrackerFixtures.show)])
+
+        queue.removeRatings(profileID: "p1", service: .trakt)
+
+        #expect(queue.writes.map(\.action) == [.add])
+    }
 }

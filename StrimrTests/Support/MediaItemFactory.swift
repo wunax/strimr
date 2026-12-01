@@ -27,6 +27,7 @@ extension MediaItem {
         grandparentArtPath: String? = nil,
         parentThumbPath: String? = nil,
         contentRating: String? = nil,
+        watchState: MediaWatchState? = nil,
     ) -> MediaItem {
         MediaItem(
             id: id,
@@ -55,6 +56,7 @@ extension MediaItem {
             childCount: nil,
             leafCount: nil,
             viewedLeafCount: nil,
+            watchState: watchState,
             grandparentTitle: seriesTitle,
             parentTitle: nil,
             parentIndex: seasonNumber,

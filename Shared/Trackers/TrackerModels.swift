@@ -21,13 +21,20 @@ nonisolated enum TrackerService: String, Codable, CaseIterable, Identifiable, Se
         case .simkl: URL(string: "https://simkl.com")!
         }
     }
+
+    /// Simkl only rates movies and series.
+    var ratesSeasonsAndEpisodes: Bool {
+        self != .simkl
+    }
 }
 
-/// What a tracker needs to recognize a title. For an episode, `ids` are the series' ids: trackers address episodes
-/// by series, season and number, and many episodes have no external id of their own.
+/// What a tracker needs to recognize a title. For a season or an episode, `ids` are the series' ids: trackers address
+/// them by series, season and number, and many have no external id of their own.
 nonisolated struct TrackerItem: Codable, Hashable, Sendable {
     enum Kind: String, Codable, Sendable {
         case movie
+        case show
+        case season
         case episode
     }
 
@@ -81,6 +88,12 @@ nonisolated struct TrackerPlaybackPolicy: Sendable {
 nonisolated struct TrackerHistoryEntry: Hashable, Sendable {
     let item: TrackerItem
     let watchedAt: Date?
+}
+
+nonisolated struct TrackerRatingEntry: Hashable, Sendable {
+    let item: TrackerItem
+    /// 1 to 10, one unit per half star.
+    let rating: Int
 }
 
 nonisolated struct TrackerSession: Codable, Equatable, Sendable {
@@ -152,6 +165,8 @@ protocol TrackerClient: AnyObject {
     func report(_ event: TrackerPlaybackEvent, item: TrackerItem, progress: Double) async throws
     func addToHistory(_ entries: [TrackerHistoryEntry]) async throws
     func removeFromHistory(_ items: [TrackerItem]) async throws
+    func addRatings(_ entries: [TrackerRatingEntry]) async throws
+    func removeRatings(_ items: [TrackerItem]) async throws
     func revoke() async
 }
 

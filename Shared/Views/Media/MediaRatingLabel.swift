@@ -30,3 +30,23 @@ struct MediaRatingLabel: View {
         }
     }
 }
+
+/// The user's own rating, set beside the public ones.
+struct UserRatingLabel: View {
+    let rating: UserRating
+    var iconHeight: CGFloat = 18
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("media.rating.mine")
+            Image(systemName: "star.fill")
+                .foregroundStyle(.yellow)
+                .font(.system(size: iconHeight))
+            Text(verbatim: rating.formattedStars)
+                .fontWeight(.medium)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("media.rating.mine"))
+        .accessibilityValue(Text(verbatim: UserRating.accessibilityValue(rating.value)))
+    }
+}

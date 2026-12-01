@@ -113,6 +113,8 @@ struct ProviderCapabilities: Codable, Equatable, Sendable {
     let sharePlay: Bool
     let topShelf: Bool
     let syncPlay: Bool
+    /// The server keeps the user's own ratings of titles.
+    var ratings = true
 
     /// A child profile neither downloads nor searches subtitles, and its titles stay off the Top Shelf.
     var restrictedForChildProfile: ProviderCapabilities {
@@ -128,6 +130,7 @@ struct ProviderCapabilities: Codable, Equatable, Sendable {
             sharePlay: sharePlay,
             topShelf: false,
             syncPlay: syncPlay,
+            ratings: ratings,
         )
     }
 

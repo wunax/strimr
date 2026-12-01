@@ -1,0 +1,50 @@
+{
+  "MediaContainer": {
+    "size": 4,
+    "Metadata": [
+      {
+        "ratingKey": "2001",
+        "key": "/library/metadata/2001",
+        "guid": "plex://movie/0000000000000000000000b1",
+        "type": "movie",
+        "title": "Movie",
+        "year": 2008,
+        "rating": 7.2,
+        "audienceRating": 7.1,
+        "userRating": 7.0,
+        "lastRatedAt": 1700000000
+      },
+      {
+        "ratingKey": "2002",
+        "key": "/library/metadata/2002/children",
+        "guid": "plex://show/0000000000000000000000b2",
+        "type": "show",
+        "title": "Series",
+        "userRating": 9.0,
+        "lastRatedAt": 1700000000
+      },
+      {
+        "ratingKey": "2003",
+        "key": "/library/metadata/2003/children",
+        "guid": "plex://season/0000000000000000000000b3",
+        "parentRatingKey": "2002",
+        "type": "season",
+        "title": "Season 1",
+        "index": 1,
+        "userRating": 3.0,
+        "lastRatedAt": 1700000000
+      },
+      {
+        "ratingKey": "2004",
+        "key": "/library/metadata/2004",
+        "guid": "plex://episode/0000000000000000000000b4",
+        "parentRatingKey": "2003",
+        "grandparentRatingKey": "2002",
+        "type": "episode",
+        "title": "Episode 1",
+        "index": 1,
+        "parentIndex": 1
+      }
+    ]
+  }
+}

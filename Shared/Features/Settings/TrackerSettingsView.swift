@@ -68,7 +68,10 @@ struct TrackerSettingsView: View {
 
             websiteLink
         } footer: {
-            Text("integrations.trackers.footer \(service.displayName)")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("integrations.trackers.footer \(service.displayName)")
+                Text("trackers.settings.sendRatings.footer")
+            }
         }
     }
 
@@ -224,6 +227,13 @@ struct TrackerSettingsView: View {
                 set: { coordinator.setEnabled($0, for: service) },
             ))
             .trackerFocus("\(service.rawValue).sync", isDefault: true)
+
+            Toggle("trackers.settings.sendRatings", isOn: Binding(
+                get: { state.settings.sendsRatings },
+                set: { coordinator.setSendsRatings($0, for: service) },
+            ))
+            .disabled(!state.settings.isEnabled)
+            .trackerFocus("\(service.rawValue).sendRatings")
 
             websiteLink
 
