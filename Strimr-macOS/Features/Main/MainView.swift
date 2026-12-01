@@ -41,7 +41,7 @@ struct MainView: View {
                         sidebarLabel("downloads.title", systemImage: "arrow.down.circle.fill", item: .downloads)
                     }
                     sidebarLabel("tabs.libraries", systemImage: "rectangle.stack.fill", item: .libraries)
-                    sidebarLabel("tabs.favorites", systemImage: "star.fill", item: .favorites)
+                    sidebarLabel("tabs.favorites", systemImage: "heart.fill", item: .favorites)
                     if isLiveTVAvailable {
                         sidebarLabel("livetv.title", systemImage: "tv", item: .liveTV)
                     }

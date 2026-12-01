@@ -1691,6 +1691,9 @@ enum JellyfinMediaServicesFactory {
         )
         let liveTV = JellyfinLiveTVService(context: context, server: connection.serverIdentity)
         let playlists = JellyfinPlaylistService(context: context, server: connection.serverIdentity)
+        let ratings = JellyfinRatingService(context: context)
+        var capabilities = capabilities
+        capabilities.ratings = ratings.supportsRatings
         #if os(tvOS)
             let decorated = (
                 home: adapter as any MediaHomeService,
@@ -1749,6 +1752,7 @@ enum JellyfinMediaServicesFactory {
             liveTV: parental?.liveTV ?? liveTV,
             downloads: parental?.downloads ?? adapter,
             authorization: parental?.authorization ?? adapter,
+            ratings: ratings,
             management: parental == nil ? JellyfinManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: connection.userID,

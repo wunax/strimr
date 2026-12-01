@@ -14,6 +14,8 @@ final class FakeTrackerClient: TrackerClient {
     var reports: [Report] = []
     var added: [[TrackerHistoryEntry]] = []
     var removed: [[TrackerItem]] = []
+    var rated: [[TrackerRatingEntry]] = []
+    var unrated: [[TrackerItem]] = []
     var reportFailures: [Error] = []
     var historyFailures: [Error] = []
     var username: String? = "alice"
@@ -49,6 +51,20 @@ final class FakeTrackerClient: TrackerClient {
         removed.append(items)
     }
 
+    func addRatings(_ entries: [TrackerRatingEntry]) async throws {
+        if !historyFailures.isEmpty {
+            throw historyFailures.removeFirst()
+        }
+        rated.append(entries)
+    }
+
+    func removeRatings(_ items: [TrackerItem]) async throws {
+        if !historyFailures.isEmpty {
+            throw historyFailures.removeFirst()
+        }
+        unrated.append(items)
+    }
+
     func revoke() async {
         revokeCount += 1
     }
@@ -61,9 +77,14 @@ final class FakeTrackerDetailService: FakeMediaService {
     var library: String?
     var itemRequests: [String] = []
     var failure: Error?
+    /// Delays of the next item requests, to make one answer after a later one.
+    var itemDelays: [Duration] = []
 
     override func mediaItem(id: String) async throws -> MediaItem {
         itemRequests.append(id)
+        if !itemDelays.isEmpty {
+            try await Task.sleep(for: itemDelays.removeFirst())
+        }
         if let failure {
             throw failure
         }
@@ -101,6 +122,17 @@ enum TrackerFixtures {
 
     static func movieItem(id: String = "movie", ids: ExternalIDs = movieIDs) -> MediaItem {
         .make(id: id, server: server, title: "Movie", type: .movie, externalIDs: ids, year: 2020)
+    }
+
+    static let show = TrackerItem(kind: .show, ids: seriesIDs, title: "Series", year: 2019)
+
+    static func season(_ number: Int) -> TrackerItem {
+        TrackerItem(kind: .season, ids: seriesIDs, title: "Series", year: 2019, season: number)
+    }
+
+    static func seasonItem(id: String = "s1", number: Int = 1, seriesID: String = "series") -> MediaItem {
+        // The factory's episode number is the item's own index, a season's number.
+        .make(id: id, server: server, title: "Season", type: .season, episodeNumber: number, parentID: seriesID)
     }
 
     static func seriesItem(id: String = "series", ids: ExternalIDs = seriesIDs) -> MediaItem {

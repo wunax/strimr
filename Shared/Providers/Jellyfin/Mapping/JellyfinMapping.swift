@@ -91,6 +91,7 @@ extension MediaItem {
                 resumePosition: jellyfinItem.resumePosition,
                 unplayedItemCount: jellyfinItem.userData?.unplayedItemCount,
                 isFavorite: jellyfinItem.userData?.isFavorite ?? false,
+                userRating: UserRating(serverValue: jellyfinItem.userData?.rating),
             ),
             grandparentTitle: jellyfinItem.seriesName,
             parentTitle: jellyfinItem.seasonName,

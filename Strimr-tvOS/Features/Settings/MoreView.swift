@@ -29,7 +29,7 @@ struct MoreView: View {
 
                     if !settingsManager.interface.displayFavoritesTab {
                         NavigationLink(value: MoreRoute.favorites) {
-                            Label("tabs.favorites", systemImage: "star.fill")
+                            Label("tabs.favorites", systemImage: "heart.fill")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
                         }

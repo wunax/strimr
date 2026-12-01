@@ -9,6 +9,7 @@ enum MediaQuickAction: Hashable {
     case markUnwatched
     case addFavorite
     case removeFavorite
+    case rate
     case addToPlaylist
     case goToSeries
     case goToSeason
@@ -39,6 +40,7 @@ enum MediaQuickAction: Hashable {
         case .markUnwatched: String(localized: "media.detail.watchAction.markUnwatched")
         case .addFavorite: String(localized: "media.detail.favorite.add")
         case .removeFavorite: String(localized: "media.detail.favorite.remove")
+        case .rate: String(localized: "media.quickActions.rate")
         case .addToPlaylist: String(localized: "playlist.add.menuTitle")
         case .goToSeries: String(localized: "media.quickActions.goToSeries")
         case .goToSeason: String(localized: "media.quickActions.goToSeason")
@@ -64,8 +66,9 @@ enum MediaQuickAction: Hashable {
         case .playFromStart: "arrow.counterclockwise"
         case .markWatched: "checkmark.circle"
         case .markUnwatched: "checkmark.circle.fill"
-        case .addFavorite: "star"
-        case .removeFavorite: "star.fill"
+        case .addFavorite: "heart"
+        case .removeFavorite: "heart.fill"
+        case .rate: "star"
         case .addToPlaylist: "text.badge.plus"
         case .goToSeries: "tv"
         case .goToSeason: "rectangle.stack"
@@ -84,7 +87,7 @@ enum MediaQuickAction: Hashable {
     }
 }
 
-/// Watched and favorite actions shared by the detail page and the card menus, so both make the same calls and
+/// Watched, favorite and rating actions shared by the detail page and the card menus, so both make the same calls and
 /// report failures the same way.
 @MainActor
 struct MediaQuickActions {
@@ -104,9 +107,18 @@ struct MediaQuickActions {
     private let setPlayedHandler: (Bool, String) async throws -> Void
     private var notifyTrackers: (Bool, MediaItem) -> Void = { _, _ in }
     private let setFavoriteHandler: (Bool, MediaItem) async throws -> Void
+    private let ratings: Ratings
     private let removeFromContinueWatchingHandler: ((String) async throws -> Void)?
     private let didChange: () -> Void
     private let management: Management?
+
+    /// The server keeps the rating; trackers receive it once the server took it. Without server ratings nothing can
+    /// be rated, since the app would have nowhere to read the rating back from.
+    struct Ratings {
+        var supportsServerRatings = false
+        var setServerRating: (UserRating?, MediaItem) async throws -> Void = { _, _ in }
+        var notifyTrackers: (UserRating?, MediaItem) -> Void = { _, _ in }
+    }
 
     /// Present only when the user manages the server's library or can delete its media.
     struct Management {
@@ -139,6 +151,13 @@ struct MediaQuickActions {
             TrackerCoordinator.shared.setPlayed(played, item: item, detail: services.detail)
         }
         setFavoriteHandler = { favorite, media in try await services.favorites.setFavorite(favorite, media: media) }
+        ratings = Ratings(
+            supportsServerRatings: services.capabilities.ratings && services.ratings.supportsRatings,
+            setServerRating: { rating, media in try await services.ratings.setRating(rating, media: media) },
+            notifyTrackers: { rating, media in
+                TrackerCoordinator.shared.rate(media, rating: rating, detail: services.detail)
+            },
+        )
         removeFromContinueWatchingHandler = services.home.supportsContinueWatchingRemoval
             ? { itemID in try await services.home.removeFromContinueWatching(itemID: itemID) }
             : nil
@@ -196,6 +215,7 @@ struct MediaQuickActions {
         supportsFavorites: Bool,
         setPlayed: @escaping (Bool, String) async throws -> Void,
         setFavorite: @escaping (Bool, MediaItem) async throws -> Void,
+        ratings: Ratings? = nil,
         removeFromContinueWatching: ((String) async throws -> Void)? = nil,
         didChange: @escaping () -> Void = {},
         management: Management? = nil,
@@ -203,6 +223,7 @@ struct MediaQuickActions {
         self.supportsFavorites = supportsFavorites
         setPlayedHandler = setPlayed
         setFavoriteHandler = setFavorite
+        self.ratings = ratings ?? Ratings()
         removeFromContinueWatchingHandler = removeFromContinueWatching
         self.didChange = didChange
         self.management = management
@@ -210,6 +231,12 @@ struct MediaQuickActions {
 
     func canFavorite(_ item: MediaItem) -> Bool {
         supportsFavorites && [.movie, .series, .season, .episode].contains(item.type)
+    }
+
+    /// Only titles of a server library: trailers and extras are clips.
+    func canRate(_ item: MediaItem) -> Bool {
+        [.movie, .series, .season, .episode].contains(item.type)
+            && ratings.supportsServerRatings
     }
 
     /// Series and seasons have no play entry: what to play first is only known once the detail page has loaded.
@@ -244,6 +271,9 @@ struct MediaQuickActions {
         }
         if canFavorite(item) {
             actions.append(item.watchState.isFavorite ? .removeFavorite : .addFavorite)
+        }
+        if canRate(item) {
+            actions.append(.rate)
         }
         if canAddToPlaylist, AddToPlaylistViewModel.canAdd(item) {
             actions.append(.addToPlaylist)
@@ -345,6 +375,22 @@ struct MediaQuickActions {
     func setFavorite(_ favorite: Bool, for item: MediaItem) async -> Outcome {
         guard canFavorite(item) else { return .cancelled }
         return await perform { try await setFavoriteHandler(favorite, item) }
+    }
+
+    /// A nil rating clears it. Unlike the other actions, `.cancelled` always means the rating was not applied, so
+    /// the control can put back the previous one.
+    func setRating(_ rating: UserRating?, for item: MediaItem) async -> Outcome {
+        guard canRate(item) else { return .cancelled }
+        do {
+            try await ratings.setServerRating(rating, item)
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return .cancelled }
+            ErrorReporter.capture(error)
+            return .failed(message: error.localizedDescription)
+        }
+        ratings.notifyTrackers(rating, item)
+        didChange()
+        return .succeeded
     }
 
     func removeFromContinueWatching(_ item: MediaItem) async -> Outcome {

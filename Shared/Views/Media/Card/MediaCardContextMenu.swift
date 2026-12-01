@@ -68,6 +68,7 @@ private struct MediaCardContextMenu: ViewModifier {
     @State private var isConfirmingPlaylistDeletion = false
     @State private var manageController = MediaManageController()
     @State private var watchlistChoices: [ExploreWatchlistOption]?
+    @State private var ratingEditor: RatingEditor?
 
     func body(content: Content) -> some View {
         if let item = media.playableItem, let services, let actions {
@@ -76,6 +77,7 @@ private struct MediaCardContextMenu: ViewModifier {
                     menu(for: item, services: services, actions: actions)
                 }
                 .addToPlaylistPresentation(media: $mediaToAddToPlaylist, services: services)
+                .ratingPresentation($ratingEditor)
                 .confirmationDialog(
                     "explore.watchlist.choose",
                     isPresented: Binding(
@@ -195,7 +197,7 @@ private struct MediaCardContextMenu: ViewModifier {
                 offersDetails: offersDetails,
                 isInContinueWatching: isInContinueWatching && isOnline(services),
                 canManage: isOnline(services),
-            ),
+            ).filter { $0 != .rate || isOnline(services) },
             id: \.self,
         ) { action in
             if action == .manage {
@@ -317,6 +319,8 @@ private struct MediaCardContextMenu: ViewModifier {
             run(failureTitle: "media.detail.favorite.error.title", for: item) {
                 await quickActions.setFavorite(action == .addFavorite, for: item)
             }
+        case .rate:
+            rate(item, quickActions: quickActions)
         case .goToSeries:
             show(id: item.type == .season ? item.parentRatingKey : item.grandparentRatingKey, services, actions)
         case .goToSeason:
@@ -354,6 +358,27 @@ private struct MediaCardContextMenu: ViewModifier {
                 failure = Toast(style: .failure, title: String(localized: failureTitle), message: message)
             case .cancelled:
                 break
+            }
+        }
+    }
+
+    /// The card shows no rating, so the control alone shows each change; the page holding the card reloads after it.
+    private func rate(_ item: MediaItem, quickActions: MediaQuickActions) {
+        ratingEditor = RatingEditor(item: item, rating: item.watchState.userRating) { rating in
+            switch await quickActions.setRating(rating, for: item) {
+            case .succeeded:
+                successCount += 1
+                reload?(item)
+                return true
+            case .failed:
+                failure = Toast(
+                    style: .failure,
+                    title: String(localized: "media.rating.error.title"),
+                    message: String(localized: "media.rating.error.message"),
+                )
+                return false
+            case .cancelled:
+                return false
             }
         }
     }

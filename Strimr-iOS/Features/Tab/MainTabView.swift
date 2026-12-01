@@ -237,7 +237,7 @@ struct MainTabView: View {
         case .liveTV:
             Label("livetv.title", systemImage: "tv")
         case .favorites:
-            Label("tabs.favorites", systemImage: "star.fill")
+            Label("tabs.favorites", systemImage: "heart.fill")
         case let .libraryDetail(identity):
             if let library = libraryStore.library(identity) {
                 Label(library.title, systemImage: library.iconName)

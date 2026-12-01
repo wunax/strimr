@@ -338,6 +338,120 @@ struct TrackerCoordinatorTests {
         #expect(clients.byService[.trakt]?.added.isEmpty == true)
     }
 
+    // MARK: - Ratings
+
+    @Test func `a rating reaches every connected service`() async {
+        let coordinator = await connected([.trakt, .simkl])
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        let expected = [TrackerRatingEntry(item: TrackerFixtures.movie, rating: 7)]
+        #expect(clients.byService[.trakt]?.rated == [expected])
+        #expect(clients.byService[.simkl]?.rated == [expected])
+    }
+
+    @Test func `a cleared rating is removed from the service`() async {
+        let coordinator = await connected()
+        detail.items["series"] = TrackerFixtures.seriesItem()
+
+        coordinator.rate(TrackerFixtures.seasonItem(number: 2), rating: nil, detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.unrated == [[TrackerFixtures.season(2)]])
+    }
+
+    @Test func `the latest of two quick ratings wins when the first resolves last`() async throws {
+        let coordinator = await connected()
+        detail.items["series"] = TrackerFixtures.seriesItem()
+        detail.itemDelays = [.milliseconds(200), .zero]
+
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 6), detail: detail)
+        await Task.yield()
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 8), detail: detail)
+        try await Task.sleep(for: .milliseconds(400))
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.last?.map(\.rating) == [8])
+    }
+
+    @Test func `an episode rating skips simkl, which rates whole titles only`() async {
+        let coordinator = await connected([.trakt, .simkl])
+        detail.items["series"] = TrackerFixtures.seriesItem()
+
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 6), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.count == 1)
+        #expect(clients.byService[.simkl]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
+    @Test func `a rating resolved after a disconnect is dropped`() async throws {
+        let coordinator = await connected()
+        detail.items["series"] = TrackerFixtures.seriesItem()
+        detail.itemDelays = [.milliseconds(100)]
+
+        coordinator.rate(TrackerFixtures.episodeItem(number: 3), rating: UserRating(value: 6), detail: detail)
+        await Task.yield()
+        await coordinator.disconnect(.trakt)
+        try await Task.sleep(for: .milliseconds(300))
+        await settle(coordinator)
+
+        #expect(queue.writes.isEmpty)
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+    }
+
+    @Test func `no rating is sent while syncing is off`() async {
+        let coordinator = await connected()
+        coordinator.setEnabled(false, for: .trakt)
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
+    @Test func `no rating is sent once sending ratings is off`() async {
+        let coordinator = await connected()
+        coordinator.setSendsRatings(false, for: .trakt)
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
+    @Test func `no rating is sent for an excluded library`() async {
+        let coordinator = await connected()
+        detail.library = "lib"
+        let key = TrackerCoordinator.libraryKey(server: TrackerFixtures.server, libraryID: "lib")
+        coordinator.setLibrary(key, isExcluded: true, for: .trakt)
+
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+
+        #expect(clients.byService[.trakt]?.rated.isEmpty == true)
+        #expect(queue.writes.isEmpty)
+    }
+
+    @Test func `turning sending ratings off drops the waiting ratings but keeps the history`() async throws {
+        let coordinator = await connected()
+        let client = try #require(clients.byService[.trakt])
+        client.historyFailures = Array(repeating: URLError(.notConnectedToInternet), count: 4)
+        coordinator.setPlayed(true, item: TrackerFixtures.movieItem(), detail: detail)
+        coordinator.rate(TrackerFixtures.movieItem(), rating: UserRating(value: 7), detail: detail)
+        await settle(coordinator)
+        #expect(Set(queue.writes.map(\.action)) == [.add, .rate])
+
+        coordinator.setSendsRatings(false, for: .trakt)
+
+        #expect(queue.writes.map(\.action) == [.add])
+        #expect(coordinator.state(for: .trakt).settings.sendsRatings == false)
+    }
+
     // MARK: - Playback
 
     private func playback(

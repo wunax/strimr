@@ -47,7 +47,7 @@ struct UserMenuView: View {
                             },
                         )
                     } label: {
-                        Label("tabs.favorites", systemImage: "star.fill")
+                        Label("tabs.favorites", systemImage: "heart.fill")
                     }
                 }
             }

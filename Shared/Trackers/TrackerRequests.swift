@@ -17,6 +17,8 @@ nonisolated enum TrackerRequestBody {
                 "show": identity,
                 "episode": ["season": season, "number": episode],
             ]
+        case .show, .season:
+            return nil
         }
     }
 
@@ -44,6 +46,8 @@ nonisolated enum TrackerRequestBody {
                 var row: [String: Any] = ["number": episode]
                 row["watched_at"] = watchedAt
                 shows[key]?.seasons[season, default: []].append(row)
+            case .show, .season:
+                continue
             }
         }
         guard !movies.isEmpty || !shows.isEmpty else { return nil }
@@ -60,6 +64,106 @@ nonisolated enum TrackerRequestBody {
                     ["number": season, "episodes": show.seasons[season] ?? []] as [String: Any]
                 }
                 return row
+            }
+        }
+        return body
+    }
+
+    /// `sync/ratings` body: movies by ids, and seasons and episodes nested in their show like the history. Without a
+    /// rating, for a removal, no `rating` is sent. Simkl only rates whole titles, so `wholeTitlesOnly` leaves seasons
+    /// and episodes out. Nil means nothing can be sent.
+    static func ratings(
+        _ entries: [(item: TrackerItem, rating: Int?)],
+        media: IDs,
+        wholeTitlesOnly: Bool = false,
+    ) -> [String: Any]? {
+        struct Show {
+            let identity: [String: Any]
+            /// Present when the show itself is rated or unrated.
+            var ownRow: [String: Any]?
+            var seasons: [Int: [String: Any]] = [:]
+            var ratedSeasons: Set<Int> = []
+            var episodes: [Int: [[String: Any]]] = [:]
+        }
+        var movies: [[String: Any]] = []
+        var shows: [String: Show] = [:]
+        var showOrder: [String] = []
+
+        func withShow(_ item: TrackerItem, _ identity: [String: Any], _ change: (inout Show) -> Void) {
+            let key = item.ids.seriesKey
+            if shows[key] == nil {
+                shows[key] = Show(identity: identity)
+                showOrder.append(key)
+            }
+            change(&shows[key]!)
+        }
+
+        for (item, rating) in entries {
+            guard let identity = media(item) else { continue }
+            // Simkl answers 201 even for an out-of-range rating, and only lists the title as not found.
+            let rating = rating.map { min(max($0, UserRating.range.lowerBound), UserRating.range.upperBound) }
+            switch item.kind {
+            case .movie:
+                var row = identity
+                row["rating"] = rating
+                movies.append(row)
+            case .show:
+                withShow(item, identity) { show in
+                    var row = identity
+                    row["rating"] = rating
+                    show.ownRow = row
+                }
+            case .season:
+                guard !wholeTitlesOnly, let season = item.season else { continue }
+                withShow(item, identity) { show in
+                    var row = show.seasons[season] ?? ["number": season]
+                    row["rating"] = rating
+                    show.seasons[season] = row
+                    show.ratedSeasons.insert(season)
+                }
+            case .episode:
+                guard !wholeTitlesOnly, let season = item.season, let episode = item.episode else { continue }
+                withShow(item, identity) { show in
+                    var row: [String: Any] = ["number": episode]
+                    row["rating"] = rating
+                    show.episodes[season, default: []].append(row)
+                    if show.seasons[season] == nil {
+                        show.seasons[season] = ["number": season]
+                    }
+                }
+            }
+        }
+        guard !movies.isEmpty || !shows.isEmpty else { return nil }
+
+        var body: [String: Any] = [:]
+        if !movies.isEmpty {
+            body["movies"] = movies
+        }
+        if !shows.isEmpty {
+            // A row listing seasons only reaches those seasons, and a season listing episodes only those
+            // episodes, so a rated show or season gets a row of its own beside its rated parts.
+            body["shows"] = showOrder.flatMap { key -> [[String: Any]] in
+                guard let show = shows[key] else { return [] }
+                var seasons: [[String: Any]] = []
+                var episodeSeasons: [[String: Any]] = []
+                for number in show.seasons.keys.sorted() {
+                    let season = show.seasons[number] ?? ["number": number]
+                    guard let episodes = show.episodes[number] else {
+                        seasons.append(season)
+                        continue
+                    }
+                    if show.ratedSeasons.contains(number) {
+                        seasons.append(season)
+                        episodeSeasons.append(["number": number, "episodes": episodes])
+                    } else {
+                        seasons.append(season.merging(["episodes": episodes]) { $1 })
+                    }
+                }
+                var rows: [[String: Any]] = show.ownRow.map { [$0] } ?? []
+                for list in [seasons, episodeSeasons] where !list.isEmpty {
+                    rows.append(show.identity.merging(["seasons": list]) { $1 })
+                }
+                return rows
             }
         }
         return body
