@@ -22,6 +22,11 @@ final class RowSnapping {
         guard let current = tops.indices.min(by: { abs(tops[$0] - offset) < abs(tops[$1] - offset) }) else {
             return nil
         }
+        // Layout passes propose the offset already in place. Rows short enough to share the screen, such as the
+        // Explore actions, would otherwise hand the place to the row below them.
+        if abs(proposed - offset) < 1, abs(tops[current] - offset) < 1 {
+            return tops[current]
+        }
         if proposed >= offset {
             let proposedBottom = proposed + viewportHeight
             let index = tops.indices[current...].min { lhs, rhs in
@@ -67,10 +72,25 @@ extension View {
     }
 
     func snappingRow(_ id: some Hashable, in snapping: RowSnapping) -> some View {
-        let id = AnyHashable(id)
-        return onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(RowSnapping.contentSpace)).minY } action: {
-            snapping.rowTops[id] = $0
-        }
-        .onDisappear { snapping.rowTops[id] = nil }
+        modifier(SnappingRow(id: AnyHashable(id), snapping: snapping))
+    }
+}
+
+private struct SnappingRow: ViewModifier {
+    let id: AnyHashable
+    let snapping: RowSnapping
+
+    @State private var top: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(RowSnapping.contentSpace)).minY } action: {
+                top = $0
+                snapping.rowTops[id] = $0
+            }
+            // Geometry is only reported when it changes, so a row coming back unmoved, after a pushed page or another
+            // tab, registers again from here.
+            .onAppear { snapping.rowTops[id] = top }
+            .onDisappear { snapping.rowTops[id] = nil }
     }
 }

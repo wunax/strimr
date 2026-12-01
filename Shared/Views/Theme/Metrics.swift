@@ -194,7 +194,6 @@ enum LayoutMetrics {
     }
 }
 
-// Sizes of the Live TV guide grid.
 #if os(tvOS)
     extension LayoutMetrics {
         /// Room between a hero and the rows below it.
@@ -213,6 +212,7 @@ enum LayoutMetrics {
     }
 #endif
 
+/// Sizes of the Live TV guide grid.
 enum LiveTVGuideMetrics {
     static var pointsPerMinute: CGFloat {
         #if os(tvOS)
