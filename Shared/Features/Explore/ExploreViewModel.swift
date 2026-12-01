@@ -35,8 +35,11 @@ final class ExploreViewModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var pendingRequestsCount = 0
+    /// The source of the last completed load. Another source shows no rails, so a load cancelled halfway never leaves
+    /// a source showing only its watchlist.
+    private var displayedSource: (any ExploreSource)?
 
-    @ObservationIgnored let registry: ExploreSourceRegistry
+    @ObservationIgnored let registry: any ExploreActiveSourceProvider
     @ObservationIgnored private let seerrStore: SeerrStore
     @ObservationIgnored private let now: () -> Date
     /// Held strongly: a freed source's address can come back for its replacement.
@@ -46,7 +49,7 @@ final class ExploreViewModel {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private let permissionService = SeerrPermissionService()
 
-    init(registry: ExploreSourceRegistry, seerrStore: SeerrStore, now: @escaping () -> Date = Date.init) {
+    init(registry: any ExploreActiveSourceProvider, seerrStore: SeerrStore, now: @escaping () -> Date = Date.init) {
         self.registry = registry
         self.seerrStore = seerrStore
         self.now = now
@@ -57,7 +60,7 @@ final class ExploreViewModel {
     }
 
     var rails: [ExploreRail] {
-        guard let source else { return [] }
+        guard let source, displayedSource === source else { return [] }
         var rails: [ExploreRail] = []
         if let watchlist = source.watchlist, !watchlist.items.isEmpty {
             rails.append(ExploreRail(
@@ -113,8 +116,12 @@ final class ExploreViewModel {
         if isSameSource, let loadedAt, now().timeIntervalSince(loadedAt) < Self.staleAfter, errorMessage == nil {
             return
         }
-        if isSameSource, loadTask != nil {
-            await loadTask?.value
+        if isSameSource, let loadTask {
+            await loadTask.value
+            // A newer load may have cancelled the awaited one.
+            if self.source === source, displayedSource !== source, self.loadTask == nil {
+                await load(preservingContent: false)
+            }
             return
         }
         await load(preservingContent: isSameSource)
@@ -148,6 +155,7 @@ final class ExploreViewModel {
         hubs = []
         errorMessage = nil
         isLoading = false
+        displayedSource = nil
         loadedSource = nil
         loadedAt = nil
     }
@@ -168,8 +176,11 @@ final class ExploreViewModel {
         }
         loadTask = task
         await task.value
-        if self.generation == generation {
-            loadTask = nil
+        guard self.generation == generation else { return }
+        loadTask = nil
+        // The active source can change while a load runs without anything asking for it again.
+        if let active = self.source, active !== source {
+            await load(preservingContent: false)
         }
     }
 
@@ -230,6 +241,7 @@ final class ExploreViewModel {
 
         guard generation == self.generation, !Task.isCancelled else { return }
         isLoading = false
+        displayedSource = source
         rows.merge(fetchedRows) { _, new in new }
         if let fetchedHubs {
             hubs = fetchedHubs
@@ -237,9 +249,9 @@ final class ExploreViewModel {
         if let firstError, !firstError.isCancellation, !firstError.isTrackerTransient {
             ErrorReporter.capture(firstError)
         }
-        if failures > 0, !hasContent {
+        if failures > 0 {
             errorMessage = String(localized: "common.errors.tryAgainLater")
-        } else if failures == 0 {
+        } else {
             loadedAt = now()
         }
     }
