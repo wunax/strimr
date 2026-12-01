@@ -18,6 +18,7 @@ final class ASSRenderCoordinator {
 
     private let engine: AetherEngine
     private var builder: ASSScriptBuilder?
+    private var installedFonts: [FontAttachment] = []
     private var cancellables: Set<AnyCancellable> = []
     private var lastReloadAt = Date.distantPast
     private var pendingEvents = false
@@ -56,6 +57,15 @@ final class ASSRenderCoordinator {
             .store(in: &cancellables)
 
         installRenderer(fonts: engine.fontAttachments)
+
+        // Matroska fonts are read after the first frame, and libass only takes fonts when it is created.
+        engine.$fontAttachments
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] fonts in
+                self?.reinstallRendererIfNeeded(fonts: fonts)
+            }
+            .store(in: &cancellables)
+
         frameTicker = ASSFrameTicker { [weak self] in
             guard let self else { return false }
             applyTimeOffset()
@@ -78,6 +88,7 @@ final class ASSRenderCoordinator {
         renderer?.freeTrack()
         renderer = nil
         builder = nil
+        installedFonts = []
         pendingEvents = false
         earliestPendingStart = .infinity
         lastReloadAt = .distantPast
@@ -98,7 +109,19 @@ final class ASSRenderCoordinator {
         flushPendingEventsIfDue()
     }
 
+    private func reinstallRendererIfNeeded(fonts: [FontAttachment]) {
+        guard builder != nil, !fonts.isEmpty, fonts != installedFonts else { return }
+        renderer?.freeTrack()
+        if lastReloadAt != .distantPast {
+            pendingEvents = true
+            earliestPendingStart = -.infinity
+            lastReloadAt = .distantPast
+        }
+        installRenderer(fonts: fonts)
+    }
+
     private func installRenderer(fonts: [FontAttachment]) {
+        installedFonts = fonts
         // With CoreText, `fontsPath` is never scanned: attached fonts only reach libass from memory.
         let fontConfig = FontConfig(
             fontsPath: FileManager.default.temporaryDirectory,

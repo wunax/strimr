@@ -262,6 +262,8 @@ final class PlayerController {
                         prepareNativeSubtitles: Self.preparesNativeSubtitles,
                         probesize: live?.probesize,
                         maxAnalyzeDuration: live?.maxAnalyzeDuration,
+                        // Deferred fonts only arrive once 15 s are buffered, so styled ASS would start in system fonts.
+                        readsContainerAttachmentsAtOpen: styledASSSubtitles && !isLive,
                         preferredAudioLanguages: live?.preferredAudioLanguages ?? [],
                         externalSubtitles: externalSubtitles.map(\.track),
                         forwardBufferSegments: isLive ? nil : readAhead.forwardBufferSegments,
