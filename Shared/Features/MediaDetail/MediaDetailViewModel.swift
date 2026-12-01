@@ -91,8 +91,6 @@ final class MediaDetailViewModel {
     /// Ratings changed from this page, shown until the reloaded details carry them. 0 when cleared.
     private var userRatingByID: [String: Int] = [:]
     @ObservationIgnored private var ratingWritesByID: [String: RatingWrites] = [:]
-    /// Bumped by each kept rating, so details requested before it do not replace it with the older value.
-    @ObservationIgnored private var keptRatingCount = 0
     /// The rating control on screen, if any.
     var ratingEditor: RatingEditor?
     var ratingActionErrorMessage: String?
@@ -446,7 +444,7 @@ final class MediaDetailViewModel {
         let item = target ?? media.mediaItem
         guard canRate(item) else { return }
         let writes = ratingWritesByID[item.id].flatMap { $0.isBusy ? $0 : nil }
-            ?? RatingWrites(confirmed: item.watchState.userRating)
+            ?? RatingWrites(confirmed: userRating(for: item))
         ratingWritesByID[item.id] = writes
         ratingEditor = RatingEditor(
             item: item,
@@ -466,7 +464,6 @@ final class MediaDetailViewModel {
         ratingActionErrorMessage = nil
         switch await quickActions.setRating(rating, for: item) {
         case .succeeded:
-            keptRatingCount += 1
             confirmedActionCount += 1
             return true
         case .failed:
@@ -477,12 +474,25 @@ final class MediaDetailViewModel {
         }
     }
 
-    /// The reloaded details carry the server's ratings, except for a title still being rated, or for all of them
-    /// when a rating was kept after the details were requested.
-    private func dropSettledRatingOverrides(keptRatingCountAtRequest: Int) {
-        guard keptRatingCount == keptRatingCountAtRequest else { return }
-        userRatingByID = userRatingByID.filter { id, _ in
+    private func dropSettledRatingOverrides(loaded: [MediaItem]) {
+        userRatingByID = Self.ratingOverridesAfterLoading(loaded, overrides: userRatingByID) { [self] id in
             id == ratingEditor?.item.id || ratingWritesByID[id]?.isBusy == true
+        }
+    }
+
+    /// An override goes only once loaded data carries the same value: details requested before the write, a kept
+    /// series episode list, or a cached fallback may all still hold the older rating.
+    static func ratingOverridesAfterLoading(
+        _ loaded: [MediaItem],
+        overrides: [String: Int],
+        isEditing: (String) -> Bool,
+    ) -> [String: Int] {
+        let loadedValues = Dictionary(
+            loaded.map { ($0.id, $0.watchState.userRating?.value ?? 0) },
+            uniquingKeysWith: { first, _ in first },
+        )
+        return overrides.filter { id, value in
+            isEditing(id) || loadedValues[id] != value
         }
     }
 
@@ -1177,6 +1187,7 @@ final class MediaDetailViewModel {
             )
 
             guard selectedSeasonId == seasonId else { return }
+            dropSettledRatingOverrides(loaded: fetchedEpisodes)
             episodes = fetchedEpisodes
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
@@ -1374,7 +1385,6 @@ final class MediaDetailViewModel {
     }
 
     private func loadCommonDetails(preservingExistingContent: Bool) async {
-        let keptRatingCountAtRequest = keptRatingCount
         isLoading = true
         errorMessage = nil
         if !preservingExistingContent {
@@ -1411,7 +1421,7 @@ final class MediaDetailViewModel {
             let onDeck = await Self.playbackEpisode(requested: requestedEpisode, onDeck: content.onDeck)
             guard !Task.isCancelled else { return }
             hasAppliedDetails = true
-            dropSettledRatingOverrides(keptRatingCountAtRequest: keptRatingCountAtRequest)
+            dropSettledRatingOverrides(loaded: [content.media] + content.episodes + [onDeck].compactMap(\.self))
             if let mapped = PlayableMediaItem(mediaItem: content.media) {
                 media = mapped
             }
