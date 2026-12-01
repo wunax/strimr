@@ -535,7 +535,7 @@ struct JellyfinCatalogService {
         try await paginatedItems(
             path: ["Shows", seriesID, "Episodes"],
             query: commonUserQuery + [
-                URLQueryItem(name: "Fields", value: Self.playbackFields),
+                URLQueryItem(name: "Fields", value: Self.playbackFields + ",SpecialEpisodeNumbers"),
                 URLQueryItem(name: "EnableUserData", value: "true"),
             ],
             pageSize: 500,
@@ -671,8 +671,9 @@ struct JellyfinCatalogService {
         }
     }
 
-    /// Episodes by air date, so a special plays between the episodes it aired with. A special sharing its day with
-    /// an episode plays after it, and undated episodes go last, in season order, rather than wedging into the run.
+    /// Episodes by air date, so a special plays between the episodes it aired with. Within a day, a special plays
+    /// where the server places it, or after the day's episodes when it has no placement. Undated episodes go last,
+    /// in season order, rather than wedging into the run.
     static func airDateOrdered(_ episodes: [JellyfinItem]) -> [JellyfinItem] {
         episodes.enumerated().sorted { lhs, rhs in
             let lhsDate = airDay(lhs.element)
@@ -695,10 +696,20 @@ struct JellyfinCatalogService {
         return date.prefix(10)
     }
 
-    /// Specials (season 0) sort after the regular seasons.
-    private static func seasonOrderKey(_ item: JellyfinItem) -> (Int, Int) {
+    /// Season, episode, before (0) or at (1) that episode, then special number. A special placed with `AirsBefore*`
+    /// sorts just before its episode, one placed with `AirsAfterSeasonNumber` at the end of that season, and an
+    /// unplaced one after the regular seasons. Placements only break ties within a day: they can contradict the dates.
+    private static func seasonOrderKey(_ item: JellyfinItem) -> (Int, Int, Int, Int) {
         let season = item.parentIndexNumber ?? 0
-        return (season == 0 ? Int.max : season, item.indexNumber ?? 0)
+        let index = item.indexNumber ?? 0
+        guard season == 0 else { return (season, index, 1, 0) }
+        if let before = item.airsBeforeSeasonNumber {
+            return (before, item.airsBeforeEpisodeNumber ?? 0, 0, index)
+        }
+        if let after = item.airsAfterSeasonNumber {
+            return (after, Int.max, 0, index)
+        }
+        return (Int.max, 0, 0, index)
     }
 
     private func fetchExtraItems(path: [String]) async throws -> [JellyfinItem] {

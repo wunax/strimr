@@ -315,6 +315,10 @@ nonisolated struct JellyfinItem: Decodable, Identifiable, Hashable, Sendable {
     let seasonName: String?
     let parentIndexNumber: Int?
     let indexNumber: Int?
+    /// Of a special: the episode it airs before, or the season it airs after. Sent with `SpecialEpisodeNumbers`.
+    let airsBeforeSeasonNumber: Int?
+    let airsBeforeEpisodeNumber: Int?
+    let airsAfterSeasonNumber: Int?
     let childCount: Int?
     let recursiveItemCount: Int?
     let imageTags: [String: String]?
@@ -365,6 +369,9 @@ nonisolated struct JellyfinItem: Decodable, Identifiable, Hashable, Sendable {
         case seasonName = "SeasonName"
         case parentIndexNumber = "ParentIndexNumber"
         case indexNumber = "IndexNumber"
+        case airsBeforeSeasonNumber = "AirsBeforeSeasonNumber"
+        case airsBeforeEpisodeNumber = "AirsBeforeEpisodeNumber"
+        case airsAfterSeasonNumber = "AirsAfterSeasonNumber"
         case childCount = "ChildCount"
         case recursiveItemCount = "RecursiveItemCount"
         case imageTags = "ImageTags"
