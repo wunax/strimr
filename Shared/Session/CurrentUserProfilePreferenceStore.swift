@@ -14,6 +14,7 @@ final class CurrentUserProfilePreferenceStore {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let shouldStorePreferences: () -> Bool
+    private var preferenceRevision = 0
 
     init(userDefaults: UserDefaults, shouldStorePreferences: @escaping () -> Bool) {
         defaults = userDefaults
@@ -34,6 +35,7 @@ final class CurrentUserProfilePreferenceStore {
     }
 
     var preferredProfileID: String? {
+        _ = preferenceRevision
         guard canRememberProfile, !isOptedOut else { return nil }
         return defaults.string(forKey: Self.storageKey)
     }
@@ -45,20 +47,24 @@ final class CurrentUserProfilePreferenceStore {
     func remember(profileID: String) {
         guard canRememberProfile, !isOptedOut else { return }
         defaults.set(profileID, forKey: Self.storageKey)
+        preferenceRevision &+= 1
     }
 
     func optIn(profileID: String) {
         guard canRememberProfile else { return }
         defaults.removeObject(forKey: Self.optOutKey)
         defaults.set(profileID, forKey: Self.storageKey)
+        preferenceRevision &+= 1
     }
 
     func optOut() {
         defaults.removeObject(forKey: Self.storageKey)
         defaults.set(true, forKey: Self.optOutKey)
+        preferenceRevision &+= 1
     }
 
     func forgetProfile() {
         defaults.removeObject(forKey: Self.storageKey)
+        preferenceRevision &+= 1
     }
 }

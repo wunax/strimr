@@ -28,7 +28,14 @@ struct Keychain {
             query[kSecAttrAccessGroup as String] = accessGroup
         }
         applyUserScope(to: &query)
-        SecItemDelete(query as CFDictionary)
+        let values = [kSecValueData as String: data]
+        let updateStatus = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        if updateStatus == errSecSuccess {
+            return
+        }
+        guard updateStatus == errSecItemNotFound else {
+            throw KeychainError.unexpectedStatus(updateStatus)
+        }
 
         let attributes: [String: Any] = query.merging([kSecValueData as String: data]) { $1 }
         let status = SecItemAdd(attributes as CFDictionary, nil)

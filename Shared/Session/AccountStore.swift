@@ -75,8 +75,8 @@ final class AccountStore {
     /// Adds or replaces the account and stores its token. The token is written first so an account is never listed
     /// without one.
     func save(_ account: MediaAccount, token: String) throws {
+        var revised = try accountsForMutation()
         try secureStore.setString(token, forKey: Self.tokenKey(for: account))
-        var revised = accounts
         if let index = revised.firstIndex(where: { $0.id == account.id }) {
             revised[index] = account
         } else {
@@ -87,8 +87,12 @@ final class AccountStore {
     }
 
     func remove(accountID: String) throws {
-        guard let account = account(id: accountID) else { return }
-        let revised = accounts.filter { $0.id != accountID }
+        let current = try accountsForMutation()
+        guard let account = current.first(where: { $0.id == accountID }) else {
+            accounts = current
+            return
+        }
+        let revised = current.filter { $0.id != accountID }
         try persist(revised)
         accounts = revised
         try? secureStore.deleteValue(forKey: Self.tokenKey(for: account))
@@ -166,6 +170,13 @@ final class AccountStore {
 
     static func resourcesKey(userUUID: String) -> String {
         "strimr.plex.resources.\(userUUID)"
+    }
+
+    private func accountsForMutation() throws -> [MediaAccount] {
+        guard sharesMetadataInSecureStore,
+              let value = try secureStore.string(forKey: Self.sharedMetadataKey)
+        else { return accounts }
+        return try JSONDecoder().decode([MediaAccount].self, from: Data(value.utf8))
     }
 
     private func persist(_ accounts: [MediaAccount]) throws {
