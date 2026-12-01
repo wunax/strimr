@@ -76,6 +76,8 @@ struct MediaHeroContentView: View {
     var eyebrow: String?
     /// The user's own rating of the item, shown beside the public ones.
     var userRating: ((MediaItem) -> UserRating?)?
+    /// Drops summary lines, down to none, when the height the hero is given cannot hold them all.
+    var fitsSummaryToHeight = false
 
     var body: some View {
         HeroContentTransitionView(item: media) { media in
@@ -88,6 +90,7 @@ struct MediaHeroContentView: View {
                 onExpandSummary: onExpandSummary,
                 reservedLines: reservedLines,
                 namesStandardEdition: namesStandardEdition,
+                fitsSummaryToHeight: fitsSummaryToHeight,
             )
         }
     }
@@ -111,6 +114,7 @@ private struct MediaHeroDetailsView: View {
     let onExpandSummary: ((MediaItem) -> Void)?
     let reservedLines: HeroLines
     let namesStandardEdition: Bool
+    let fitsSummaryToHeight: Bool
     private let summaryLineLimit = 3
 
     var body: some View {
@@ -179,8 +183,12 @@ private struct MediaHeroDetailsView: View {
             .hidden()
     }
 
-    @ViewBuilder
     private var summary: some View {
+        HeightFittingLines(lineLimit: summaryLineLimit, isEnabled: fitsSummaryToHeight) { summary(lineLimit: $0) }
+    }
+
+    @ViewBuilder
+    private func summary(lineLimit summaryLineLimit: Int) -> some View {
         if media.shouldHideSpoilerSummary(at: settingsManager.interface.spoilerProtection) {
             Label("media.spoilerProtection.summaryHidden", systemImage: "eye.slash")
                 .font(.bodyText)

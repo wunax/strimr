@@ -9,7 +9,7 @@ struct ExploreView: View {
     @Environment(ExploreSourceRegistry.self) private var registry
     @State private var viewModel: ExploreViewModel
     @State private var focusModel = ExploreFocusModel()
-    @FocusState private var focusedRail: String?
+    @State private var rowSnapping = RowSnapping()
     let onSelectItem: (ExploreItem) -> Void
     let onSelectRail: (ExploreRail) -> Void
     let onShowRequests: () -> Void
@@ -38,7 +38,7 @@ struct ExploreView: View {
                             hero(for: heroItem)
                                 .frame(
                                     maxWidth: proxy.size.width * 0.60,
-                                    maxHeight: .infinity,
+                                    maxHeight: rowsTop(in: proxy) - LayoutMetrics.heroRowsGap,
                                     alignment: .topLeading,
                                 )
                         }
@@ -47,7 +47,7 @@ struct ExploreView: View {
                     // Always the lower part of the screen, as on the library hero: the rails never jump when the
                     // hero arrives, and the actions stay reachable while a source loads or fails.
                     content
-                        .frame(height: proxy.size.height * 0.60)
+                        .frame(height: proxy.size.height - rowsTop(in: proxy))
                 }
             }
         }
@@ -69,11 +69,18 @@ struct ExploreView: View {
         }
     }
 
+    private func rowsTop(in proxy: GeometryProxy) -> CGFloat {
+        LayoutMetrics.heroRowsTop(
+            screenHeight: proxy.size.height,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
     /// Seerr items keep the hero the Discover tab always had, with its runtime, genres and rating.
     @ViewBuilder
     private func hero(for item: ExploreItem) -> some View {
         if let media = item.seerrMedia {
-            SeerrHeroContentView(media: media)
+            SeerrHeroContentView(media: media, fitsSummaryToHeight: true)
         } else {
             ExploreHeroContentView(item: item)
         }
@@ -97,12 +104,18 @@ struct ExploreView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 actions
+                    .padding(.top, 16)
+                    .snappingRow("actions", in: rowSnapping)
                 railsContent
             }
-            .padding(.top, 16)
+            .rowSnappingContent()
             .padding(.trailing, LayoutMetrics.pageMargin)
+
+            // Room below the last rails, so they can scroll up to the top too instead of stopping where content ends.
+            Color.clear
+                .containerRelativeFrame(.vertical)
         }
-        .scrollsFocusedRowToTop(focusedRail)
+        .snapsToRows(rowSnapping)
     }
 
     private var actions: some View {
@@ -181,8 +194,7 @@ struct ExploreView: View {
                     onSelect: onSelectItem,
                 )
             }
-            .id(rail.id)
-            .focused($focusedRail, equals: rail.id)
+            .snappingRow(rail.id, in: rowSnapping)
         }
 
         if viewModel.isLoading, !viewModel.hasContent {
@@ -322,14 +334,17 @@ struct ExploreHeroContentView: View {
                 }
 
                 if let overview = item.overview, !overview.isEmpty {
-                    Text(overview)
-                        .font(.bodyText)
-                        .foregroundStyle(.textSecondary)
-                        .lineLimit(summaryLineLimit)
-                        .frame(
-                            minHeight: UIFont.systemFont(ofSize: 26).lineHeight * CGFloat(summaryLineLimit),
-                            alignment: .top,
-                        )
+                    // Drops lines when tall posters raise the rails into the hero's room.
+                    HeightFittingLines(lineLimit: summaryLineLimit) { lineLimit in
+                        Text(overview)
+                            .font(.bodyText)
+                            .foregroundStyle(.textSecondary)
+                            .lineLimit(lineLimit)
+                            .frame(
+                                minHeight: UIFont.systemFont(ofSize: 26).lineHeight * CGFloat(lineLimit),
+                                alignment: .top,
+                            )
+                    }
                 }
             }
         }
