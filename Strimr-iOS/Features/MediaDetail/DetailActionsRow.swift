@@ -36,24 +36,39 @@ struct DetailActionsRow: View {
     }
 
     private var secondaryButtonsRow: some View {
-        HStack(alignment: .top, spacing: 20) {
-            watchToggleButton
-
-            if viewModel.shouldShowFavoriteButton {
-                favoriteButton
+        // On a narrow iPhone, or with long captions, the buttons share the width and their captions may shrink.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 20) {
+                secondaryButtons
             }
-
-            if viewModel.canRate {
-                rateButton
+            HStack(alignment: .top, spacing: 4) {
+                Group {
+                    secondaryButtons
+                }
+                .frame(maxWidth: .infinity)
             }
-
-            if mediaServices.capabilities.downloads {
-                downloadButton
-            }
-
-            moreButton
+            .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    @ViewBuilder
+    private var secondaryButtons: some View {
+        watchToggleButton
+
+        if viewModel.shouldShowFavoriteButton {
+            favoriteButton
+        }
+
+        if viewModel.canRate {
+            rateButton
+        }
+
+        if mediaServices.capabilities.downloads {
+            downloadButton
+        }
+
+        moreButton
     }
 
     private var moreButton: some View {

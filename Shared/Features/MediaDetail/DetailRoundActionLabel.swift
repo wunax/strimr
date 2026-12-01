@@ -26,10 +26,15 @@ struct DetailRoundActionLabel: View {
             }
             .frame(width: 48, height: 48)
 
-            Text(title)
-                .font(.cardMetadata)
-                .foregroundStyle(isActive ? .textPrimary : .textSecondary)
-                .lineLimit(1)
+            // A caption shrunk to fit keeps the baseline of the full-size ones beside it.
+            ZStack(alignment: Alignment(horizontal: .center, vertical: .lastTextBaseline)) {
+                Text(verbatim: "Hg")
+                    .hidden()
+                Text(title)
+                    .foregroundStyle(isActive ? .textPrimary : .textSecondary)
+            }
+            .font(.cardMetadata)
+            .lineLimit(1)
         }
         .frame(minWidth: 56)
         // A running download disables the button but its progress stays readable.
