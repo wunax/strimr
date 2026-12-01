@@ -59,6 +59,29 @@ struct AccountStoreTests {
         #expect(secureStore.values[AccountStore.sharedMetadataKey] == nil)
     }
 
+    @Test func `a later Apple TV user migrates legacy accounts alongside shared accounts`() throws {
+        let secureStore = InMemorySecureStore()
+        let first = AccountStore(
+            userDefaults: TestDefaults.make(),
+            secureStore: secureStore,
+            sharesMetadataInSecureStore: true,
+        )
+        let shared = MediaAccount.plex(PlexAccount(id: "shared", displayName: "Shared"))
+        try first.save(shared, token: "shared-token")
+
+        let defaults = TestDefaults.make()
+        let legacy = MediaAccount.plex(PlexAccount(id: "legacy", displayName: "Legacy"))
+        try defaults.set(JSONEncoder().encode([legacy]), forKey: AccountStore.storageKey)
+        try secureStore.setString("legacy-token", forKey: AccountStore.tokenKey(for: legacy))
+
+        let later = AccountStore(userDefaults: defaults, secureStore: secureStore, sharesMetadataInSecureStore: true)
+        #expect(later.accounts == [shared, legacy])
+
+        try first.remove(accountID: legacy.id)
+        let reopened = AccountStore(userDefaults: defaults, secureStore: secureStore, sharesMetadataInSecureStore: true)
+        #expect(reopened.accounts == [shared])
+    }
+
     @Test func `shared read failure does not overwrite existing metadata`() throws {
         let defaults = TestDefaults.make()
         let local = MediaAccount.plex(PlexAccount(id: "local", displayName: "Local"))

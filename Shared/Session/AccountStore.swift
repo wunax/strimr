@@ -16,6 +16,7 @@ final class AccountStore {
     /// Account metadata is shared with every Apple TV user alongside the user-independent credentials.
     /// UserDefaults remains as the source on other platforms and as a migration fallback on tvOS.
     static let sharedMetadataKey = "strimr.accounts.metadata.v1"
+    private static let legacyMigrationKey = "strimr.accounts.legacyMigration.v1"
     init(
         userDefaults: UserDefaults = .standard,
         secureStore: any SecureStore = Keychain(service: Bundle.main.bundleIdentifier!),
@@ -36,24 +37,10 @@ final class AccountStore {
             accounts = legacyAccounts
             return
         }
+        accounts = legacyAccounts
         do {
-            if let value = try secureStore.string(forKey: Self.sharedMetadataKey) {
-                accounts = (try? JSONDecoder().decode([MediaAccount].self, from: Data(value.utf8))) ?? []
-            } else {
-                accounts = legacyAccounts
-                // Reading every token first performs Keychain's legacy migration. Never expose account metadata to
-                // another Apple TV user until every listed account has a user-independent credential.
-                let hasEveryToken = try legacyAccounts.allSatisfy {
-                    try secureStore.string(forKey: Self.tokenKey(for: $0)) != nil
-                }
-                if hasEveryToken, let data = try? JSONEncoder().encode(legacyAccounts) {
-                    try secureStore.setString(String(decoding: data, as: UTF8.self), forKey: Self.sharedMetadataKey)
-                }
-            }
+            accounts = try accountsForMutation()
         } catch {
-            // A transient shared read failure is not proof that the value is absent. Use this user's fallback for the
-            // current launch without overwriting metadata that may contain accounts added by another user.
-            accounts = legacyAccounts
             ErrorReporter.capture(error)
         }
     }
@@ -173,10 +160,29 @@ final class AccountStore {
     }
 
     private func accountsForMutation() throws -> [MediaAccount] {
-        guard sharesMetadataInSecureStore,
-              let value = try secureStore.string(forKey: Self.sharedMetadataKey)
-        else { return accounts }
-        return try JSONDecoder().decode([MediaAccount].self, from: Data(value.utf8))
+        guard sharesMetadataInSecureStore else { return accounts }
+        let shared = try secureStore.string(forKey: Self.sharedMetadataKey).map {
+            try JSONDecoder().decode([MediaAccount].self, from: Data($0.utf8))
+        } ?? []
+        guard !defaults.bool(forKey: Self.legacyMigrationKey) else { return shared }
+
+        let legacy = defaults.data(forKey: Self.storageKey).flatMap {
+            try? JSONDecoder().decode([MediaAccount].self, from: $0)
+        } ?? []
+        let sharedIDs = Set(shared.map(\.id))
+        let missing = legacy.filter { !sharedIDs.contains($0.id) }
+        let migrated = try missing.filter {
+            try secureStore.string(forKey: Self.tokenKey(for: $0)) != nil
+        }
+        let merged = shared + migrated
+        if !migrated.isEmpty {
+            let data = try JSONEncoder().encode(merged)
+            try secureStore.setString(String(decoding: data, as: UTF8.self), forKey: Self.sharedMetadataKey)
+        }
+        if migrated.count == missing.count {
+            defaults.set(true, forKey: Self.legacyMigrationKey)
+        }
+        return merged
     }
 
     private func persist(_ accounts: [MediaAccount]) throws {

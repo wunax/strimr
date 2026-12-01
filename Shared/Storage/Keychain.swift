@@ -72,6 +72,8 @@ struct Keychain {
                        let value = String(data: data, encoding: .utf8)
                     {
                         try setString(value, forKey: key)
+                        legacyQuery[kSecReturnData as String] = nil
+                        legacyQuery[kSecMatchLimit as String] = nil
                         let deleteStatus = SecItemDelete(legacyQuery as CFDictionary)
                         guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
                             throw KeychainError.unexpectedStatus(deleteStatus)
