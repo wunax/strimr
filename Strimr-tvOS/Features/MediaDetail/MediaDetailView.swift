@@ -527,10 +527,16 @@ struct MediaDetailView: View {
                                 }
                             },
                         )
+                        .mediaCardContextMenu(.playable(season))
                     }
                 }
                 .padding(.vertical, 4)
             }
+            // Watched and rating changes from the season menu do not bump the media revision the page follows.
+            .environment(\.reloadAfterMediaCardAction) { _ in
+                Task { await viewModel.refreshSilently() }
+            }
+            .environment(\.mediaCardHidesGoToSeries, true)
             .focusSection()
         }
     }
