@@ -411,7 +411,13 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
     }
 
     func collections(in _: Library) async throws -> [CollectionMediaItem] {
-        try await catalog.items(includeTypes: "BoxSet", limit: 100).items.compactMap {
+        var boxSets: [JellyfinItem] = []
+        while true {
+            let response = try await catalog.items(includeTypes: "BoxSet", startIndex: boxSets.count, limit: 200)
+            boxSets.append(contentsOf: response.items)
+            guard !response.items.isEmpty, boxSets.count < response.totalRecordCount ?? 0 else { break }
+        }
+        return boxSets.compactMap {
             guard case let .collection(item) = MediaDisplayItem(jellyfinItem: $0, server: server) else { return nil }
             return item
         }
