@@ -768,10 +768,47 @@ struct DownloadSettings: Codable, Equatable {
     }
 }
 
+extension InterfaceSettings {
+    /// Fields that stay common to every profile: already keyed by profile, legacy, or remembered state rather than
+    /// a preference. A profile's copy never holds them.
+    mutating func adoptSharedFields(from other: InterfaceSettings) {
+        homeRowsByProfile = other.homeRowsByProfile
+        librariesByProfile = other.librariesByProfile
+        hiddenLibraryIds = other.hiddenLibraryIds
+        navigationLibraryIds = other.navigationLibraryIds
+        homeRowsByScope = other.homeRowsByScope
+        libraryBrowseByKey = other.libraryBrowseByKey
+        liveTVSectionByServer = other.liveTVSectionByServer
+        liveTVChannelSortByServer = other.liveTVChannelSortByServer
+    }
+
+    func withoutSharedFields() -> InterfaceSettings {
+        var settings = self
+        settings.adoptSharedFields(from: InterfaceSettings())
+        return settings
+    }
+}
+
+/// Decodes to nil instead of throwing, so one unreadable entry does not take the rest of its collection with it.
+private struct LenientDecodable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
+struct ProfileSettings: Codable, Equatable {
+    var playback: PlaybackSettings
+    var interface: InterfaceSettings
+}
+
 struct AppSettings: Codable, Equatable {
     var playback = PlaybackSettings()
     var interface = InterfaceSettings()
     var downloads = DownloadSettings()
+    /// A profile without an entry reads the common values above.
+    var profileSettings: [String: ProfileSettings] = [:]
 
     init() {}
 
@@ -780,5 +817,9 @@ struct AppSettings: Codable, Equatable {
         playback = try container.decodeIfPresent(PlaybackSettings.self, forKey: .playback) ?? PlaybackSettings()
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
         downloads = try container.decodeIfPresent(DownloadSettings.self, forKey: .downloads) ?? DownloadSettings()
+        profileSettings = (try? container.decodeIfPresent(
+            [String: LenientDecodable<ProfileSettings>].self,
+            forKey: .profileSettings,
+        ))?.compactMapValues(\.value) ?? [:]
     }
 }
