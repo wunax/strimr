@@ -50,14 +50,21 @@ struct HomeRowsSettingsView: View {
         } header: {
             Text("settings.interface.homeHero.section")
         } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                if settingsManager.interface.homeHero == .continueWatching {
-                    Text("settings.interface.homeHero.continueWatchingFooter")
-                }
-                #if os(tvOS)
+            #if os(tvOS)
+                VStack(alignment: .leading, spacing: 8) {
+                    continueWatchingFooter
                     Text("settings.interface.heroSize.footer")
-                #endif
-            }
+                }
+            #else
+                continueWatchingFooter
+            #endif
+        }
+    }
+
+    @ViewBuilder
+    private var continueWatchingFooter: some View {
+        if settingsManager.interface.homeHero == .continueWatching {
+            Text("settings.interface.homeHero.continueWatchingFooter")
         }
     }
 
