@@ -8,25 +8,42 @@ final class SettingsManager {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let storageKey = "strimr.settings"
 
-    private(set) var settings: AppSettings
+    private(set) var settings: AppSettings {
+        didSet { refreshEffectiveSettings() }
+    }
 
-    init(userDefaults: UserDefaults = .standard) {
-        defaults = userDefaults
-        if let data = defaults.data(forKey: storageKey),
-           let stored = try? JSONDecoder().decode(AppSettings.self, from: data)
-        {
-            settings = stored
-        } else {
-            settings = AppSettings()
+    /// Set by the session when a profile is activated. Without one, changes go to the common values.
+    var activeProfileID: String? {
+        didSet {
+            guard activeProfileID != oldValue else { return }
+            refreshEffectiveSettings()
         }
     }
 
-    var playback: PlaybackSettings {
-        settings.playback
+    /// The active profile's copy when it has one, the common values otherwise.
+    private(set) var playback: PlaybackSettings
+    private(set) var interface: InterfaceSettings
+
+    init(userDefaults: UserDefaults = .standard) {
+        defaults = userDefaults
+        let stored = defaults.data(forKey: storageKey).flatMap {
+            try? JSONDecoder().decode(AppSettings.self, from: $0)
+        } ?? AppSettings()
+        settings = stored
+        playback = stored.playback
+        interface = stored.interface
     }
 
-    var interface: InterfaceSettings {
-        settings.interface
+    private func refreshEffectiveSettings() {
+        guard let copy = activeProfileID.flatMap({ settings.profileSettings[$0] }) else {
+            playback = settings.playback
+            interface = settings.interface
+            return
+        }
+        var effectiveInterface = copy.interface
+        effectiveInterface.adoptSharedFields(from: settings.interface)
+        playback = copy.playback
+        interface = effectiveInterface
     }
 
     var downloads: DownloadSettings {
@@ -34,68 +51,55 @@ final class SettingsManager {
     }
 
     func setNextEpisodeAutoplay(_ autoplay: NextEpisodeAutoplay) {
-        settings.playback.nextEpisodeAutoplay = autoplay
-        persist()
+        updatePlayback { $0.nextEpisodeAutoplay = autoplay }
     }
 
     func setSpecialsOrder(_ order: SpecialsOrder) {
-        settings.playback.specialsOrder = order
-        persist()
+        updatePlayback { $0.specialsOrder = order }
     }
 
     func setDefaultSleepTimer(_ mode: SleepTimerMode?) {
-        settings.playback.defaultSleepTimer = mode
-        persist()
+        updatePlayback { $0.defaultSleepTimer = mode }
     }
 
     func setPlaybackQualityPreset(_ preset: TranscodeQualityPreset) {
-        settings.playback.qualityPreset = preset
-        persist()
+        updatePlayback { $0.qualityPreset = preset }
     }
 
     func setVideoScaleMode(_ mode: PlayerVideoScaleMode) {
-        settings.playback.videoScaleMode = mode
-        persist()
+        updatePlayback { $0.videoScaleMode = mode }
     }
 
     func setAutoRotateVideo(_ enabled: Bool) {
-        settings.playback.autoRotateVideo = enabled
-        persist()
+        updatePlayback { $0.autoRotateVideo = enabled }
     }
 
     func setPictureInPicture(_ enabled: Bool) {
-        settings.playback.pictureInPicture = enabled
-        persist()
+        updatePlayback { $0.pictureInPicture = enabled }
     }
 
     func setBackgroundAudio(_ enabled: Bool) {
-        settings.playback.backgroundAudio = enabled
-        persist()
+        updatePlayback { $0.backgroundAudio = enabled }
     }
 
     func setAutoSkipIntros(_ enabled: Bool) {
-        settings.playback.autoSkipIntros = enabled
-        persist()
+        updatePlayback { $0.autoSkipIntros = enabled }
     }
 
     func setAutoSkipCredits(_ enabled: Bool) {
-        settings.playback.autoSkipCredits = enabled
-        persist()
+        updatePlayback { $0.autoSkipCredits = enabled }
     }
 
     func setAutoSkipCommercials(_ enabled: Bool) {
-        settings.playback.autoSkipCommercials = enabled
-        persist()
+        updatePlayback { $0.autoSkipCommercials = enabled }
     }
 
     func setTranscodeLiveTV(_ enabled: Bool) {
-        settings.playback.transcodeLiveTV = enabled
-        persist()
+        updatePlayback { $0.transcodeLiveTV = enabled }
     }
 
     func setTintsLiveTVGuideCategories(_ enabled: Bool) {
-        settings.interface.tintsLiveTVGuideCategories = enabled
-        persist()
+        updateInterface { $0.tintsLiveTVGuideCategories = enabled }
     }
 
     func setLiveTVSection(_ section: String, server: ServerIdentity) {
@@ -125,183 +129,156 @@ final class SettingsManager {
     }
 
     func setReadAhead(_ readAhead: PlaybackReadAhead) {
-        settings.playback.readAhead = readAhead
-        persist()
+        updatePlayback { $0.readAhead = readAhead }
     }
 
     func setCenterClickAction(_ action: PlayerCenterClickAction) {
-        settings.playback.centerClickAction = action
-        persist()
+        updatePlayback { $0.centerClickAction = action }
     }
 
     func setLosslessAudio(_ enabled: Bool) {
-        settings.playback.losslessAudio = enabled
-        persist()
+        updatePlayback { $0.losslessAudio = enabled }
     }
 
     func setSpatialAudioLayout(_ layout: SpatialSpeakerLayout?) {
-        settings.playback.spatialAudioLayout = layout
-        persist()
+        updatePlayback { $0.spatialAudioLayout = layout }
     }
 
     func setNightMode(_ enabled: Bool) {
-        settings.playback.nightMode = enabled
-        persist()
+        updatePlayback { $0.nightMode = enabled }
     }
 
     func setDialogueBoost(_ boost: DialogueBoost) {
-        settings.playback.dialogueBoost = boost
-        persist()
+        updatePlayback { $0.dialogueBoost = boost }
     }
 
     func setRememberTrackSelections(_ enabled: Bool) {
-        settings.playback.rememberTrackSelections = enabled
-        persist()
+        updatePlayback { $0.rememberTrackSelections = enabled }
     }
 
     func setShowChaptersOnTimeline(_ enabled: Bool) {
-        settings.playback.showChaptersOnTimeline = enabled
-        persist()
+        updatePlayback { $0.showChaptersOnTimeline = enabled }
     }
 
     func setShowSkipSegmentsOnTimeline(_ enabled: Bool) {
-        settings.playback.showSkipSegmentsOnTimeline = enabled
-        persist()
+        updatePlayback { $0.showSkipSegmentsOnTimeline = enabled }
     }
 
     func setShowEndsAtTime(_ enabled: Bool) {
-        settings.playback.showEndsAtTime = enabled
-        persist()
+        updatePlayback { $0.showEndsAtTime = enabled }
     }
 
     func setShowClock(_ enabled: Bool) {
-        settings.playback.showClock = enabled
-        persist()
+        updatePlayback { $0.showClock = enabled }
     }
 
     func setShowInfoWhenPaused(_ enabled: Bool) {
-        settings.playback.showInfoWhenPaused = enabled
-        persist()
+        updatePlayback { $0.showInfoWhenPaused = enabled }
     }
 
     func setShowScrubThumbnailPreviews(_ enabled: Bool) {
-        settings.playback.showScrubThumbnailPreviews = enabled
-        persist()
+        updatePlayback { $0.showScrubThumbnailPreviews = enabled }
     }
 
     func setGenerateMissingScrubThumbnailPreviews(_ enabled: Bool) {
-        settings.playback.generateMissingScrubThumbnailPreviews = enabled
-        persist()
+        updatePlayback { $0.generateMissingScrubThumbnailPreviews = enabled }
     }
 
     func setStyledASSSubtitles(_ enabled: Bool) {
-        settings.playback.styledASSSubtitles = enabled
-        persist()
+        updatePlayback { $0.styledASSSubtitles = enabled }
     }
 
     func setShowSubtitlesOnSkipBack(_ enabled: Bool) {
-        settings.playback.showSubtitlesOnSkipBack = enabled
-        persist()
+        updatePlayback { $0.showSubtitlesOnSkipBack = enabled }
     }
 
     func setAutomaticSubtitleSearch(_ enabled: Bool) {
-        settings.playback.automaticSubtitleSearch = enabled
-        persist()
+        updatePlayback { $0.automaticSubtitleSearch = enabled }
     }
 
     func setSeekBackwardSeconds(_ seconds: Int) {
-        settings.playback.seekBackwardSeconds = seconds
-        persist()
+        updatePlayback { $0.seekBackwardSeconds = seconds }
     }
 
     func setSeekForwardSeconds(_ seconds: Int) {
-        settings.playback.seekForwardSeconds = seconds
-        persist()
+        updatePlayback { $0.seekForwardSeconds = seconds }
     }
 
     func setDefaultPlaybackRate(_ rate: Float) {
-        settings.playback.defaultPlaybackRate = rate
-        persist()
+        updatePlayback { $0.defaultPlaybackRate = rate }
     }
 
     func setDoubleTapToSeek(_ enabled: Bool) {
-        settings.playback.doubleTapToSeek = enabled
-        persist()
+        updatePlayback { $0.doubleTapToSeek = enabled }
     }
 
     func setSwipeForBrightnessAndVolume(_ enabled: Bool) {
-        settings.playback.swipeForBrightnessAndVolume = enabled
-        persist()
+        updatePlayback { $0.swipeForBrightnessAndVolume = enabled }
     }
 
     func setAudioDelayMilliseconds(_ milliseconds: Int) {
-        settings.playback.audioDelayMilliseconds = PlaybackOffsetRange.audio.clamp(milliseconds)
-        persist()
+        updatePlayback { $0.audioDelayMilliseconds = PlaybackOffsetRange.audio.clamp(milliseconds) }
     }
 
     func setSubtitleFontSize(_ fontSize: Int) {
-        settings.playback.subtitleFontSize = fontSize
-        persist()
+        updatePlayback { $0.subtitleFontSize = fontSize }
     }
 
     func setSubtitleTextColor(_ color: SubtitleTextColor) {
-        settings.playback.subtitleTextColor = color
-        persist()
+        updatePlayback { $0.subtitleTextColor = color }
     }
 
     func setSubtitleBrightness(_ brightness: SubtitleBrightness) {
-        settings.playback.subtitleBrightness = brightness
-        persist()
+        updatePlayback { $0.subtitleBrightness = brightness }
     }
 
     func setSubtitleFontWeight(_ weight: SubtitleFontWeight) {
-        settings.playback.subtitleFontWeight = weight
-        persist()
+        updatePlayback { $0.subtitleFontWeight = weight }
     }
 
     func setSubtitleBackgroundStrength(_ strength: SubtitleBackgroundStrength) {
-        settings.playback.subtitleBackgroundStrength = strength
-        persist()
+        updatePlayback { $0.subtitleBackgroundStrength = strength }
     }
 
     func setSubtitleEdgeStyle(_ style: SubtitleEdgeStyle) {
-        settings.playback.subtitleEdgeStyle = style
-        persist()
+        updatePlayback { $0.subtitleEdgeStyle = style }
     }
 
     func setSubtitleVerticalPosition(_ position: SubtitleVerticalPosition) {
-        settings.playback.subtitleVerticalPosition = position
-        persist()
+        updatePlayback { $0.subtitleVerticalPosition = position }
     }
 
     func setSubtitleBottomMargin(_ margin: SubtitleBottomMargin) {
-        settings.playback.subtitleBottomMargin = margin
-        persist()
+        updatePlayback { $0.subtitleBottomMargin = margin }
     }
 
     func setSubtitleSearchPreferences(_ preferences: SubtitleSearchPreferences) {
-        settings.playback.subtitleSearch = preferences
-        persist()
+        updatePlayback { $0.subtitleSearch = preferences }
     }
 
     func setExternalPlayer(_ selection: ExternalPlayerSelection?) {
-        settings.playback.externalPlayer = selection
-        persist()
+        updatePlayback { $0.externalPlayer = selection }
     }
 
     func setCustomExternalPlayer(_ player: CustomExternalPlayer) {
-        settings.playback.customExternalPlayer = player
-        settings.playback.externalPlayer = .custom
-        persist()
+        updatePlayback {
+            $0.customExternalPlayer = player
+            $0.externalPlayer = .custom
+        }
     }
 
     func resetSubtitleAppearance() {
-        settings.playback.resetSubtitleAppearance()
-        persist()
+        updatePlayback { $0.resetSubtitleAppearance() }
     }
 
     func updatePlayback(_ transform: (inout PlaybackSettings) -> Void) {
-        transform(&settings.playback)
+        if let activeProfileID {
+            var copy = profileCopy(activeProfileID)
+            transform(&copy.playback)
+            settings.profileSettings[activeProfileID] = copy
+        } else {
+            transform(&settings.playback)
+        }
         persist()
     }
 
@@ -431,14 +408,48 @@ final class SettingsManager {
     }
 
     func removeSettings(profileID: String) {
-        settings.interface.homeRowsByProfile[profileID] = nil
-        settings.interface.librariesByProfile[profileID] = nil
+        var updated = settings
+        updated.interface.homeRowsByProfile[profileID] = nil
+        updated.interface.librariesByProfile[profileID] = nil
+        updated.profileSettings[profileID] = nil
+        settings = updated
         persist()
     }
 
-    func updateInterface(_ transform: (inout InterfaceSettings) -> Void) {
-        transform(&settings.interface)
+    // MARK: - Profile copies
+
+    func hasOwnSettings(profileID: String) -> Bool {
+        settings.profileSettings[profileID] != nil
+    }
+
+    func resetSettings(profileID: String) {
+        guard settings.profileSettings.removeValue(forKey: profileID) != nil else { return }
         persist()
+    }
+
+    /// Fields shared by every profile (see `InterfaceSettings.adoptSharedFields`) go to the common values, the rest to
+    /// the active profile's copy.
+    func updateInterface(_ transform: (inout InterfaceSettings) -> Void) {
+        var effective = interface
+        transform(&effective)
+        var updated = settings
+        if let activeProfileID {
+            updated.interface.adoptSharedFields(from: effective)
+            var copy = profileCopy(activeProfileID)
+            copy.interface = effective.withoutSharedFields()
+            updated.profileSettings[activeProfileID] = copy
+        } else {
+            updated.interface = effective
+        }
+        settings = updated
+        persist()
+    }
+
+    private func profileCopy(_ profileID: String) -> ProfileSettings {
+        settings.profileSettings[profileID] ?? ProfileSettings(
+            playback: settings.playback,
+            interface: settings.interface.withoutSharedFields(),
+        )
     }
 
     func libraryBrowsePreferences(for key: String) -> LibraryBrowsePreferences {
@@ -465,63 +476,51 @@ final class SettingsManager {
     }
 
     func setLibraryDefaultLayout(_ layout: LibraryDefaultLayout) {
-        settings.interface.libraryDefaultLayout = layout
-        persist()
+        updateInterface { $0.libraryDefaultLayout = layout }
     }
 
     func setPosterSize(_ size: PosterSize) {
-        settings.interface.posterSize = size
-        persist()
+        updateInterface { $0.posterSize = size }
     }
 
     func setTabBarPlacement(_ placement: TabBarPlacement) {
-        settings.interface.tabBarPlacement = placement
-        persist()
+        updateInterface { $0.tabBarPlacement = placement }
     }
 
     func setStartupScreen(_ screen: StartupScreen) {
-        settings.interface.startupScreen = screen
-        persist()
+        updateInterface { $0.startupScreen = screen }
     }
 
     func setThemeMusicVolume(_ volume: ThemeMusicVolume) {
-        settings.interface.themeMusicVolume = volume
-        persist()
+        updateInterface { $0.themeMusicVolume = volume }
     }
 
     func setShowsTitleLogo(_ enabled: Bool) {
-        settings.interface.showsTitleLogo = enabled
-        persist()
+        updateInterface { $0.showsTitleLogo = enabled }
     }
 
     func setShowsCardLabels(_ enabled: Bool) {
-        settings.interface.showsCardLabels = enabled
-        persist()
+        updateInterface { $0.showsCardLabels = enabled }
     }
 
     func setShowsWatchStatusBadges(_ enabled: Bool) {
-        settings.interface.showsWatchStatusBadges = enabled
-        persist()
+        updateInterface { $0.showsWatchStatusBadges = enabled }
     }
 
     func setContinueWatchingAction(_ action: ContinueWatchingAction) {
-        settings.interface.continueWatchingAction = action
-        persist()
+        updateInterface { $0.continueWatchingAction = action }
     }
 
     func setMergesNextUpIntoContinueWatching(_ enabled: Bool) {
-        settings.interface.mergesNextUpIntoContinueWatching = enabled
-        persist()
+        updateInterface { $0.mergesNextUpIntoContinueWatching = enabled }
     }
 
     func setHomeHero(_ source: HomeHeroSource) {
-        settings.interface.homeHero = source
-        persist()
+        updateInterface { $0.homeHero = source }
     }
 
     func setHomeHeroIncludesTrending(_ enabled: Bool) {
-        settings.interface.homeHeroIncludesTrending = enabled
-        persist()
+        updateInterface { $0.homeHeroIncludesTrending = enabled }
     }
 
     /// Kept apart from the settings: it changes every day and holds whole items.
@@ -541,58 +540,47 @@ final class SettingsManager {
     }
 
     func setDisplayCollections(_ enabled: Bool) {
-        settings.interface.displayCollections = enabled
-        persist()
+        updateInterface { $0.displayCollections = enabled }
     }
 
     func setDisplayPlaylists(_ enabled: Bool) {
-        settings.interface.displayPlaylists = enabled
-        persist()
+        updateInterface { $0.displayPlaylists = enabled }
     }
 
     func setDisplayFavoritesTab(_ enabled: Bool) {
-        settings.interface.displayFavoritesTab = enabled
-        persist()
+        updateInterface { $0.displayFavoritesTab = enabled }
     }
 
     func setDisplayDownloadsTab(_ enabled: Bool) {
-        settings.interface.displayDownloadsTab = enabled
-        persist()
+        updateInterface { $0.displayDownloadsTab = enabled }
     }
 
     func setDisplayLiveTVTab(_ enabled: Bool) {
-        settings.interface.displayLiveTVTab = enabled
-        persist()
+        updateInterface { $0.displayLiveTVTab = enabled }
     }
 
     func setDisplayExploreTab(_ enabled: Bool) {
-        settings.interface.displayExploreTab = enabled
-        persist()
+        updateInterface { $0.displayExploreTab = enabled }
     }
 
     func setMultiServerSearchEnabled(_ enabled: Bool) {
-        settings.interface.multiServerSearchEnabled = enabled
-        persist()
+        updateInterface { $0.multiServerSearchEnabled = enabled }
     }
 
     func setGroupsSearchResults(_ enabled: Bool) {
-        settings.interface.groupsSearchResults = enabled
-        persist()
+        updateInterface { $0.groupsSearchResults = enabled }
     }
 
     func setSpoilerProtection(_ level: SpoilerProtectionLevel) {
-        settings.interface.spoilerProtection = level
-        persist()
+        updateInterface { $0.spoilerProtection = level }
     }
 
     func setLandscapeEpisodeArtwork(_ artwork: LandscapeEpisodeArtwork) {
-        settings.interface.landscapeEpisodeArtwork = artwork
-        persist()
+        updateInterface { $0.landscapeEpisodeArtwork = artwork }
     }
 
     func setPortraitEpisodeArtwork(_ artwork: PortraitEpisodeArtwork) {
-        settings.interface.portraitEpisodeArtwork = artwork
-        persist()
+        updateInterface { $0.portraitEpisodeArtwork = artwork }
     }
 
     func setDownloadWiFiOnly(_ enabled: Bool) {

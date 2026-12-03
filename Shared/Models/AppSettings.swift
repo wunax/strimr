@@ -768,10 +768,38 @@ struct DownloadSettings: Codable, Equatable {
     }
 }
 
+extension InterfaceSettings {
+    /// Fields that stay common to every profile: already keyed by profile, legacy, or remembered state rather than
+    /// a preference. A profile's copy never holds them.
+    mutating func adoptSharedFields(from other: InterfaceSettings) {
+        homeRowsByProfile = other.homeRowsByProfile
+        librariesByProfile = other.librariesByProfile
+        hiddenLibraryIds = other.hiddenLibraryIds
+        navigationLibraryIds = other.navigationLibraryIds
+        homeRowsByScope = other.homeRowsByScope
+        libraryBrowseByKey = other.libraryBrowseByKey
+        liveTVSectionByServer = other.liveTVSectionByServer
+        liveTVChannelSortByServer = other.liveTVChannelSortByServer
+    }
+
+    func withoutSharedFields() -> InterfaceSettings {
+        var settings = self
+        settings.adoptSharedFields(from: InterfaceSettings())
+        return settings
+    }
+}
+
+struct ProfileSettings: Codable, Equatable {
+    var playback: PlaybackSettings
+    var interface: InterfaceSettings
+}
+
 struct AppSettings: Codable, Equatable {
     var playback = PlaybackSettings()
     var interface = InterfaceSettings()
     var downloads = DownloadSettings()
+    /// A profile without an entry reads the common values above.
+    var profileSettings: [String: ProfileSettings] = [:]
 
     init() {}
 
@@ -780,5 +808,9 @@ struct AppSettings: Codable, Equatable {
         playback = try container.decodeIfPresent(PlaybackSettings.self, forKey: .playback) ?? PlaybackSettings()
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
         downloads = try container.decodeIfPresent(DownloadSettings.self, forKey: .downloads) ?? DownloadSettings()
+        profileSettings = (try? container.decodeIfPresent(
+            [String: ProfileSettings].self,
+            forKey: .profileSettings,
+        )) ?? [:]
     }
 }

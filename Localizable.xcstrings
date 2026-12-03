@@ -20684,6 +20684,94 @@
         }
       }
     },
+    "profiles.resetSettings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Settings"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser les réglages"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置设置"
+          }
+        }
+      }
+    },
+    "profiles.resetSettings.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This profile has its own playback, audio, subtitle and interface settings."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce profil a ses propres réglages de lecture, d’audio, de sous-titres et d’interface."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此个人资料有自己的播放、音频、字幕和界面设置。"
+          }
+        }
+      }
+    },
+    "profiles.resetSettings.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback, audio, subtitle and interface settings return to the values new profiles start with."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les réglages de lecture, d’audio, de sous-titres et d’interface reviennent aux valeurs de départ des nouveaux profils."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放、音频、字幕和界面设置将恢复为新个人资料的初始值。"
+          }
+        }
+      }
+    },
+    "profiles.resetSettings.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset this profile’s settings?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser les réglages de ce profil ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置此个人资料的设置？"
+          }
+        }
+      }
+    },
     "profiles.title" : {
       "localizations" : {
         "en" : {
@@ -29815,6 +29903,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将 Trakt 或 Simkl 连接到个人资料后，您在该个人资料上观看的内容将发送到该服务。"
+          }
+        }
+      }
+    },
+    "settings.profileScope.footer %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These settings apply to the “%@” profile."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces réglages s’appliquent au profil « %@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些设置适用于个人资料“%@”。"
           }
         }
       }

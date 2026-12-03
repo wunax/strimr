@@ -129,6 +129,10 @@ struct SettingsView: View {
                 } label: {
                     Label("settings.about.title", systemImage: "info.circle")
                 }
+            } footer: {
+                if let profile = sessionManager.activeProfile, sessionManager.profiles.count > 1 {
+                    Text("settings.profileScope.footer \(profile.name)")
+                }
             }
         }
         #if os(iOS)
