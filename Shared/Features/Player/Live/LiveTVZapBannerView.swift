@@ -14,7 +14,7 @@ struct LiveTVZapBannerView: View {
                 Text(channel.displayTitle)
                     .font(.cardMetadata)
                     .foregroundStyle(.textSecondary)
-                Text(current?.title ?? channel.title)
+                Text(current?.showTitle ?? channel.title)
                     .font(.rowTitle)
                     .foregroundStyle(.textPrimary)
                     .lineLimit(1)
@@ -26,7 +26,7 @@ struct LiveTVZapBannerView: View {
                 }
                 if let next {
                     Text(
-                        "livetv.guide.next \(next.startDate.formatted(date: .omitted, time: .shortened)) \(next.title)",
+                        "livetv.guide.next \(next.startDate.formatted(date: .omitted, time: .shortened)) \(next.showTitle)",
                     )
                     .font(.cardMetadata)
                     .foregroundStyle(.textSecondary)

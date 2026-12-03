@@ -301,7 +301,7 @@ struct LiveTVGuideBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(program.title)
+                Text(program.showTitle)
                     .font(.tileTitle)
                     .foregroundStyle(.textPrimary)
                     .lineLimit(1)

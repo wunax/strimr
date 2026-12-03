@@ -56,7 +56,7 @@ struct LiveTVProgramDetailView: View {
                 .padding(LayoutMetrics.pageMargin)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .taskModalTitle(verbatim: current.title)
+            .taskModalTitle(verbatim: current.showTitle)
             .taskModalActions(grouped: true) {
                 if current.isCurrentlyAiring {
                     Button("livetv.watchLive", systemImage: "play.fill") { onWatch(current) }
@@ -85,7 +85,7 @@ struct LiveTVProgramDetailView: View {
                     EmptyView()
                 }
             } message: {
-                Text(current.title)
+                Text(current.showTitle)
             }
             .taskPresentation(isPresented: $isShowingRecordOptions, style: .compactModal) {
                 if let template {

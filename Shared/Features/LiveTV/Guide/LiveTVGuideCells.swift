@@ -29,7 +29,7 @@ struct LiveTVGuideProgramCell: View {
                         .foregroundStyle(.textTertiary)
                         .accessibilityHidden(true)
                 }
-                Text(program.title)
+                Text(program.showTitle)
                     .font(.cardTitle)
                     .foregroundStyle(.textPrimary)
                     .lineLimit(1)
