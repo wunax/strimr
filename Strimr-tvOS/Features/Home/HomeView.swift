@@ -193,7 +193,11 @@ struct HomeView: View {
     private func rowsTop(in proxy: GeometryProxy, isShowcase: Bool) -> CGFloat {
         let posterScale = settingsManager.interface.posterSize.scale
         guard isShowcase else {
-            return LayoutMetrics.heroRowsTop(screenHeight: proxy.size.height, posterScale: posterScale)
+            return LayoutMetrics.heroRowsTop(
+                screenHeight: proxy.size.height,
+                posterScale: posterScale,
+                heroSize: settingsManager.interface.heroSize,
+            )
         }
         // The focus engine ignores cards too far below the screen, so moving down from the hero would go nowhere.
         let firstLayout: MediaCarousel.Layout = viewModel.rows.first?.style == .landscape ? .landscape : .portrait

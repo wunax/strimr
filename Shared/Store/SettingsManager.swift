@@ -527,6 +527,10 @@ final class SettingsManager {
         updateInterface { $0.homeHeroIncludesTrending = enabled }
     }
 
+    func setHeroSize(_ size: HeroSize) {
+        updateInterface { $0.heroSize = size }
+    }
+
     /// Kept apart from the settings: it changes every day and holds whole items.
     func featuredSelection(profileID: String) -> FeaturedSelection? {
         defaults.data(forKey: featuredSelectionKey(profileID)).flatMap {

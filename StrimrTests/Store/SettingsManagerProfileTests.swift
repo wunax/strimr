@@ -158,7 +158,7 @@ struct SettingsManagerProfileTests {
             "spoilerProtection", "landscapeEpisodeArtwork", "portraitEpisodeArtwork", "libraryDefaultLayout",
             "posterSize", "themeMusicVolume", "showsTitleLogo", "showsCardLabels", "showsWatchStatusBadges",
             "continueWatchingAction", "mergesNextUpIntoContinueWatching", "homeHero", "homeHeroIncludesTrending",
-            "tabBarPlacement", "startupScreen", "tintsLiveTVGuideCategories",
+            "heroSize", "tabBarPlacement", "startupScreen", "tintsLiveTVGuideCategories",
         ]
         let shared: Set = [
             "homeRowsByProfile", "librariesByProfile", "hiddenLibraryIds", "navigationLibraryIds",

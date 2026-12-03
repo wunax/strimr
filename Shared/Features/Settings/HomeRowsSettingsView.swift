@@ -44,14 +44,38 @@ struct HomeRowsSettingsView: View {
                 .settingsFocus("homeHeroIncludesTrending")
                 #endif
             }
+            #if os(tvOS)
+                heroSizePicker
+            #endif
         } header: {
             Text("settings.interface.homeHero.section")
         } footer: {
-            if settingsManager.interface.homeHero == .continueWatching {
-                Text("settings.interface.homeHero.continueWatchingFooter")
+            VStack(alignment: .leading, spacing: 8) {
+                if settingsManager.interface.homeHero == .continueWatching {
+                    Text("settings.interface.homeHero.continueWatchingFooter")
+                }
+                #if os(tvOS)
+                    Text("settings.interface.heroSize.footer")
+                #endif
             }
         }
     }
+
+    #if os(tvOS)
+        private var heroSizePicker: some View {
+            SettingsPicker(
+                "settings.interface.heroSize",
+                selection: Binding(
+                    get: { settingsManager.interface.heroSize },
+                    set: { settingsManager.setHeroSize($0) },
+                ),
+                options: Array(HeroSize.allCases),
+            ) { size in
+                Text(size.title)
+            }
+            .settingsFocus("heroSize")
+        }
+    #endif
 
     private var heroSelection: Binding<HomeHeroSource> {
         Binding(

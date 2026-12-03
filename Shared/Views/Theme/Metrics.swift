@@ -199,10 +199,20 @@ enum LayoutMetrics {
         /// Room between a hero and the rows below it.
         static let heroRowsGap: CGFloat = 24
 
+        /// Room for the logo, an episode title and the facts line, with the gap below them.
+        static let heroRowsMinTop: CGFloat = 240
+
         /// Where rows start below a hero. Rows of tall posters rise so a whole row still fits above the bottom safe
-        /// area, where the focus engine skips cards.
-        static func heroRowsTop(screenHeight: CGFloat, posterScale: CGFloat) -> CGFloat {
-            screenHeight * 0.40 - cardGrowth(for: .portrait, posterScale: posterScale)
+        /// area, where the focus engine skips cards. A compact hero never pushes the rows below the standard one.
+        static func heroRowsTop(screenHeight: CGFloat, posterScale: CGFloat, heroSize: HeroSize) -> CGFloat {
+            let growth = cardGrowth(for: .portrait, posterScale: posterScale)
+            let standard = screenHeight * 0.40 - growth
+            switch heroSize {
+            case .standard:
+                return standard
+            case .compact:
+                return min(max(screenHeight * 0.30 - growth, heroRowsMinTop), standard)
+            }
         }
 
         /// How much taller cards are than at the medium poster size.
