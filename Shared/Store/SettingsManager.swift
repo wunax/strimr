@@ -435,9 +435,13 @@ final class SettingsManager {
         var updated = settings
         if let activeProfileID {
             updated.interface.adoptSharedFields(from: effective)
-            var copy = profileCopy(activeProfileID)
-            copy.interface = effective.withoutSharedFields()
-            updated.profileSettings[activeProfileID] = copy
+            let preferences = effective.withoutSharedFields()
+            // A change to shared fields alone must not give the profile its own copy.
+            if preferences != interface.withoutSharedFields() {
+                var copy = profileCopy(activeProfileID)
+                copy.interface = preferences
+                updated.profileSettings[activeProfileID] = copy
+            }
         } else {
             updated.interface = effective
         }

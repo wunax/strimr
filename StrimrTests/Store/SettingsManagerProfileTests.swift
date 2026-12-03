@@ -169,4 +169,32 @@ struct SettingsManagerProfileTests {
 
         #expect(fields == perProfile.union(shared))
     }
+
+    @Test func `an unreadable profile copy does not erase the others`() {
+        let json = """
+        {"playback":{},"interface":{},"downloads":{},"profileSettings":{
+        "a":{"playback":{"seekForwardSeconds":30},"interface":{}},
+        "b":{"playback":{"qualityPreset":"unknown"},"interface":{}}}}
+        """
+        defaults.set(Data(json.utf8), forKey: "strimr.settings")
+
+        let settings = SettingsManager(userDefaults: defaults)
+
+        #expect(settings.hasOwnSettings(profileID: "a"))
+        #expect(!settings.hasOwnSettings(profileID: "b"))
+        settings.activeProfileID = "a"
+        #expect(settings.playback.seekForwardSeconds == 30)
+    }
+
+    @Test func `changing only shared fields does not create a profile copy`() {
+        let settings = SettingsManager(userDefaults: defaults)
+        settings.activeProfileID = "a"
+
+        settings.updateInterface { $0.homeRowsByScope = [:] }
+        settings.setLiveTVChannelSort(.name, server: server)
+        settings.updateInterface { $0.liveTVSectionByServer["plex:server"] = "guide" }
+
+        #expect(!settings.hasOwnSettings(profileID: "a"))
+        #expect(settings.interface.liveTVSectionByServer["plex:server"] == "guide")
+    }
 }

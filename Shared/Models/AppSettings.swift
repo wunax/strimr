@@ -789,6 +789,15 @@ extension InterfaceSettings {
     }
 }
 
+/// Decodes to nil instead of throwing, so one unreadable entry does not take the rest of its collection with it.
+private struct LenientDecodable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
 struct ProfileSettings: Codable, Equatable {
     var playback: PlaybackSettings
     var interface: InterfaceSettings
@@ -809,8 +818,8 @@ struct AppSettings: Codable, Equatable {
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
         downloads = try container.decodeIfPresent(DownloadSettings.self, forKey: .downloads) ?? DownloadSettings()
         profileSettings = (try? container.decodeIfPresent(
-            [String: ProfileSettings].self,
+            [String: LenientDecodable<ProfileSettings>].self,
             forKey: .profileSettings,
-        )) ?? [:]
+        ))?.compactMapValues(\.value) ?? [:]
     }
 }
