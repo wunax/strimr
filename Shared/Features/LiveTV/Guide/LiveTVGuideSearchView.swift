@@ -106,7 +106,7 @@ struct LiveTVGuideSearchView: View {
                             onSelectProgram(program)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(program.title)
+                                Text(program.showTitle)
                                 Text(subtitle(program))
                                     .font(.cardMetadata)
                                     .foregroundStyle(.secondary)
@@ -130,6 +130,6 @@ struct LiveTVGuideSearchView: View {
     private func subtitle(_ program: LiveTVProgram) -> String {
         let time = program.startDate.formatted(.dateTime.weekday().hour().minute())
         let channel = store.channel(for: program.channelIdentity)?.displayTitle
-        return [time, channel].compactMap(\.self).joined(separator: " · ")
+        return [program.episodeLabel, time, channel].compactMap(\.self).joined(separator: " · ")
     }
 }

@@ -19,7 +19,7 @@ struct LiveTVJoinBackdropView: View {
                         .frame(width: 180, height: 72)
                 }
                 if let program {
-                    Text(program.title)
+                    Text(program.showTitle)
                         .font(.heroTitle)
                         .foregroundStyle(.textPrimary)
                         .multilineTextAlignment(.center)

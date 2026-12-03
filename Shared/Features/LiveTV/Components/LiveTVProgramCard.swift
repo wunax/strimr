@@ -92,7 +92,7 @@ struct LiveTVProgramCard: View {
 
     private var labels: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(item.program?.title ?? item.channel.title)
+            Text(item.program?.showTitle ?? item.channel.title)
                 .font(.cardTitle)
                 .foregroundStyle(.textPrimary)
                 .lineLimit(1)
@@ -109,7 +109,8 @@ struct LiveTVProgramCard: View {
 
     private var accessibilityText: String {
         guard let program = item.program else { return item.channel.displayTitle }
-        return String(localized: "livetv.onNow.program.accessibility \(program.title) \(item.channel.displayTitle)")
+        let title = [program.showTitle, program.episodeLabel].compactMap(\.self).joined(separator: ", ")
+        return String(localized: "livetv.onNow.program.accessibility \(title) \(item.channel.displayTitle)")
     }
 }
 
