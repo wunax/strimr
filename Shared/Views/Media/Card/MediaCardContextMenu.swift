@@ -12,6 +12,8 @@ extension EnvironmentValues {
     @Entry var mediaCardOffersDetails = false
     /// Set on the cards of the home's Continue Watching row, which can take their item off the row.
     @Entry var mediaCardIsInContinueWatching = false
+    /// Set on the season chips of a series page, whose series is the page itself.
+    @Entry var mediaCardHidesGoToSeries = false
     /// Reloads the rows or page holding the card once a menu action changed its item, which can move it out of
     /// Continue Watching or change its badge.
     @Entry var reloadAfterMediaCardAction: ((MediaItem) -> Void)?
@@ -51,6 +53,7 @@ private struct MediaCardContextMenu: ViewModifier {
     @Environment(\.mediaCardActions) private var actions
     @Environment(\.mediaCardOffersDetails) private var offersDetails
     @Environment(\.mediaCardIsInContinueWatching) private var isInContinueWatching
+    @Environment(\.mediaCardHidesGoToSeries) private var hidesGoToSeries
     @Environment(\.reloadAfterMediaCardAction) private var reload
     @Environment(\.reloadAfterPlaylistChange) private var reloadAfterPlaylistChange
     @Environment(ExploreSourceRegistry.self) private var exploreRegistry: ExploreSourceRegistry?
@@ -197,7 +200,7 @@ private struct MediaCardContextMenu: ViewModifier {
                 offersDetails: offersDetails,
                 isInContinueWatching: isInContinueWatching && isOnline(services),
                 canManage: isOnline(services),
-            ).filter { $0 != .rate || isOnline(services) },
+            ).filter { ($0 != .rate || isOnline(services)) && ($0 != .goToSeries || !hidesGoToSeries) },
             id: \.self,
         ) { action in
             if action == .manage {
