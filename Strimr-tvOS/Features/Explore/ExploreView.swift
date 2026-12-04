@@ -73,6 +73,7 @@ struct ExploreView: View {
         LayoutMetrics.heroRowsTop(
             screenHeight: proxy.size.height,
             posterScale: settingsManager.interface.posterSize.scale,
+            heroSize: settingsManager.interface.heroSize,
         )
     }
 

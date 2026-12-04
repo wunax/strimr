@@ -78,6 +78,21 @@ enum HomeHeroSource: String, Codable, CaseIterable, Hashable {
     }
 }
 
+/// How much room heroes leave above the rows below them, on tvOS.
+enum HeroSize: String, Codable, CaseIterable, Hashable {
+    case standard
+    case compact
+
+    var title: String {
+        switch self {
+        case .standard:
+            String(localized: "settings.interface.heroSize.standard")
+        case .compact:
+            String(localized: "settings.interface.heroSize.compact")
+        }
+    }
+}
+
 enum StartupScreen: String, Codable, CaseIterable, Hashable {
     case home
     /// Kept as `discover` from when the tab showed Seerr only.
@@ -660,6 +675,7 @@ struct InterfaceSettings: Codable, Equatable {
     var mergesNextUpIntoContinueWatching = false
     var homeHero = HomeHeroSource.discover
     var homeHeroIncludesTrending = true
+    var heroSize = HeroSize.standard
     var tabBarPlacement = TabBarPlacement.top
     var startupScreen = StartupScreen.home
     var tintsLiveTVGuideCategories = true
@@ -732,6 +748,7 @@ struct InterfaceSettings: Codable, Equatable {
         ) ?? false
         homeHero = (try? container.decode(HomeHeroSource.self, forKey: .homeHero)) ?? .discover
         homeHeroIncludesTrending = try container.decodeIfPresent(Bool.self, forKey: .homeHeroIncludesTrending) ?? true
+        heroSize = (try? container.decode(HeroSize.self, forKey: .heroSize)) ?? .standard
         tabBarPlacement = (try? container.decode(TabBarPlacement.self, forKey: .tabBarPlacement)) ?? .top
         startupScreen = (try? container.decode(StartupScreen.self, forKey: .startupScreen)) ?? .home
         tintsLiveTVGuideCategories = (try? container.decodeIfPresent(
