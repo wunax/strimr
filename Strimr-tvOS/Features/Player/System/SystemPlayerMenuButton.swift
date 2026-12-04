@@ -6,6 +6,7 @@ import SwiftUI
 enum SystemPlayerMenu: Hashable {
     case subtitles
     case audio
+    case record
     case more
 }
 

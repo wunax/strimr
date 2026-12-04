@@ -44,6 +44,8 @@ struct PlayerControlsView: View {
     var onGoLive: () -> Void
     var onShowLiveChannels: () -> Void
     var onLastLiveChannel: () -> Void
+    var liveRecording: LiveTVPlayerRecordingState?
+    var onLiveRecordingAction: (LiveTVRecordingAction) -> Void
     var canSwitchPreviousChannel: Bool
     var canSwitchNextChannel: Bool
     var onPreviousChannel: () -> Void
@@ -115,6 +117,8 @@ struct PlayerControlsView: View {
                                 lastChannel: lastLiveChannel,
                                 onShowChannels: onShowLiveChannels,
                                 onLastChannel: onLastLiveChannel,
+                                recording: liveRecording,
+                                onRecordingAction: onLiveRecordingAction,
                             )
                             .controlSize(.small)
                             .padding(.horizontal, 12)

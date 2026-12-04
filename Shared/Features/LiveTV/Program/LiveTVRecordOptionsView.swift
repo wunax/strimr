@@ -21,21 +21,24 @@ struct LiveTVRecordOptionsView: View {
         TaskModalNavigationView {
             Form {
                 if template.supportsSingle, template.supportsSeries {
-                    Picker("livetv.recording.mode", selection: Binding(
-                        get: { recordsSeries },
-                        set: { selectMode(series: $0) },
-                    )) {
-                        Text("livetv.record").tag(false)
-                        Text("livetv.recordSeries").tag(true)
-                    }
+                    TaskModalPicker(
+                        "livetv.recording.mode",
+                        selection: Binding(get: { recordsSeries }, set: { selectMode(series: $0) }),
+                        choices: [
+                            (false, String(localized: "livetv.recording.mode.episode")),
+                            (true, String(localized: "livetv.recording.mode.series")),
+                        ],
+                    )
                     #if !os(tvOS)
                     .pickerStyle(.segmented)
                     #endif
                 }
                 if !template.libraries.isEmpty {
-                    Picker("livetv.recording.library", selection: $targetLibraryID) {
-                        ForEach(template.libraries) { Text($0.title).tag(Optional($0.id)) }
-                    }
+                    TaskModalPicker(
+                        "livetv.recording.library",
+                        selection: $targetLibraryID,
+                        choices: template.libraries.map { (Optional($0.id), $0.title) },
+                    )
                 }
                 if let modeTemplate {
                     ForEach(modeTemplate.options) { option in
@@ -78,9 +81,11 @@ struct LiveTVRecordOptionsView: View {
                 set: { optionValues[option.id] = String($0) },
             ))
         case let .choice(choices):
-            Picker(option.title, selection: valueBinding(option)) {
-                ForEach(choices) { Text($0.title).tag($0.id) }
-            }
+            TaskModalPicker(
+                verbatim: option.title,
+                selection: valueBinding(option),
+                choices: choices.map { ($0.id, $0.title) },
+            )
         case .integer, .text:
             VStack(alignment: .leading, spacing: 6) {
                 Text(option.title)

@@ -227,6 +227,9 @@ struct SystemPlayerControlsView: View {
                     HStack(spacing: 14) {
                         if let live = state.live {
                             SystemPlayerLiveBadge(live: live)
+                            if live.recording?.isRecording == true {
+                                LiveTVRecordingBadge()
+                            }
                         }
                         Text(eyebrowParts.joined(separator: " · "))
                             .font(.bodyText.weight(.medium))
@@ -261,6 +264,17 @@ struct SystemPlayerControlsView: View {
                     action: actions.showLiveChannels,
                 )
                 .focused($focus, equals: .button(.channels))
+
+                if let recording = state.live?.recording, !recording.actions.isEmpty {
+                    let canStop = recording.actions.contains(where: \.isStop)
+                    SystemPlayerMenuButton(
+                        systemImage: canStop ? "record.circle.fill" : "record.circle",
+                        accessibilityLabel: String(localized: canStop ? "livetv.stopRecord" : "livetv.record"),
+                        menu: .record,
+                        presentedMenu: $presentedMenu,
+                    )
+                    .focused($focus, equals: .button(.menu(.record)))
+                }
             }
 
             SystemPlayerMenuButton(

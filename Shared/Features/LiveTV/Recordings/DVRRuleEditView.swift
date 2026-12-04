@@ -91,11 +91,7 @@ struct DVRRuleEditView: View {
             let choices = choices + (choices.contains(where: { $0.id == currentValue })
                 ? []
                 : [DVRRecordingOptionChoice(id: currentValue, title: currentValue)])
-            Picker(selection: valueBinding(option)) {
-                ForEach(choices) { choice in
-                    Text(choice.title).tag(choice.id)
-                }
-            } label: {
+            TaskModalPicker(selection: valueBinding(option), choices: choices.map { ($0.id, $0.title) }) {
                 optionLabel(option)
             }
         case .integer, .text:

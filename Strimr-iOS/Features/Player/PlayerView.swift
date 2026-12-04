@@ -69,6 +69,8 @@ struct PlayerView: View {
     @State private var isShowingServerRecoveryAlert = false
     @State private var isShowingInfoPanel = false
     @State private var isShowingLiveChannels = false
+    @State private var liveRecordingRequest: LiveTVRecordingAction?
+    @State private var liveRecordingOptionsProgram: LiveTVProgram?
     @State private var infoPanelTab = PlayerInfoTab.info
     @State private var serverRecoveryError: MediaServerAccessRecoveryError?
     @State private var lastReloadedServerAccessGeneration = -1
@@ -394,6 +396,13 @@ struct PlayerView: View {
             ) {
                 Button("common.actions.done") { viewModel.launchNotice = nil }
             }
+            .liveTVRecordingFlow(
+                viewModel: viewModel,
+                request: $liveRecordingRequest,
+                optionsProgram: $liveRecordingOptionsProgram,
+            ) { message, systemImage in
+                showFeedbackMessage(message, systemImage: systemImage)
+            }
             .confirmationDialog("sharePlay.leave.title", isPresented: $isShowingSharePlayExitPrompt) {
                 Button("sharePlay.leave.action", role: .destructive) {
                     sharePlayCoordinator.leave()
@@ -703,6 +712,8 @@ struct PlayerView: View {
                 isShowingLiveChannels = true
             },
             onLastLiveChannel: switchToLastLiveChannel,
+            liveRecording: viewModel.liveRecordingState,
+            onLiveRecordingAction: { liveRecordingRequest = $0 },
             canSwitchPreviousChannel: viewModel.canSwitchToPreviousLiveChannel,
             canSwitchNextChannel: viewModel.canSwitchToNextLiveChannel,
             onPreviousChannel: { switchLiveChannel(by: -1) },
