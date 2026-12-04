@@ -24,6 +24,7 @@ struct MediaDetailView: View {
     private let onPlayFromStart: (String, MediaKind) -> Void
     private let onShuffle: (String, MediaKind) -> Void
     private let onSelectMedia: (MediaDisplayItem) -> Void
+    private let onShowItem: (MediaItem) -> Void
     private let onSelectPerson: (Person) -> Void
 
     init(
@@ -32,6 +33,7 @@ struct MediaDetailView: View {
         onPlayFromStart: @escaping (String, MediaKind) -> Void = { _, _ in },
         onShuffle: @escaping (String, MediaKind) -> Void = { _, _ in },
         onSelectMedia: @escaping (MediaDisplayItem) -> Void = { _ in },
+        onShowItem: @escaping (MediaItem) -> Void = { _ in },
         onSelectPerson: @escaping (Person) -> Void = { _ in },
     ) {
         _viewModel = State(initialValue: viewModel)
@@ -39,6 +41,7 @@ struct MediaDetailView: View {
         self.onPlayFromStart = onPlayFromStart
         self.onShuffle = onShuffle
         self.onSelectMedia = onSelectMedia
+        self.onShowItem = onShowItem
         self.onSelectPerson = onSelectPerson
     }
 
@@ -257,7 +260,7 @@ struct MediaDetailView: View {
     }
 
     private var showsEpisodes: Bool {
-        viewModel.media.type == .show
+        [.show, .season].contains(viewModel.media.type)
     }
 
     private var heroMedia: MediaItem {
@@ -481,7 +484,10 @@ struct MediaDetailView: View {
 
     private var seasonsSection: some View {
         VStack(alignment: .leading, spacing: 32) {
-            seasonSelector
+            // A season page lists its own episodes only.
+            if viewModel.media.type == .show {
+                seasonSelector
+            }
             episodesRow
         }
     }
@@ -546,7 +552,7 @@ struct MediaDetailView: View {
         if let error = viewModel.episodesErrorMessage {
             Label(error, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
-        } else if viewModel.isLoadingEpisodes, viewModel.episodes.isEmpty {
+        } else if viewModel.isLoadingEpisodes || viewModel.isLoading, viewModel.episodes.isEmpty {
             HStack(alignment: .top, spacing: episodeSpacing) {
                 ForEach(0 ..< 4, id: \.self) { _ in
                     EpisodeSkeletonCard(width: episodeWidth)
@@ -607,6 +613,9 @@ struct MediaDetailView: View {
                                 },
                                 onFileInfo: {
                                     fileInfoMedia = episode
+                                },
+                                onShowDetails: {
+                                    onShowItem(episode)
                                 },
                             )
                             .id(episode.id)
@@ -730,6 +739,7 @@ private struct EpisodeArtworkCard: View {
     let isOnDeck: Bool
     let onFocus: () -> Void
     let onFileInfo: () -> Void
+    let onShowDetails: () -> Void
 
     @Environment(SettingsManager.self) private var settingsManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -804,6 +814,10 @@ private struct EpisodeArtworkCard: View {
         }
         .cardFocusStyle(isFocused: isFocused)
         .contextMenu {
+            Button(action: onShowDetails) {
+                Label(MediaQuickAction.showDetails.title, systemImage: MediaQuickAction.showDetails.systemImage)
+            }
+
             if shouldShowPlayFromStart {
                 Button(action: onPlayFromStart) {
                     Label("media.detail.playFromStart", systemImage: "arrow.counterclockwise")

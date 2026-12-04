@@ -378,6 +378,19 @@ struct MediaQuickActionsTests {
         ])
     }
 
+    @Test func `episodes and seasons offer their own page when asked`() {
+        let episode = makeMedia(type: .episode, parentRatingKey: "season", grandparentRatingKey: "series")
+        let season = makeMedia(type: .season, parentRatingKey: "series")
+        let actions = makeActions()
+
+        #expect(actions.menuActions(for: episode, canDownload: false, offersItemDetails: true).first == .showDetails)
+        #expect(actions.menuActions(for: season, canDownload: false, offersItemDetails: true).first == .showDetails)
+        #expect(!actions.menuActions(for: makeMedia(type: .movie), canDownload: false, offersItemDetails: true)
+            .contains(.showDetails))
+        #expect(!actions.menuActions(for: makeMedia(type: .series), canDownload: false, offersItemDetails: true)
+            .contains(.showDetails))
+    }
+
     @Test func `favorites are hidden when the server does not support them`() {
         let actions = makeActions(supportsFavorites: false).menuActions(
             for: makeMedia(type: .series),
