@@ -25,8 +25,8 @@ struct LiveTVRecordOptionsView: View {
                         "livetv.recording.mode",
                         selection: Binding(get: { recordsSeries }, set: { selectMode(series: $0) }),
                         choices: [
-                            (false, String(localized: "livetv.record")),
-                            (true, String(localized: "livetv.recordSeries")),
+                            (false, String(localized: "livetv.recording.mode.episode")),
+                            (true, String(localized: "livetv.recording.mode.series")),
                         ],
                     )
                     #if !os(tvOS)
