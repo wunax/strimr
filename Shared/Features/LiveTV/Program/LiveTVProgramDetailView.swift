@@ -1,10 +1,5 @@
 import SwiftUI
 
-enum LiveTVProgramRecordingAction: Equatable {
-    case cancelRecording(String)
-    case deleteSeriesRule(String)
-}
-
 /// A program's page: what it is, when and where it airs, how to watch or record it, and its other airings.
 struct LiveTVProgramDetailView: View {
     let program: LiveTVProgram
@@ -13,11 +8,22 @@ struct LiveTVProgramDetailView: View {
     let onWatchFromStart: (LiveTVProgram) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var template: DVRRecordingTemplate?
-    @State private var errorMessage: String?
-    @State private var isSubmitting = false
-    @State private var pendingAction: LiveTVProgramRecordingAction?
+    @State private var recording: LiveTVRecordingController
+    @State private var pendingAction: LiveTVRecordingAction?
     @State private var isShowingRecordOptions = false
+
+    init(
+        program: LiveTVProgram,
+        store: LiveTVStore,
+        onWatch: @escaping (LiveTVProgram) -> Void,
+        onWatchFromStart: @escaping (LiveTVProgram) -> Void,
+    ) {
+        self.program = program
+        self.store = store
+        self.onWatch = onWatch
+        self.onWatchFromStart = onWatchFromStart
+        _recording = State(initialValue: LiveTVRecordingController(store: store))
+    }
 
     private var current: LiveTVProgram {
         store.programs.first { $0.identity == program.identity } ?? program
@@ -28,7 +34,11 @@ struct LiveTVProgramDetailView: View {
     }
 
     private var canManageRecordings: Bool {
-        store.dvr?.canManageRecordings == true
+        recording.canManageRecordings
+    }
+
+    private var template: DVRRecordingTemplate? {
+        recording.template(for: current)
     }
 
     var body: some View {
@@ -46,7 +56,7 @@ struct LiveTVProgramDetailView: View {
                             .modifier(TVModalReadingFocus())
                         #endif
                     }
-                    if let errorMessage {
+                    if let errorMessage = recording.errorMessage {
                         Text(errorMessage)
                             .font(.facts)
                             .foregroundStyle(.red)
@@ -77,11 +87,11 @@ struct LiveTVProgramDetailView: View {
                 titleVisibility: .visible,
             ) {
                 switch pendingAction {
-                case let .cancelRecording(id):
-                    Button("livetv.recording.cancel", role: .destructive) { submit(.cancelRecording(id)) }
-                case let .deleteSeriesRule(id):
-                    Button("livetv.recording.stopSeries", role: .destructive) { submit(.deleteSeriesRule(id)) }
-                case nil:
+                case let .stopRecording(id):
+                    Button("livetv.recording.cancel", role: .destructive) { submit(.stopRecording(id)) }
+                case let .stopSeries(id):
+                    Button("livetv.recording.stopSeries", role: .destructive) { submit(.stopSeries(id)) }
+                case .record, .recordSeries, .options, nil:
                     EmptyView()
                 }
             } message: {
@@ -92,7 +102,7 @@ struct LiveTVProgramDetailView: View {
                     LiveTVRecordOptionsView(program: current, template: template, store: store)
                 }
             }
-            .task { await loadTemplate() }
+            .task { await recording.loadTemplate(for: current) }
         }
     }
 
@@ -163,28 +173,25 @@ struct LiveTVProgramDetailView: View {
         if current.isCurrentlyAiring, store.service.supportsServerCaptureBuffer {
             Button("livetv.watchFromStart", systemImage: "backward.end.fill") { onWatchFromStart(current) }
         }
-        if canManageRecordings {
-            if let recordingID = current.recordingID {
+        ForEach(recording.actions(for: current), id: \.self) { action in
+            switch action {
+            case .stopRecording:
                 Button("livetv.stopRecord", systemImage: "stop.circle", role: .destructive) {
-                    pendingAction = .cancelRecording(recordingID)
+                    pendingAction = action
                 }
-                .disabled(isSubmitting)
-            }
-            if let ruleID = current.seriesRecordingID {
+                .disabled(recording.isSubmitting)
+            case .stopSeries:
                 Button("livetv.recording.stopSeries", systemImage: "stop.circle", role: .destructive) {
-                    pendingAction = .deleteSeriesRule(ruleID)
+                    pendingAction = action
                 }
-                .disabled(isSubmitting)
-            }
-            if !current.isScheduledForRecording, let template {
-                if template.supportsSingle {
-                    Button("livetv.record", systemImage: "record.circle") { record(current, series: false) }
-                        .disabled(isSubmitting)
-                }
-                if template.supportsSeries {
-                    Button("livetv.recordSeries", systemImage: "square.stack") { record(current, series: true) }
-                        .disabled(isSubmitting)
-                }
+                .disabled(recording.isSubmitting)
+            case .record:
+                Button("livetv.record", systemImage: "record.circle") { record(current, series: false) }
+                    .disabled(recording.isSubmitting)
+            case .recordSeries:
+                Button("livetv.recordSeries", systemImage: "square.stack") { record(current, series: true) }
+                    .disabled(recording.isSubmitting)
+            case .options:
                 Button("livetv.recording.options", systemImage: "slider.horizontal.3") {
                     isShowingRecordOptions = true
                 }
@@ -218,7 +225,7 @@ struct LiveTVProgramDetailView: View {
                         } else if canManageRecordings {
                             Button("livetv.record", systemImage: "record.circle") { record(airing, series: false) }
                                 .labelStyle(.iconOnly)
-                                .disabled(isSubmitting)
+                                .disabled(recording.isSubmitting)
                         }
                     }
                     .padding(12)
@@ -233,8 +240,8 @@ struct LiveTVProgramDetailView: View {
 
     private var confirmationTitle: LocalizedStringKey {
         switch pendingAction {
-        case .deleteSeriesRule: "livetv.recording.stopSeries.confirm"
-        case .cancelRecording, nil: "livetv.recording.cancel.confirm"
+        case .stopSeries: "livetv.recording.stopSeries.confirm"
+        case .stopRecording, .record, .recordSeries, .options, nil: "livetv.recording.cancel.confirm"
         }
     }
 
@@ -243,49 +250,16 @@ struct LiveTVProgramDetailView: View {
             + " – " + program.endDate.formatted(date: .omitted, time: .shortened)
     }
 
-    private func loadTemplate() async {
-        guard !current.isScheduledForRecording, let dvr = store.dvr, dvr.canManageRecordings else { return }
-        do {
-            template = try await dvr.recordingTemplate(for: current)
-        } catch {
-            guard !Task.isCancelled, !error.isCancellation else { return }
-            LiveTVErrorReporting.capture(error)
-        }
-    }
-
     private func record(_ program: LiveTVProgram, series: Bool) {
-        isSubmitting = true
-        errorMessage = nil
-        Task {
-            do {
-                try await store.record(program, series: series)
-            } catch {
-                guard !Task.isCancelled, !error.isCancellation else { return }
-                if (error as? JellyfinAPIError) != .recordingConflict {
-                    LiveTVErrorReporting.capture(error)
-                }
-                errorMessage = error.localizedDescription
-            }
-            isSubmitting = false
-        }
+        Task { await recording.record(program, series: series) }
     }
 
-    private func submit(_ action: LiveTVProgramRecordingAction) {
+    private func submit(_ action: LiveTVRecordingAction) {
         pendingAction = nil
-        isSubmitting = true
         Task {
-            do {
-                switch action {
-                case let .cancelRecording(id): try await store.cancelRecording(id: id)
-                case let .deleteSeriesRule(id): try await store.deleteRule(id: id)
-                }
+            if await recording.stop(action) {
                 dismiss()
-            } catch {
-                guard !Task.isCancelled, !error.isCancellation else { return }
-                LiveTVErrorReporting.capture(error)
-                errorMessage = error.localizedDescription
             }
-            isSubmitting = false
         }
     }
 }

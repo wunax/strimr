@@ -65,6 +65,7 @@ struct PlayerLiveState {
     var isAtLiveEdge: Bool
     var canSwitchPreviousChannel: Bool
     var canSwitchNextChannel: Bool
+    var recording: LiveTVPlayerRecordingState?
 }
 
 /// What the player controls can do.

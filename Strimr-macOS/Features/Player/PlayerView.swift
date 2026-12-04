@@ -96,6 +96,8 @@ struct PlayerView: View {
     @State private var isShowingSubtitleAppearance = false
     @State private var isShowingPlayQueue = false
     @State private var isShowingLiveChannels = false
+    @State private var liveRecordingRequest: LiveTVRecordingAction?
+    @State private var liveRecordingOptionsProgram: LiveTVProgram?
     @State private var isRecoveringServerAccess = false
     @State private var isShowingServerRecoveryAlert = false
     @State private var serverRecoveryError: MediaServerAccessRecoveryError?
@@ -527,6 +529,13 @@ struct PlayerView: View {
             ) {
                 Button("common.actions.done") { viewModel.launchNotice = nil }
             }
+            .liveTVRecordingFlow(
+                viewModel: viewModel,
+                request: $liveRecordingRequest,
+                optionsProgram: $liveRecordingOptionsProgram,
+            ) { message, systemImage in
+                showFeedbackMessage(message, systemImage: systemImage)
+            }
             .confirmationDialog("sharePlay.leave.title", isPresented: $isShowingSharePlayExitPrompt) {
                 Button("sharePlay.leave.action", role: .destructive) {
                     sharePlayCoordinator.leave()
@@ -698,6 +707,9 @@ struct PlayerView: View {
                     behindLiveSeconds: playerController.behindLiveSeconds,
                     isAtLiveEdge: playerController.isAtLiveEdge,
                 )
+                if viewModel.liveRecordingState?.isRecording == true {
+                    LiveTVRecordingBadge()
+                }
                 if !LiveTVLiveBadge.isLive(
                     behindLiveSeconds: playerController.behindLiveSeconds,
                     isAtLiveEdge: playerController.isAtLiveEdge,
@@ -706,6 +718,13 @@ struct PlayerView: View {
                         playerController.seekToLiveEdge()
                     }
                     .actionButtonStyle(.primary)
+                }
+                if let recording = viewModel.liveRecordingState, !recording.actions.isEmpty {
+                    LiveTVPlayerRecordButton(state: recording) { liveRecordingRequest = $0 }
+                        .labelStyle(.iconOnly)
+                        .menuStyle(.button)
+                        .font(PlayerIconButton.Size.small.font)
+                        .buttonStyle(.playerControl(diameter: PlayerIconButton.Size.small.diameter, isFilled: false))
                 }
                 PlayerIconButton(
                     systemName: "list.bullet.rectangle",
