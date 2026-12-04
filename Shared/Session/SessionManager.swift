@@ -229,6 +229,12 @@ final class SessionManager {
                 return
             }
         #endif
+        #if os(iOS)
+            await ProtectedData.waitUntilAvailable()
+            KeychainAccessibilityMigration(defaults: .standard) {
+                try self.keychain.makeItemsAccessibleAfterFirstUnlock()
+            }.runIfNeeded()
+        #endif
         let outcome = await makeMigration().run()
         guard outcome != .failed else {
             status = .migrationFailed
