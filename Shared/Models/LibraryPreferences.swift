@@ -14,6 +14,8 @@ struct LibraryPreferences: Codable, Equatable {
         hiddenLibraries = try container.decodeIfPresent([LibraryIdentity].self, forKey: .hiddenLibraries) ?? []
         libraryOrder = try container.decodeIfPresent([LibraryIdentity].self, forKey: .libraryOrder) ?? []
         navigationLibraries = try container.decodeIfPresent([LibraryIdentity].self, forKey: .navigationLibraries) ?? []
+        let hidden = Set(hiddenLibraries)
+        navigationLibraries.removeAll { hidden.contains($0) }
     }
 
     var isEmpty: Bool {
@@ -36,6 +38,7 @@ struct LibraryPreferences: Codable, Equatable {
         hiddenLibraries.removeAll { $0 == library }
         if hidden {
             hiddenLibraries.append(library)
+            setPinned(library, pinned: false)
         }
     }
 

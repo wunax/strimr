@@ -17,17 +17,23 @@ struct PosterGridLayout: Equatable {
 }
 
 struct PosterGrid<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(SettingsManager.self) private var settingsManager
     @State private var availableWidth: CGFloat = 0
 
     let spacing: CGFloat
     let rowSpacing: CGFloat
+    var targetWidth: CGFloat?
     @ViewBuilder let content: (CGFloat) -> Content
 
     var body: some View {
         let layout = PosterGridLayout(
             availableWidth: availableWidth,
-            targetWidth: settingsManager.interface.posterSize.gridCardWidth,
+            targetWidth: targetWidth ?? LayoutMetrics.gridCardWidth(
+                for: .portrait,
+                sizeClass: sizeClass,
+                posterScale: settingsManager.interface.posterSize.scale,
+            ),
             spacing: spacing,
         )
         LazyVGrid(

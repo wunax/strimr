@@ -8,20 +8,17 @@ struct LibraryCollectionsView: View {
 
     var body: some View {
         ScrollView {
-            PosterGrid(spacing: 12, rowSpacing: 16) { cardWidth in
+            PosterGrid(spacing: 12, rowSpacing: 16, targetWidth: gridCardWidth) { cardWidth in
                 ForEach(viewModel.items) { media in
-                    PortraitMediaCard(
-                        media: media,
-                        width: cardWidth,
-                        showsLabels: settingsManager.interface.showsCardLabels,
-                    ) {
-                        onSelectMedia(media)
-                    }
-                    .task {
-                        if media == viewModel.items.last {
-                            await viewModel.loadMore()
+                    collectionCard(media, width: cardWidth)
+                        .task(id: viewModel.mosaicGeneration) {
+                            await viewModel.loadMosaic(for: media)
                         }
-                    }
+                        .task {
+                            if media == viewModel.items.last {
+                                await viewModel.loadMore()
+                            }
+                        }
                 }
 
                 if viewModel.isLoadingMore {
@@ -60,5 +57,48 @@ struct LibraryCollectionsView: View {
             guard newValue == .active else { return }
             Task { await viewModel.refreshIfNeeded() }
         }
+    }
+
+    private var usesLandscapeCards: Bool {
+        viewModel.library.type == .movie
+            && settingsManager.movieCardStyle(for: viewModel.library) == .landscape
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: usesLandscapeCards ? .landscape : .portrait,
+            sizeClass: nil,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    @ViewBuilder
+    private func collectionCard(_ media: MediaDisplayItem, width: CGFloat) -> some View {
+        if usesLandscapeCards {
+            LandscapeMediaCard(
+                media: media,
+                width: width,
+                showsLabels: settingsManager.interface.showsCardLabels,
+                mosaicItems: viewModel.mosaicItemsByCollectionID[media.id] ?? [],
+                secondaryLabelOverride: collectionCountLabel(for: media),
+            ) {
+                onSelectMedia(media)
+            }
+        } else {
+            PortraitMediaCard(
+                media: media,
+                width: width,
+                showsLabels: settingsManager.interface.showsCardLabels,
+                mosaicItems: viewModel.mosaicItemsByCollectionID[media.id] ?? [],
+                secondaryLabelOverride: collectionCountLabel(for: media),
+            ) {
+                onSelectMedia(media)
+            }
+        }
+    }
+
+    private func collectionCountLabel(for media: MediaDisplayItem) -> String? {
+        guard case let .collection(collection) = media else { return nil }
+        return settingsManager.collectionCountLabel(collection.childCount, in: viewModel.library)
     }
 }

@@ -138,6 +138,13 @@ final class HomeViewModel {
         let preferences = settingsManager.homeRowPreferences(profileID: profileID)
         return pinningOfflineDownloads(preferences.visibleRows(from: availableRows), preferences: preferences)
             .map(preferences.styled)
+            .compactMap {
+                RecentlyAddedEpisodes.displayRow(
+                    $0,
+                    combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                    hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+                )
+            }
     }
 
     var showsServerNames: Bool {

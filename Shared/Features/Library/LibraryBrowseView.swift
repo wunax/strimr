@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibraryBrowseView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(SettingsManager.self) private var settingsManager
     @Environment(MediaServices.self) private var mediaServices: MediaServices?
     @State var viewModel: LibraryBrowseViewModel
@@ -53,12 +54,13 @@ struct LibraryBrowseView: View {
                         } else {
                             switch viewModel.layout {
                             case .grid:
-                                PosterGrid(spacing: 12, rowSpacing: 16) { cardWidth in
+                                PosterGrid(
+                                    spacing: 12,
+                                    rowSpacing: 16,
+                                    targetWidth: gridCardWidth,
+                                ) { cardWidth in
                                     if viewModel.isLoading, isEmpty {
-                                        PosterSkeletonCards(
-                                            width: cardWidth,
-                                            showsLabels: settingsManager.interface.showsCardLabels,
-                                        )
+                                        skeletonCards(width: cardWidth)
                                     }
                                     browseItems(cardWidth: cardWidth)
                                 }
@@ -136,7 +138,7 @@ struct LibraryBrowseView: View {
                 if let item = viewModel.itemsByIndex[index] {
                     browseItem(item, cardWidth: cardWidth)
                 } else if viewModel.layout == .grid {
-                    PosterSkeletonCard(width: cardWidth, showsLabels: settingsManager.interface.showsCardLabels)
+                    skeletonCard(width: cardWidth)
                 } else {
                     ListRowSkeleton()
                 }
@@ -152,21 +154,74 @@ struct LibraryBrowseView: View {
     private func browseItem(_ item: LibraryBrowseItem, cardWidth: CGFloat?) -> some View {
         switch (item, viewModel.layout) {
         case let (.media(media), .grid):
-            PortraitMediaCard(media: media, width: cardWidth, showsLabels: settingsManager.interface.showsCardLabels) {
-                onSelectMedia(media)
+            if viewModel.cardStyle == .landscape {
+                LandscapeMediaCard(
+                    media: media,
+                    width: cardWidth,
+                    showsLabels: settingsManager.interface.showsCardLabels,
+                    mosaicItems: viewModel.mosaicItemsByCollectionID[media.id] ?? [],
+                    secondaryLabelOverride: collectionCountLabel(for: media),
+                ) {
+                    onSelectMedia(media)
+                }
+                .task { await viewModel.loadMosaic(for: media) }
+            } else {
+                PortraitMediaCard(
+                    media: media,
+                    width: cardWidth,
+                    showsLabels: settingsManager.interface.showsCardLabels,
+                    mosaicItems: viewModel.mosaicItemsByCollectionID[media.id] ?? [],
+                    secondaryLabelOverride: collectionCountLabel(for: media),
+                ) {
+                    onSelectMedia(media)
+                }
+                .task { await viewModel.loadMosaic(for: media) }
             }
         case let (.media(media), .list):
             MediaListRow(media: media) {
                 onSelectMedia(media)
             }
         case let (.folder(folder), .grid):
-            FolderCard(title: folder.title, width: cardWidth, showsLabels: true) {
+            FolderCard(
+                title: folder.title,
+                height: viewModel.cardStyle == .landscape ? cardWidth.map { $0 * 9 / 16 } : nil,
+                width: cardWidth,
+                showsLabels: true,
+            ) {
                 viewModel.enterFolder(folder)
             }
         case let (.folder(folder), .list):
             FolderListRow(title: folder.title) {
                 viewModel.enterFolder(folder)
             }
+        }
+    }
+
+    private func collectionCountLabel(for media: MediaDisplayItem) -> String? {
+        guard case let .collection(collection) = media else { return nil }
+        return settingsManager.collectionCountLabel(collection.childCount, in: viewModel.library)
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: viewModel.cardStyle == .landscape ? .landscape : .portrait,
+            sizeClass: sizeClass,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    private func skeletonCards(width: CGFloat) -> some View {
+        ForEach(0 ..< 12, id: \.self) { _ in
+            skeletonCard(width: width)
+        }
+    }
+
+    @ViewBuilder
+    private func skeletonCard(width: CGFloat?) -> some View {
+        if viewModel.cardStyle == .landscape {
+            LandscapeSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
+        } else {
+            PosterSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
         }
     }
 

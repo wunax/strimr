@@ -60,12 +60,30 @@ final class NavigationLibrariesViewModel {
         libraries.count(where: isSelected)
     }
 
+    var displayedSelectedLibraries: [Library] {
+        let visible = Dictionary(
+            uniqueKeysWithValues: libraryStore.visibleLibraries.map { ($0.identity, $0) },
+        )
+        return navigationLibraries.compactMap { visible[$0] }
+    }
+
+    var displayedUnselectedLibraries: [Library] {
+        libraryStore.visibleLibraries.filter { !isSelected($0) }
+    }
+
     /// Moves a pinned library; pinned libraries of servers missing from the list keep their place at the end.
     func moveLibrary(at index: Int, by offset: Int) {
-        var visible = libraries.filter(isSelected).map(\.identity)
+        var visible = displayedSelectedLibraries.map(\.identity)
         let destination = index + offset
         guard visible.indices.contains(index), visible.indices.contains(destination) else { return }
         visible.insert(visible.remove(at: index), at: destination)
+        let absent = navigationLibraries.filter { !visible.contains($0) }
+        update(visible + absent)
+    }
+
+    func moveLibraries(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        var visible = displayedSelectedLibraries.map(\.identity)
+        visible.move(fromOffsets: offsets, toOffset: destination)
         let absent = navigationLibraries.filter { !visible.contains($0) }
         update(visible + absent)
     }

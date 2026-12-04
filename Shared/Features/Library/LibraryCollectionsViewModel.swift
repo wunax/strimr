@@ -9,14 +9,19 @@ final class LibraryCollectionsViewModel {
     var isLoading = false
     var isLoadingMore = false
     var errorMessage: String?
+    var mosaicItemsByCollectionID: [String: [MediaDisplayItem]] = [:]
     private var reachedEnd = false
+    private var loadingMosaicIDs: Set<String> = []
+    private(set) var mosaicGeneration = 0
 
     @ObservationIgnored private let service: any MediaLibraryService
+    @ObservationIgnored private let detailService: any MediaDetailService
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate()
 
     init(library: Library, services: MediaServices) {
         self.library = library
         service = services.library
+        detailService = services.detail
     }
 
     func load() async {
@@ -57,11 +62,11 @@ final class LibraryCollectionsViewModel {
             let total = allItems.count
 
             if reset {
+                invalidateMosaics()
                 items = newItems
             } else {
                 items.append(contentsOf: newItems)
             }
-
             reachedEnd = items.count >= total || newItems.isEmpty
         } catch {
             handleLoadError(
@@ -72,12 +77,39 @@ final class LibraryCollectionsViewModel {
         }
     }
 
+    func loadMosaic(for item: MediaDisplayItem) async {
+        guard case let .collection(collection) = item,
+              collection.thumbPath == nil || collection.artPath == nil,
+              collection.childCount != 0,
+              mosaicItemsByCollectionID[collection.id] == nil,
+              loadingMosaicIDs.insert(collection.id).inserted
+        else { return }
+        let generation = mosaicGeneration
+        defer {
+            if generation == mosaicGeneration {
+                loadingMosaicIDs.remove(collection.id)
+            }
+        }
+
+        if let children = try? await detailService.collectionItems(id: collection.id), !children.isEmpty {
+            guard generation == mosaicGeneration else { return }
+            mosaicItemsByCollectionID[collection.id] = Array(children.prefix(4))
+        }
+    }
+
+    private func invalidateMosaics() {
+        mosaicGeneration &+= 1
+        mosaicItemsByCollectionID = [:]
+        loadingMosaicIDs = []
+    }
+
     private func resetState(error: String? = nil) {
         items = []
         errorMessage = error
         isLoading = false
         isLoadingMore = false
         reachedEnd = false
+        invalidateMosaics()
     }
 
     private func handleLoadError(_ message: String, reset: Bool, preservingExistingContent: Bool) {

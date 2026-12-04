@@ -59,12 +59,15 @@ struct LibraryBrowseView: View {
                         } else {
                             switch viewModel.layout {
                             case .grid:
-                                PosterGrid(spacing: 32, rowSpacing: 32) { cardWidth in
+                                PosterGrid(
+                                    spacing: 32,
+                                    rowSpacing: 32,
+                                    targetWidth: gridCardWidth,
+                                ) { cardWidth in
                                     if viewModel.isLoading, viewModel.itemsByIndex.isEmpty {
-                                        PosterSkeletonCards(
-                                            width: cardWidth,
-                                            showsLabels: settingsManager.interface.showsCardLabels,
-                                        )
+                                        ForEach(0 ..< 12, id: \.self) { _ in
+                                            skeletonCard(width: cardWidth)
+                                        }
                                     }
                                     browseItems(cardWidth: cardWidth)
                                 }
@@ -137,7 +140,7 @@ struct LibraryBrowseView: View {
                     browseItem(item, cardWidth: cardWidth)
                 } else if viewModel.layout == .grid {
                     // Sized like a card so rows keep their height and the grid does not jump when the page arrives.
-                    PosterSkeletonCard(width: cardWidth, showsLabels: settingsManager.interface.showsCardLabels)
+                    skeletonCard(width: cardWidth)
                 } else {
                     ListRowSkeleton()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,21 +158,57 @@ struct LibraryBrowseView: View {
     private func browseItem(_ item: LibraryBrowseItem, cardWidth: CGFloat?) -> some View {
         switch (item, viewModel.layout) {
         case let (.media(media), .grid):
-            PortraitMediaCard(media: media, width: cardWidth, showsLabels: settingsManager.interface.showsCardLabels) {
-                onSelectMedia(media)
+            if viewModel.cardStyle == .landscape {
+                LandscapeMediaCard(
+                    media: media,
+                    width: cardWidth,
+                    showsLabels: settingsManager.interface.showsCardLabels,
+                ) {
+                    onSelectMedia(media)
+                }
+            } else {
+                PortraitMediaCard(
+                    media: media,
+                    width: cardWidth,
+                    showsLabels: settingsManager.interface.showsCardLabels,
+                ) {
+                    onSelectMedia(media)
+                }
             }
         case let (.media(media), .list):
             MediaListRow(media: media) {
                 onSelectMedia(media)
             }
         case let (.folder(folder), .grid):
-            FolderCard(title: folder.title, width: cardWidth, showsLabels: true) {
+            FolderCard(
+                title: folder.title,
+                height: viewModel.cardStyle == .landscape ? cardWidth.map { $0 * 9 / 16 } : nil,
+                width: cardWidth,
+                showsLabels: true,
+            ) {
                 viewModel.enterFolder(folder)
             }
         case let (.folder(folder), .list):
             FolderListRow(title: folder.title) {
                 viewModel.enterFolder(folder)
             }
+        }
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: viewModel.cardStyle == .landscape ? .landscape : .portrait,
+            sizeClass: nil,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    @ViewBuilder
+    private func skeletonCard(width: CGFloat?) -> some View {
+        if viewModel.cardStyle == .landscape {
+            LandscapeSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
+        } else {
+            PosterSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
         }
     }
 

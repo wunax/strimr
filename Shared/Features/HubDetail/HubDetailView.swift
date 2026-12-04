@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HubDetailView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(SettingsManager.self) private var settingsManager
     @State var viewModel: HubDetailViewModel
     let onSelectMedia: (MediaDisplayItem) -> Void
@@ -15,21 +16,17 @@ struct HubDetailView: View {
 
     var body: some View {
         ScrollView {
-            PosterGrid(spacing: columnSpacing, rowSpacing: gridSpacing) { cardWidth in
+            PosterGrid(spacing: columnSpacing, rowSpacing: gridSpacing, targetWidth: gridCardWidth) { cardWidth in
                 if viewModel.isLoading, viewModel.items.isEmpty {
-                    PosterSkeletonCards(width: cardWidth, showsLabels: settingsManager.interface.showsCardLabels)
+                    ForEach(0 ..< 12, id: \.self) { _ in
+                        skeletonCard(width: cardWidth)
+                    }
                 }
                 ForEach(viewModel.items, id: \.id) { item in
-                    PortraitMediaCard(
-                        media: item,
-                        width: cardWidth,
-                        showsLabels: settingsManager.interface.showsCardLabels,
-                    ) {
-                        onSelectMedia(item)
-                    }
-                    .task {
-                        await viewModel.loadMoreIfNeeded(currentItem: item)
-                    }
+                    itemCard(item, width: cardWidth)
+                        .task {
+                            await viewModel.loadMoreIfNeeded(currentItem: item)
+                        }
                 }
 
                 if viewModel.isLoadingMore {
@@ -64,6 +61,40 @@ struct HubDetailView: View {
             .task {
                 await viewModel.load()
             }
+    }
+
+    private var usesLandscapeCards: Bool {
+        viewModel.items.first.flatMap(settingsManager.movieCardStyle(for:)) == .landscape
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: usesLandscapeCards ? .landscape : .portrait,
+            sizeClass: sizeClass,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    @ViewBuilder
+    private func itemCard(_ media: MediaDisplayItem, width: CGFloat) -> some View {
+        if usesLandscapeCards {
+            LandscapeMediaCard(media: media, width: width, showsLabels: settingsManager.interface.showsCardLabels) {
+                onSelectMedia(media)
+            }
+        } else {
+            PortraitMediaCard(media: media, width: width, showsLabels: settingsManager.interface.showsCardLabels) {
+                onSelectMedia(media)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func skeletonCard(width: CGFloat) -> some View {
+        if usesLandscapeCards {
+            LandscapeSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
+        } else {
+            PosterSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
+        }
     }
 
     private var gridSpacing: CGFloat {

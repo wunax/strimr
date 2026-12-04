@@ -3,7 +3,6 @@ import SwiftUI
 
 struct CollectionDetailView: View {
     @Environment(SettingsManager.self) private var settingsManager
-    @Environment(MediaServices.self) private var mediaServices
     @Environment(\.scenePhase) private var scenePhase
     @State var viewModel: CollectionDetailViewModel
     let onSelectMedia: (MediaDisplayItem) -> Void
@@ -29,15 +28,9 @@ struct CollectionDetailView: View {
             VStack(alignment: .leading, spacing: 48) {
                 headerSection
 
-                PosterGrid(spacing: 32, rowSpacing: 32) { cardWidth in
+                PosterGrid(spacing: 32, rowSpacing: 32, targetWidth: gridCardWidth) { cardWidth in
                     ForEach(bindableViewModel.items) { media in
-                        PortraitMediaCard(
-                            media: media,
-                            width: cardWidth,
-                            showsLabels: settingsManager.interface.showsCardLabels,
-                        ) {
-                            onSelectMedia(media)
-                        }
+                        itemCard(media, width: cardWidth)
                     }
                 }
                 .focusSection()
@@ -77,25 +70,50 @@ struct CollectionDetailView: View {
         }
     }
 
+    private var usesLandscapeCards: Bool {
+        viewModel.items.first.flatMap(settingsManager.movieCardStyle(for:)) == .landscape
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: usesLandscapeCards ? .landscape : .portrait,
+            sizeClass: nil,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    @ViewBuilder
+    private func itemCard(_ media: MediaDisplayItem, width: CGFloat) -> some View {
+        if usesLandscapeCards {
+            LandscapeMediaCard(media: media, width: width, showsLabels: settingsManager.interface.showsCardLabels) {
+                onSelectMedia(media)
+            }
+        } else {
+            PortraitMediaCard(media: media, width: width, showsLabels: settingsManager.interface.showsCardLabels) {
+                onSelectMedia(media)
+            }
+        }
+    }
+
     private var headerSection: some View {
         HStack(alignment: .top, spacing: 32) {
-            MediaImageView(
-                viewModel: MediaImageViewModel(
-                    services: mediaServices,
-                    artworkKind: .thumb,
-                    media: viewModel.collectionDisplayItem,
-                ),
+            MediaCard(
+                size: usesLandscapeCards ? CGSize(width: 560, height: 315) : CGSize(width: 280, height: 420),
+                media: viewModel.collectionDisplayItem,
+                artworkKind: usesLandscapeCards ? .cardArt : .cardThumb,
+                mosaicItems: Array(viewModel.items.prefix(4)),
+                showsLabels: false,
+                onTap: {},
             )
-            .frame(width: 280, height: 420)
-            .mediaArtworkStyle(.largeDetail, borderColor: .white.opacity(0.08))
+            .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 12) {
                 Text(viewModel.collection.title)
                     .font(.tileTitle)
                     .foregroundStyle(.textPrimary)
 
-                if let elementsCountText = viewModel.elementsCountText {
-                    Text(elementsCountText)
+                if let collectionCountText {
+                    Text(collectionCountText)
                         .font(.facts)
                         .foregroundStyle(.textSecondary)
                 }
@@ -111,6 +129,13 @@ struct CollectionDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .focusSection()
+    }
+
+    private var collectionCountText: String? {
+        guard let count = viewModel.collection.childCount else { return nil }
+        return viewModel.items.first
+            .flatMap(settingsManager.movieContentName(for:))?
+            .countLabel(count) ?? viewModel.elementsCountText
     }
 
     private var playButtonsRow: some View {

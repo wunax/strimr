@@ -20,22 +20,13 @@ struct LibraryCollectionsView: View {
         ScrollViewReader { proxy in
             HStack(alignment: .top, spacing: 32) {
                 ScrollView {
-                    PosterGrid(spacing: 32, rowSpacing: 32) { cardWidth in
+                    PosterGrid(spacing: 32, rowSpacing: 32, targetWidth: gridCardWidth) { cardWidth in
                         ForEach(0 ..< viewModel.totalItemCount, id: \.self) { index in
                             Group {
                                 if let media = viewModel.itemsByIndex[index] {
-                                    PortraitMediaCard(
-                                        media: media,
-                                        width: cardWidth,
-                                        showsLabels: settingsManager.interface.showsCardLabels,
-                                    ) {
-                                        onSelectMedia(media)
-                                    }
+                                    collectionCard(media, width: cardWidth)
                                 } else {
-                                    PosterSkeletonCard(
-                                        width: cardWidth,
-                                        showsLabels: settingsManager.interface.showsCardLabels,
-                                    )
+                                    skeletonCard(width: cardWidth)
                                 }
                             }
                             .id(index)
@@ -82,6 +73,62 @@ struct LibraryCollectionsView: View {
                 guard newValue == .active else { return }
                 Task { await viewModel.refreshIfNeeded() }
             }
+        }
+    }
+
+    private var usesLandscapeCards: Bool {
+        viewModel.library.type == .movie
+            && settingsManager.movieCardStyle(for: viewModel.library) == .landscape
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: usesLandscapeCards ? .landscape : .portrait,
+            sizeClass: nil,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    private func collectionCard(_ media: MediaDisplayItem, width: CGFloat) -> some View {
+        Group {
+            if usesLandscapeCards {
+                LandscapeMediaCard(
+                    media: media,
+                    width: width,
+                    showsLabels: settingsManager.interface.showsCardLabels,
+                    mosaicItems: viewModel.mosaicItemsByCollectionID[media.id] ?? [],
+                    secondaryLabelOverride: collectionCountLabel(for: media),
+                ) {
+                    onSelectMedia(media)
+                }
+            } else {
+                PortraitMediaCard(
+                    media: media,
+                    width: width,
+                    showsLabels: settingsManager.interface.showsCardLabels,
+                    mosaicItems: viewModel.mosaicItemsByCollectionID[media.id] ?? [],
+                    secondaryLabelOverride: collectionCountLabel(for: media),
+                ) {
+                    onSelectMedia(media)
+                }
+            }
+        }
+        .task(id: viewModel.mosaicGeneration) {
+            await viewModel.loadMosaic(for: media)
+        }
+    }
+
+    private func collectionCountLabel(for media: MediaDisplayItem) -> String? {
+        guard case let .collection(collection) = media else { return nil }
+        return settingsManager.collectionCountLabel(collection.childCount, in: viewModel.library)
+    }
+
+    @ViewBuilder
+    private func skeletonCard(width: CGFloat) -> some View {
+        if usesLandscapeCards {
+            LandscapeSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
+        } else {
+            PosterSkeletonCard(width: width, showsLabels: settingsManager.interface.showsCardLabels)
         }
     }
 

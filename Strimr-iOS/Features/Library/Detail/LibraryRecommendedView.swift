@@ -16,8 +16,8 @@ struct LibraryRecommendedView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ForEach(viewModel.hubs) { hub in
-                    if hub.hasItems {
+                ForEach(displayedHubs) { hub in
+                    if hub.hasItems || hub.canOpenDetail {
                         MediaHubSection(
                             title: hub.title,
                             systemImage: HubIcon.systemImage(for: hub),
@@ -35,7 +35,7 @@ struct LibraryRecommendedView: View {
                 if let errorMessage = viewModel.errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                } else if !viewModel.hasContent, !viewModel.isLoading {
+                } else if !displayedHubs.contains(where: { $0.hasItems || $0.canOpenDetail }), !viewModel.isLoading {
                     Text("common.empty.nothingToShow")
                         .foregroundStyle(.secondary)
                 }
@@ -73,6 +73,16 @@ struct LibraryRecommendedView: View {
         .onChange(of: scenePhase) { _, newValue in
             guard newValue == .active else { return }
             Task { await viewModel.refreshIfNeeded() }
+        }
+    }
+
+    private var displayedHubs: [Hub] {
+        viewModel.hubs.compactMap {
+            RecentlyAddedEpisodes.displayHub(
+                $0,
+                combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+            )
         }
     }
 

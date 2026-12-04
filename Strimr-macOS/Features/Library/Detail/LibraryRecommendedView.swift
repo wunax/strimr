@@ -16,8 +16,8 @@ struct LibraryRecommendedView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ForEach(viewModel.hubs) { hub in
-                    if hub.hasItems {
+                ForEach(displayedHubs) { hub in
+                    if hub.hasItems || hub.canOpenDetail {
                         MediaHubSection(
                             title: hub.title,
                             systemImage: HubIcon.systemImage(for: hub),
@@ -35,7 +35,7 @@ struct LibraryRecommendedView: View {
                 if let errorMessage = viewModel.errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                } else if !viewModel.hasContent, !viewModel.isLoading {
+                } else if !displayedHubs.contains(where: { $0.hasItems || $0.canOpenDetail }), !viewModel.isLoading {
                     Text("common.empty.nothingToShow")
                         .foregroundStyle(.secondary)
                 }
@@ -76,6 +76,16 @@ struct LibraryRecommendedView: View {
         }
     }
 
+    private var displayedHubs: [Hub] {
+        viewModel.hubs.compactMap {
+            RecentlyAddedEpisodes.displayHub(
+                $0,
+                combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+            )
+        }
+    }
+
     @ViewBuilder
     private func carousel(for hub: Hub) -> some View {
         if shouldUseLandscape(for: hub) {
@@ -96,6 +106,11 @@ struct LibraryRecommendedView: View {
     }
 
     private func shouldUseLandscape(for hub: Hub) -> Bool {
+        if viewModel.library.type == .movie,
+           settingsManager.movieCardStyle(for: viewModel.library) == .landscape
+        {
+            return true
+        }
         let identifier = hub.id.lowercased()
         return landscapeHubIdentifiers.contains { identifier.contains($0) }
     }

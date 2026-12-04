@@ -230,7 +230,9 @@ struct MediaQuickActions {
     }
 
     func canFavorite(_ item: MediaItem) -> Bool {
-        supportsFavorites && [.movie, .series, .season, .episode].contains(item.type)
+        supportsFavorites
+            && item.recentlyAddedEpisodeCount == nil
+            && [.movie, .series, .season, .episode].contains(item.type)
     }
 
     /// Only titles of a server library: trailers and extras are clips.
