@@ -8,7 +8,8 @@ final class LiveTVRecordingController {
 
     private(set) var isSubmitting = false
     var errorMessage: String?
-    private var loadedTemplate: (program: LiveTVProgramIdentity, template: DVRRecordingTemplate)?
+    /// Kept per program, so the options of a program stay open after the next one comes on the air.
+    private var templates: [LiveTVProgramIdentity: DVRRecordingTemplate] = [:]
 
     init(store: LiveTVStore) {
         self.store = store
@@ -19,8 +20,7 @@ final class LiveTVRecordingController {
     }
 
     func template(for program: LiveTVProgram) -> DVRRecordingTemplate? {
-        guard let loadedTemplate, loadedTemplate.program == program.identity else { return nil }
-        return loadedTemplate.template
+        templates[program.identity]
     }
 
     func actions(for program: LiveTVProgram?) -> [LiveTVRecordingAction] {
@@ -37,7 +37,7 @@ final class LiveTVRecordingController {
         do {
             let template = try await dvr.recordingTemplate(for: program)
             guard !Task.isCancelled else { return }
-            loadedTemplate = (program.identity, template)
+            templates[program.identity] = template
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
             LiveTVErrorReporting.capture(error)
@@ -68,6 +68,8 @@ final class LiveTVRecordingController {
         _ operation: () async throws -> Void,
         reportsError: (Error) -> Bool = { _ in true },
     ) async -> Bool {
+        // Taps start a Task each, so a quick second tap gets here before the buttons are disabled.
+        guard !isSubmitting else { return false }
         isSubmitting = true
         errorMessage = nil
         defer { isSubmitting = false }

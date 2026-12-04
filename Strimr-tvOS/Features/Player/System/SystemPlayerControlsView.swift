@@ -228,7 +228,7 @@ struct SystemPlayerControlsView: View {
                         if let live = state.live {
                             SystemPlayerLiveBadge(live: live)
                             if live.recording?.isRecording == true {
-                                SystemPlayerRecordingBadge()
+                                LiveTVRecordingBadge()
                             }
                         }
                         Text(eyebrowParts.joined(separator: " · "))
@@ -266,10 +266,10 @@ struct SystemPlayerControlsView: View {
                 .focused($focus, equals: .button(.channels))
 
                 if let recording = state.live?.recording, !recording.actions.isEmpty {
+                    let canStop = recording.actions.contains(where: \.isStop)
                     SystemPlayerMenuButton(
-                        systemImage: recording.isRecording ? "record.circle.fill" : "record.circle",
-                        accessibilityLabel: String(localized: recording
-                            .isRecording ? "livetv.stopRecord" : "livetv.record"),
+                        systemImage: canStop ? "record.circle.fill" : "record.circle",
+                        accessibilityLabel: String(localized: canStop ? "livetv.stopRecord" : "livetv.record"),
                         menu: .record,
                         presentedMenu: $presentedMenu,
                     )
@@ -407,19 +407,6 @@ struct SystemPlayerContextualAction: View {
 }
 
 /// Red "LIVE" capsule at the live edge, how far behind otherwise, as the system player shows it before the title.
-private struct SystemPlayerRecordingBadge: View {
-    var body: some View {
-        Text("livetv.player.rec")
-            .textCase(.uppercase)
-            .font(.badge)
-            .foregroundStyle(.textPrimary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.recordingIndicator, in: Capsule(style: .continuous))
-            .accessibilityLabel(Text("livetv.recording.status.recording"))
-    }
-}
-
 private struct SystemPlayerLiveBadge: View {
     var live: PlayerLiveState
 

@@ -102,7 +102,12 @@ struct LiveTVProgramDetailView: View {
                     LiveTVRecordOptionsView(program: current, template: template, store: store)
                 }
             }
-            .task { await recording.loadTemplate(for: current) }
+            .task(id: ObjectIdentifier(store)) {
+                if recording.store !== store {
+                    recording = LiveTVRecordingController(store: store)
+                }
+                await recording.loadTemplate(for: current)
+            }
         }
     }
 

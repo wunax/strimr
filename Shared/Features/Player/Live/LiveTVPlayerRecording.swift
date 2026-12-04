@@ -21,9 +21,14 @@ struct LiveTVPlayerRecordingState {
     let actions: [LiveTVRecordingAction]
     let isSubmitting: Bool
 
-    /// A scheduled program that is on the air is being recorded, whatever status the server reported last.
+    /// A scheduled airing that is on the air is being recorded, even if the server still reports it as scheduled. A
+    /// series rule alone is not enough: it can skip this airing, such as a rerun when it records new episodes only.
     var isRecording: Bool {
-        program.isRecording || program.isScheduledForRecording
+        switch program.recordingStatus {
+        case .recording: true
+        case .scheduled, nil: program.recordingID != nil
+        case .completed, .cancelled, .error, .unknown: false
+        }
     }
 }
 
