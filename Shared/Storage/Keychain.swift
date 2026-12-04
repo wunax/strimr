@@ -27,7 +27,11 @@ struct Keychain {
         }
         SecItemDelete(query as CFDictionary)
 
-        let attributes: [String: Any] = query.merging([kSecValueData as String: data]) { $1 }
+        var attributes = query
+        attributes[kSecValueData as String] = data
+        #if !os(macOS)
+            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        #endif
         let status = SecItemAdd(attributes as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw KeychainError.unexpectedStatus(status)
@@ -59,6 +63,26 @@ struct Keychain {
         }
         return string
     }
+
+    #if !os(macOS)
+        /// Items written before `kSecAttrAccessibleAfterFirstUnlock` was set default to `WhenUnlocked`, which fails
+        /// while the device is locked, for instance when the system launches the app in the background. Only works
+        /// while the device is unlocked.
+        func makeItemsAccessibleAfterFirstUnlock() throws {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+            ]
+            if let accessGroup {
+                query[kSecAttrAccessGroup as String] = accessGroup
+            }
+            let attributes = [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+            let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                throw KeychainError.unexpectedStatus(status)
+            }
+        }
+    #endif
 
     func deleteValue(forKey key: String) throws {
         var query: [String: Any] = [
