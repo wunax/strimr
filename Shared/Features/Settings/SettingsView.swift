@@ -2,8 +2,6 @@ import SwiftUI
 
 @MainActor
 struct SettingsView: View {
-    @Environment(SettingsManager.self) private var settingsManager
-    @Environment(LibraryStore.self) private var libraryStore
     @Environment(SessionManager.self) private var sessionManager
 
     var body: some View {
@@ -52,6 +50,12 @@ struct SettingsView: View {
                 }
 
                 NavigationLink {
+                    SettingsPlayerView()
+                } label: {
+                    Label("settings.player.title", systemImage: "slider.horizontal.below.rectangle")
+                }
+
+                NavigationLink {
                     SettingsAudioView()
                 } label: {
                     Label("settings.playback.audio.title", systemImage: "speaker.wave.2")
@@ -64,18 +68,21 @@ struct SettingsView: View {
                 }
 
                 NavigationLink {
-                    AccountPreferencesView()
+                    SettingsAppearanceView()
                 } label: {
-                    Label("settings.accountPreferences.title", systemImage: "person.text.rectangle")
+                    Label("settings.appearance.title", systemImage: "paintbrush")
                 }
 
                 NavigationLink {
-                    SettingsInterfaceView(
-                        settingsManager: settingsManager,
-                        libraryStore: libraryStore,
-                    )
+                    SettingsHomeNavigationView()
                 } label: {
-                    Label("settings.interface.title", systemImage: "rectangle.grid.2x2")
+                    Label("settings.homeNavigation.title", systemImage: "rectangle.grid.2x2")
+                }
+
+                NavigationLink {
+                    AccountPreferencesView()
+                } label: {
+                    Label("settings.accountPreferences.title", systemImage: "person.text.rectangle")
                 }
             } footer: {
                 if let profileName {

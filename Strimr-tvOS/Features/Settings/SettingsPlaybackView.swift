@@ -19,33 +19,39 @@ struct SettingsPlaybackView: View {
         SettingsList {
             externalPlayerSection
 
-            Section {
+            Section("settings.playback.quality.section") {
                 SettingsPicker(
                     "settings.playback.quality",
+                    description: "settings.playback.quality.footer",
                     selection: viewModel.qualityPresetBinding,
                     options: Array(TranscodeQualityPreset.displayOrder),
                 ) { preset in
                     Text(preset.title)
                 }
                 .settingsFocus("settings.playback.quality")
-            } footer: {
-                Text("settings.playback.quality.footer")
-            }
 
-            Section {
                 SettingsPicker(
                     "settings.playback.readAhead",
+                    description: "settings.playback.readAhead.footer",
                     selection: viewModel.readAheadBinding,
                     options: PlaybackReadAhead.allCases,
                 ) { option in
                     Text(option.title)
                 }
                 .settingsFocus("settings.playback.readAhead")
-            } footer: {
-                Text("settings.playback.readAhead.footer")
+
+                if hasLiveTV {
+                    Toggle(isOn: viewModel.transcodeLiveTVBinding) {
+                        SettingsRowLabel(
+                            "settings.playback.transcodeLiveTV",
+                            description: "settings.playback.transcodeLiveTV.footer",
+                        )
+                    }
+                    .settingsFocus("settings.playback.transcodeLiveTV")
+                }
             }
 
-            Section {
+            Section("settings.playback.watching.section") {
                 SettingsPicker(
                     "settings.playback.nextEpisodeAutoplay",
                     selection: viewModel.nextEpisodeAutoplayBinding,
@@ -83,99 +89,21 @@ struct SettingsPlaybackView: View {
                 .settingsFocus("settings.playback.defaultSleepTimer")
             }
 
-            Section {
+            Section("settings.playback.skipping.title") {
                 Toggle("settings.playback.autoSkipIntros", isOn: viewModel.autoSkipIntrosBinding)
                     .settingsFocus("settings.playback.autoSkipIntros")
                 Toggle("settings.playback.autoSkipCredits", isOn: viewModel.autoSkipCreditsBinding)
                     .settingsFocus("settings.playback.autoSkipCredits")
                 if hasLiveTV {
-                    Toggle("settings.playback.autoSkipCommercials", isOn: viewModel.autoSkipCommercialsBinding)
-                        .settingsFocus("settings.playback.autoSkipCommercials")
-                }
-            } header: {
-                Text("settings.playback.skipping.title")
-            } footer: {
-                if hasLiveTV {
-                    Text("settings.playback.autoSkipCommercials.footer")
-                }
-            }
-
-            if hasLiveTV {
-                Section {
-                    Toggle("settings.playback.transcodeLiveTV", isOn: viewModel.transcodeLiveTVBinding)
-                        .settingsFocus("settings.playback.transcodeLiveTV")
-                } header: {
-                    Text("settings.playback.liveTV.title")
-                } footer: {
-                    Text("settings.playback.transcodeLiveTV.footer")
-                }
-            }
-
-            Section("settings.playback.remote.title") {
-                SettingsPicker(
-                    "settings.playback.rewind",
-                    selection: viewModel.rewindBinding,
-                    options: Array(viewModel.seekOptions),
-                ) { seconds in
-                    Text("settings.playback.seconds \(seconds)")
-                }
-                .settingsFocus("settings.playback.rewind")
-
-                SettingsPicker(
-                    "settings.playback.fastForward",
-                    selection: viewModel.fastForwardBinding,
-                    options: Array(viewModel.seekOptions),
-                ) { seconds in
-                    Text("settings.playback.seconds \(seconds)")
-                }
-                .settingsFocus("settings.playback.fastForward")
-
-                SettingsPicker(
-                    "settings.playback.centerClick",
-                    selection: viewModel.centerClickActionBinding,
-                    options: PlayerCenterClickAction.allCases,
-                ) { action in
-                    Text(action.title)
-                }
-                .settingsFocus("settings.playback.centerClick")
-            }
-
-            Section("settings.playback.timeline.title") {
-                Toggle(
-                    "settings.playback.showChaptersOnTimeline",
-                    isOn: viewModel.showChaptersOnTimelineBinding,
-                )
-                .settingsFocus("settings.playback.showChaptersOnTimeline")
-                Toggle(
-                    "settings.playback.showSkipSegmentsOnTimeline",
-                    isOn: viewModel.showSkipSegmentsOnTimelineBinding,
-                )
-                .settingsFocus("settings.playback.showSkipSegmentsOnTimeline")
-                Toggle(
-                    "settings.playback.showEndsAtTime",
-                    isOn: viewModel.showEndsAtTimeBinding,
-                )
-                .settingsFocus("settings.playback.showEndsAtTime")
-            }
-
-            Section("settings.playback.overlay.title") {
-                Toggle(
-                    "settings.playback.showClock",
-                    isOn: viewModel.showClockBinding,
-                )
-                .settingsFocus("settings.playback.showClock")
-                Toggle(isOn: viewModel.showInfoWhenPausedBinding) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("settings.playback.showInfoWhenPaused")
-                        Text("settings.playback.showInfoWhenPaused.description")
-                            .font(.facts)
-                            .foregroundStyle(.secondary)
+                    Toggle(isOn: viewModel.autoSkipCommercialsBinding) {
+                        SettingsRowLabel(
+                            "settings.playback.autoSkipCommercials",
+                            description: "settings.playback.autoSkipCommercials.footer",
+                        )
                     }
+                    .settingsFocus("settings.playback.autoSkipCommercials")
                 }
-                .settingsFocus("settings.playback.showInfoWhenPaused")
             }
-
-            scrubThumbnailSection
         }
     }
 
@@ -213,31 +141,6 @@ struct SettingsPlaybackView: View {
             if let footer = viewModel.externalPlayerFooter {
                 Text(footer)
             }
-        }
-    }
-
-    private var scrubThumbnailSection: some View {
-        Section {
-            Toggle(isOn: viewModel.showScrubThumbnailPreviewsBinding) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("settings.playback.scrubThumbnails")
-                    Text("settings.playback.scrubThumbnails.description")
-                        .font(.facts)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .settingsFocus("settings.playback.scrubThumbnails")
-
-            Toggle(isOn: viewModel.generateMissingScrubThumbnailPreviewsBinding) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("settings.playback.generateMissingScrubThumbnails")
-                    Text("settings.playback.generateMissingScrubThumbnails.description")
-                        .font(.facts)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .settingsFocus("settings.playback.generateMissingScrubThumbnails")
-            .disabled(!viewModel.showsScrubThumbnailPreviews)
         }
     }
 }

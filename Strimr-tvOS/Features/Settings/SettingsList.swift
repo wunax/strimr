@@ -35,6 +35,28 @@ struct SettingsList<Content: View>: View {
     }
 }
 
+/// The description sits inside the control's label so it follows the focus highlight.
+struct SettingsRowLabel: View {
+    let title: LocalizedStringKey
+    let description: LocalizedStringKey?
+
+    init(_ title: LocalizedStringKey, description: LocalizedStringKey? = nil) {
+        self.title = title
+        self.description = description
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+            if let description {
+                Text(description)
+                    .font(.facts)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 extension View {
     /// Text field of a settings page: the system field has no visible surface on the settings background.
     func settingsFieldStyle() -> some View {

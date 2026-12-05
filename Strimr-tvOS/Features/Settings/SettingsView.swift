@@ -2,8 +2,6 @@ import SwiftUI
 
 @MainActor
 struct SettingsView: View {
-    @Environment(SettingsManager.self) private var settingsManager
-    @Environment(LibraryStore.self) private var libraryStore
     @Environment(SessionManager.self) private var sessionManager
     @Environment(\.dismiss) private var dismiss
     @State private var navigation: SettingsNavigation
@@ -242,11 +240,12 @@ struct SettingsView: View {
         case .accounts: TVAccountsSettingsView()
         case .profiles: TVProfilesSettingsView()
         case .playback: SettingsPlaybackView()
+        case .player: SettingsPlayerView()
         case .audio: SettingsAudioView()
         case .subtitles: SettingsSubtitlesView()
+        case .appearance: SettingsAppearanceView()
+        case .homeNavigation: SettingsHomeNavigationView()
         case .accountPreferences: AccountPreferencesView()
-        case .interface:
-            SettingsInterfaceView(settingsManager: settingsManager, libraryStore: libraryStore)
         case .integrations: IntegrationsView()
         case .privacy: SettingsPrivacyView()
         case .about: SettingsAboutView()
