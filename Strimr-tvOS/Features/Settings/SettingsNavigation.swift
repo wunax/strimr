@@ -122,8 +122,8 @@ final class SettingsNavigation {
 }
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case parental, accounts, profiles, playback, audio, subtitles, accountPreferences, interface, integrations, privacy
-    case about
+    case parental, accounts, profiles, playback, player, audio, subtitles, appearance, homeNavigation
+    case accountPreferences, integrations, privacy, about
 
     /// Restricted Plex profiles and child profiles cannot manage accounts nor profiles; only a child profile has its
     /// parental controls here.
@@ -147,10 +147,12 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .accounts: "settings.accounts.title"
         case .profiles: "profiles.title"
         case .playback: "settings.playback.title"
+        case .player: "settings.player.title"
         case .audio: "settings.playback.audio.title"
         case .subtitles: "settings.playback.subtitles.title"
         case .accountPreferences: "settings.accountPreferences.title"
-        case .interface: "settings.interface.title"
+        case .appearance: "settings.appearance.title"
+        case .homeNavigation: "settings.homeNavigation.title"
         case .integrations: "settings.integrations.title"
         case .privacy: "settings.privacy.title"
         case .about: "settings.about.title"
@@ -163,10 +165,12 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .accounts: "server.rack"
         case .profiles: "person.crop.circle"
         case .playback: "play.rectangle"
+        case .player: "slider.horizontal.below.rectangle"
         case .audio: "speaker.wave.2"
         case .subtitles: "captions.bubble"
         case .accountPreferences: "person.text.rectangle"
-        case .interface: "rectangle.grid.2x2"
+        case .appearance: "paintbrush"
+        case .homeNavigation: "rectangle.grid.2x2"
         case .integrations: "square.stack.3d.up"
         case .privacy: "hand.raised"
         case .about: "info.circle"
@@ -302,17 +306,20 @@ extension SettingsLink where Label == Text {
 struct SettingsPicker<Value: Hashable>: View {
     @Environment(SettingsNavigation.self) private var navigation
     let title: LocalizedStringKey
+    let description: LocalizedStringKey?
     @Binding var selection: Value
     let options: [Value]
     let optionTitle: (Value) -> Text
 
     init(
         _ title: LocalizedStringKey,
+        description: LocalizedStringKey? = nil,
         selection: Binding<Value>,
         options: [Value],
         optionTitle: @escaping (Value) -> Text,
     ) {
         self.title = title
+        self.description = description
         _selection = selection
         self.options = options
         self.optionTitle = optionTitle
@@ -325,7 +332,7 @@ struct SettingsPicker<Value: Hashable>: View {
             }
         } label: {
             HStack(spacing: 20) {
-                Text(title)
+                SettingsRowLabel(title, description: description)
                 Spacer(minLength: 16)
                 optionTitle(selection)
                     .foregroundStyle(.secondary)
