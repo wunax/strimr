@@ -4,6 +4,8 @@ import SwiftUI
 struct MediaCardActions {
     let play: (MediaItem, _ fromStart: Bool) -> Void
     let showMedia: (MediaItem) -> Void
+    /// Opens the item's own page, where `showMedia` opens an episode or season on its series page.
+    let showItem: (MediaItem) -> Void
 }
 
 extension EnvironmentValues {
@@ -26,6 +28,7 @@ extension View {
         registry: ServerRegistry,
         presenter: any PlaybackPresenting,
         showMedia: @escaping (MediaItem) -> Void,
+        showItem: ((MediaItem) -> Void)? = nil,
     ) -> some View {
         environment(\.mediaCardActions, MediaCardActions(
             play: { item, fromStart in
@@ -39,6 +42,7 @@ extension View {
                 }
             },
             showMedia: showMedia,
+            showItem: showItem ?? showMedia,
         ))
     }
 
@@ -198,6 +202,7 @@ private struct MediaCardContextMenu: ViewModifier {
                 canDownload: canDownload(item, services: services),
                 canAddToPlaylist: isOnline(services),
                 offersDetails: offersDetails,
+                offersItemDetails: offersItemDetails,
                 isInContinueWatching: isInContinueWatching && isOnline(services),
                 canManage: isOnline(services),
             ).filter { ($0 != .rate || isOnline(services)) && ($0 != .goToSeries || !hidesGoToSeries) },
@@ -228,6 +233,15 @@ private struct MediaCardContextMenu: ViewModifier {
 
         #if !os(tvOS)
             CopyDeepLinkButton(media: item)
+        #endif
+    }
+
+    /// tvOS opens episodes and seasons on their series page, so their own page is only reached from the menu.
+    private var offersItemDetails: Bool {
+        #if os(tvOS)
+            true
+        #else
+            false
         #endif
     }
 
@@ -309,7 +323,7 @@ private struct MediaCardContextMenu: ViewModifier {
     ) {
         switch action {
         case .showDetails:
-            actions.showMedia(item)
+            actions.showItem(item)
         case .play, .resume:
             actions.play(item, false)
         case .playFromStart:
@@ -325,9 +339,11 @@ private struct MediaCardContextMenu: ViewModifier {
         case .rate:
             rate(item, quickActions: quickActions)
         case .goToSeries:
-            show(id: item.type == .season ? item.parentRatingKey : item.grandparentRatingKey, services, actions)
+            show(id: item.type == .season ? item.parentRatingKey : item.grandparentRatingKey, services) {
+                actions.showMedia($0)
+            }
         case .goToSeason:
-            show(id: item.parentRatingKey, services, actions)
+            show(id: item.parentRatingKey, services) { actions.showItem($0) }
         case .addToPlaylist:
             mediaToAddToPlaylist = item
         case .download:
@@ -386,13 +402,13 @@ private struct MediaCardContextMenu: ViewModifier {
         }
     }
 
-    private func show(id: String?, _ services: MediaServices, _ actions: MediaCardActions) {
+    private func show(id: String?, _ services: MediaServices, _ open: @escaping (MediaItem) -> Void) {
         guard let id, !isPerforming else { return }
         isPerforming = true
         Task {
             defer { isPerforming = false }
             do {
-                try await actions.showMedia(services.detail.mediaItem(id: id))
+                try await open(services.detail.mediaItem(id: id))
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
                 ErrorReporter.capture(error)

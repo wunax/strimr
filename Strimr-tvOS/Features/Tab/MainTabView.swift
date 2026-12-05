@@ -221,7 +221,12 @@ struct MainTabView: View {
             ),
         )
         .environmentObject(coordinator)
-        .mediaCardActions(registry: registry, presenter: coordinator, showMedia: coordinator.showMediaDetail)
+        .mediaCardActions(
+            registry: registry,
+            presenter: coordinator,
+            showMedia: coordinator.showMediaDetail,
+            showItem: { coordinator.showMediaDetail($0, resolutionMode: .selectedMedia) },
+        )
         .task {
             sharePlayCoordinator.configurePlaybackPresenter(coordinator)
             try? await libraryStore.loadLibraries()
@@ -324,14 +329,15 @@ struct MainTabView: View {
         let playbackLauncher = PlaybackLauncher(services: services, coordinator: coordinator)
         let routeServices = services
         switch route {
-        case let .mediaDetail(media):
+        case let .mediaDetail(media, resolutionMode):
             MediaDetailView(
                 viewModel: MediaDetailViewModel(
                     media: media,
                     services: routeServices,
+                    resolutionMode: resolutionMode,
                     copyFinder: MediaCopyFinder(sessionManager: sessionManager),
                     watchlists: exploreRegistry,
-                    onSelectCopy: coordinator.showMediaDetail,
+                    onSelectCopy: { coordinator.showMediaDetail($0, resolutionMode: resolutionMode) },
                 ),
                 onPlay: { ratingKey, type in
                     Task {
@@ -357,6 +363,7 @@ struct MainTabView: View {
                     }
                 },
                 onSelectMedia: coordinator.showMediaDetail,
+                onShowItem: { coordinator.showMediaDetail($0, resolutionMode: .selectedMedia) },
                 onSelectPerson: { coordinator.showPersonDetail($0, server: services.identity) },
             )
         case let .collectionDetail(collection):

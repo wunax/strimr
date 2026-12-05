@@ -22,7 +22,9 @@ final class MainCoordinator: ObservableObject, PlaybackPresenting {
 
     /// Every route carries its server: the destination is shown with that server's services.
     enum Route: Hashable {
-        case mediaDetail(PlayableMediaItem)
+        /// tvOS opens episodes and seasons on their series page unless `.selectedMedia` is asked; iOS always shows
+        /// the item itself.
+        case mediaDetail(PlayableMediaItem, MediaDetailResolutionMode = .seriesRoot)
         case collectionDetail(CollectionMediaItem)
         case playlistDetail(PlaylistMediaItem)
         case hubDetail(Hub)
@@ -30,7 +32,7 @@ final class MainCoordinator: ObservableObject, PlaybackPresenting {
 
         var server: ServerIdentity? {
             switch self {
-            case let .mediaDetail(media):
+            case let .mediaDetail(media, _):
                 media.identity.server
             case let .collectionDetail(collection):
                 collection.server
@@ -224,7 +226,11 @@ final class MainCoordinator: ObservableObject, PlaybackPresenting {
     }
 
     func showMediaDetail(_ media: PlayableMediaItem) {
-        let route = Route.mediaDetail(media)
+        showMediaDetail(media, resolutionMode: .seriesRoot)
+    }
+
+    func showMediaDetail(_ media: PlayableMediaItem, resolutionMode: MediaDetailResolutionMode) {
+        let route = Route.mediaDetail(media, resolutionMode)
 
         switch tab {
         case .home:
@@ -310,8 +316,12 @@ final class MainCoordinator: ObservableObject, PlaybackPresenting {
     }
 
     func showMediaDetail(_ media: MediaItem) {
+        showMediaDetail(media, resolutionMode: .seriesRoot)
+    }
+
+    func showMediaDetail(_ media: MediaItem, resolutionMode: MediaDetailResolutionMode) {
         guard let playable = PlayableMediaItem(mediaItem: media) else { return }
-        showMediaDetail(playable)
+        showMediaDetail(playable, resolutionMode: resolutionMode)
     }
 
     func showMediaDetail(_ media: MediaDisplayItem) {

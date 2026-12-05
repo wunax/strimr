@@ -240,6 +240,7 @@ struct MediaQuickActions {
     }
 
     /// Series and seasons have no play entry: what to play first is only known once the detail page has loaded.
+    /// `offersItemDetails` offers the own page of episodes and seasons, which selecting them does not open on tvOS.
     /// `isInContinueWatching` is set only for the cards of the home's Continue Watching row.
     /// `canManage` is false while the server is unreachable.
     func menuActions(
@@ -247,12 +248,15 @@ struct MediaQuickActions {
         canDownload: Bool,
         canAddToPlaylist: Bool = false,
         offersDetails: Bool = false,
+        offersItemDetails: Bool = false,
         isInContinueWatching: Bool = false,
         canManage: Bool = false,
     ) -> [MediaQuickAction] {
         var actions: [MediaQuickAction] = []
         let hasProgress = (item.viewOffset ?? 0) > 0
-        if offersDetails, [.movie, .episode, .clip].contains(item.type) {
+        if offersDetails && [.movie, .episode, .clip].contains(item.type)
+            || offersItemDetails && [.episode, .season].contains(item.type)
+        {
             actions.append(.showDetails)
         }
         if [.movie, .episode, .clip].contains(item.type) {
