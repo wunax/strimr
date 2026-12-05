@@ -1502,7 +1502,7 @@ final class MediaDetailViewModel {
     }
 
     private func loadExtras(for target: MediaItem) {
-        guard target.type == .movie || target.type == .series else {
+        guard [.movie, .series, .season, .episode].contains(target.type) else {
             extrasTask?.cancel()
             extras = []
             extrasLoadedFor = nil
