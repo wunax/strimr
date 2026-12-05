@@ -12,6 +12,7 @@ final class LibraryBrowseViewModel {
 
     let library: Library
     private(set) var itemsByIndex: [Int: LibraryBrowseItem] = [:]
+    private(set) var mosaicItemsByCollectionID: [String: [MediaDisplayItem]] = [:]
     /// Every position gets a placeholder, so the grid has its full height and any position can be scrolled to.
     private(set) var totalItemCount = 0
     /// False when the server does not report the listing size; `totalItemCount` is then only an estimate.
@@ -22,6 +23,10 @@ final class LibraryBrowseViewModel {
     var controls: LibraryBrowseControlsViewModel
     var scrollResetID = 0
     private(set) var layout: LibraryBrowseLayout
+    var cardStyle: MovieLibraryCardStyle {
+        library.type == .movie ? settingsManager.movieCardStyle(for: library) : .portrait
+    }
+
     /// The user's choice for the downloads filter; `nil` follows the connection.
     private var downloadedOnlyChoice: Bool?
     private(set) var hasDownloads = false
@@ -37,9 +42,11 @@ final class LibraryBrowseViewModel {
     @ObservationIgnored private let advancedService: (any PlexAdvancedLibraryService)?
     @ObservationIgnored private let browseService: (any AdvancedLibraryBrowseService)?
     @ObservationIgnored private let service: any MediaLibraryService
+    @ObservationIgnored private let detailService: any MediaDetailService
     @ObservationIgnored private let settingsManager: SettingsManager
     @ObservationIgnored private let browseSession: LibraryBrowseSession
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var loadingMosaicIDs: Set<String> = []
     @ObservationIgnored private let preferencesKey: String
     @ObservationIgnored private let owner: MediaOwner
 
@@ -54,6 +61,7 @@ final class LibraryBrowseViewModel {
         advancedService = services.library as? any PlexAdvancedLibraryService
         browseService = services.library as? any AdvancedLibraryBrowseService
         service = services.library
+        detailService = services.detail
         self.settingsManager = settingsManager
         self.browseSession = browseSession
         preferencesKey = LibraryBrowsePreferences.key(
@@ -211,7 +219,8 @@ final class LibraryBrowseViewModel {
     }
 
     var visibleSectionIndex: LibrarySectionIndex? {
-        guard let sectionIndex, sectionIndex.isUsable, folderTree == nil, !isDownloadedOnly, !isServerUnreachable,
+        guard let sectionIndex, sectionIndex.isUsable, folderTree == nil,
+              !isDownloadedOnly, !isServerUnreachable,
               controls.isPlexTitleSort else { return nil }
         return sectionIndex
     }
@@ -235,6 +244,26 @@ final class LibraryBrowseViewModel {
     func itemAppeared(at index: Int) {
         guard !isScrubbing else { return }
         Task { await loadPagesAround(index: index) }
+    }
+
+    func loadMosaic(for media: MediaDisplayItem) async {
+        guard case let .collection(collection) = media,
+              collection.thumbPath == nil || collection.artPath == nil,
+              collection.childCount != 0,
+              mosaicItemsByCollectionID[collection.id] == nil,
+              loadingMosaicIDs.insert(collection.id).inserted
+        else { return }
+        let generation = scrollResetID
+        defer {
+            if generation == scrollResetID {
+                loadingMosaicIDs.remove(collection.id)
+            }
+        }
+
+        if let children = try? await detailService.collectionItems(id: collection.id), !children.isEmpty {
+            guard generation == scrollResetID else { return }
+            mosaicItemsByCollectionID[collection.id] = Array(children.prefix(4))
+        }
     }
 
     func jump(to section: LibrarySectionIndex.Section) {
@@ -606,6 +635,8 @@ final class LibraryBrowseViewModel {
 
     private func resetItems(error: String? = nil) {
         itemsByIndex = [:]
+        mosaicItemsByCollectionID = [:]
+        loadingMosaicIDs = []
         totalItemCount = 0
         isTotalKnown = false
         sectionIndex = nil

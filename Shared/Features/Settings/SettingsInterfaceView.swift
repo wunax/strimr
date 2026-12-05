@@ -27,6 +27,11 @@ struct SettingsInterfaceView: View {
                         Text(action.title).tag(action)
                     }
                 }
+            } header: {
+                Text("settings.interface.homeRows.section")
+            }
+
+            Section {
                 Toggle(
                     "settings.interface.mergeNextUp",
                     isOn: Binding(
@@ -34,8 +39,6 @@ struct SettingsInterfaceView: View {
                         set: { settingsManager.setMergesNextUpIntoContinueWatching($0) },
                     ),
                 )
-            } header: {
-                Text("settings.interface.homeRows.section")
             } footer: {
                 Text("settings.interface.mergeNextUp.footer")
             }
@@ -157,6 +160,30 @@ struct SettingsInterfaceView: View {
                 Text("settings.interface.seriesArtwork.title")
             } footer: {
                 Text("settings.interface.seriesArtwork.description")
+            }
+
+            Section {
+                Toggle(
+                    "settings.interface.combineRecentlyAddedEpisodes",
+                    isOn: Binding(
+                        get: { settingsManager.interface.combinesRecentlyAddedEpisodes },
+                        set: { settingsManager.setCombinesRecentlyAddedEpisodes($0) },
+                    ),
+                )
+            } footer: {
+                Text("settings.interface.combineRecentlyAddedEpisodes.footer")
+            }
+
+            Section {
+                Toggle(
+                    "settings.interface.hideWatchedRecentlyAddedEpisodes",
+                    isOn: Binding(
+                        get: { settingsManager.interface.hidesWatchedRecentlyAddedEpisodes },
+                        set: { settingsManager.setHidesWatchedRecentlyAddedEpisodes($0) },
+                    ),
+                )
+            } footer: {
+                Text("settings.interface.hideWatchedRecentlyAddedEpisodes.footer")
             }
 
             Section {

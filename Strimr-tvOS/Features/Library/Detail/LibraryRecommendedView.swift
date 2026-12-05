@@ -51,7 +51,7 @@ struct LibraryRecommendedView: View {
         .task {
             await viewModel.load()
         }
-        .onChange(of: viewModel.hubs.count) { _, _ in
+        .onChange(of: displayedHubs.flatMap { $0.items.map(\.id) }) { _, _ in
             updateHeroMedia()
         }
         .onChange(of: focusModel.focusedMedia?.id) { _, _ in
@@ -79,8 +79,8 @@ struct LibraryRecommendedView: View {
     private var recommendedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
-                ForEach(viewModel.hubs) { hub in
-                    if hub.hasItems {
+                ForEach(displayedHubs) { hub in
+                    if hub.hasItems || hub.canShowViewAll {
                         MediaHubSection(title: hub.title, systemImage: HubIcon.systemImage(for: hub)) {
                             carousel(for: hub)
                         }
@@ -95,7 +95,7 @@ struct LibraryRecommendedView: View {
                 if let errorMessage = viewModel.errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                } else if !viewModel.hasContent, !viewModel.isLoading {
+                } else if !displayedHubs.contains(where: { $0.hasItems || $0.canShowViewAll }), !viewModel.isLoading {
                     Text("common.empty.nothingToShow")
                         .foregroundStyle(.secondary)
                 }
@@ -109,6 +109,16 @@ struct LibraryRecommendedView: View {
                 .containerRelativeFrame(.vertical)
         }
         .snapsToRows(rowSnapping)
+    }
+
+    private var displayedHubs: [Hub] {
+        viewModel.hubs.compactMap {
+            RecentlyAddedEpisodes.displayHub(
+                $0,
+                combinesEpisodes: settingsManager.interface.combinesRecentlyAddedEpisodes,
+                hidesWatchedEpisodes: settingsManager.interface.hidesWatchedRecentlyAddedEpisodes,
+            )
+        }
     }
 
     @ViewBuilder
@@ -133,12 +143,17 @@ struct LibraryRecommendedView: View {
     }
 
     private func shouldUseLandscape(for hub: Hub) -> Bool {
+        if viewModel.library.type == .movie,
+           settingsManager.movieCardStyle(for: viewModel.library) == .landscape
+        {
+            return true
+        }
         let identifier = hub.id.lowercased()
         return landscapeHubIdentifiers.contains { identifier.contains($0) }
     }
 
     private var defaultHeroMedia: MediaItem? {
-        for hub in viewModel.hubs where hub.hasItems {
+        for hub in displayedHubs where hub.hasItems {
             if let item = hub.items.compactMap(\.playableItem).first {
                 return item
             }
@@ -148,16 +163,18 @@ struct LibraryRecommendedView: View {
     }
 
     private func updateHeroMedia() {
-        if let focused = focusModel.focusedMedia {
+        if let focused = focusModel.focusedMedia,
+           displayedHubs.contains(where: { $0.items.contains { $0.playableItem?.identity == focused.identity } })
+        {
             if heroMedia?.id != focused.id {
                 heroMedia = focused
             }
             return
         }
 
-        if heroMedia == nil {
-            heroMedia = defaultHeroMedia
-        }
+        let fallback = defaultHeroMedia
+        heroMedia = fallback
+        focusModel.focusedMedia = fallback
     }
 
     private func updateInitialFocus() {

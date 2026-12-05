@@ -47,6 +47,8 @@ struct MediaItem: Identifiable, Hashable, Codable {
     let logoPath: String?
     /// Logo of the series, for episodes and seasons.
     let grandparentLogoPath: String?
+    /// Set on a home-only series summary made from recently added episodes.
+    let recentlyAddedEpisodeCount: Int?
     /// Optional so items persisted before external ids existed still decode.
     private let storedExternalIDs: ExternalIDs?
 
@@ -105,6 +107,7 @@ struct MediaItem: Identifiable, Hashable, Codable {
         themePath: String? = nil,
         logoPath: String? = nil,
         grandparentLogoPath: String? = nil,
+        recentlyAddedEpisodeCount: Int? = nil,
     ) {
         self.id = id
         self.identity = identity ?? Self.legacyIdentity(id: id, guid: guid)
@@ -148,6 +151,7 @@ struct MediaItem: Identifiable, Hashable, Codable {
         self.themePath = themePath
         self.logoPath = logoPath
         self.grandparentLogoPath = grandparentLogoPath
+        self.recentlyAddedEpisodeCount = recentlyAddedEpisodeCount
         storedExternalIDs = externalIDs.isEmpty ? nil : externalIDs
     }
 
@@ -268,6 +272,9 @@ struct MediaItem: Identifiable, Hashable, Codable {
     }
 
     var secondaryLabel: String? {
+        if let recentlyAddedEpisodeCount {
+            return String(localized: "media.labels.recentEpisodes \(recentlyAddedEpisodeCount)")
+        }
         switch type {
         case .movie:
             return withEdition(year.map(String.init))

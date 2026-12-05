@@ -17,11 +17,15 @@ final class LibraryCollectionsViewModel {
     var sectionCharacters: [SectionCharacter] = []
     var isLoading = false
     var errorMessage: String?
+    var mosaicItemsByCollectionID: [String: [MediaDisplayItem]] = [:]
+    private(set) var mosaicGeneration = 0
     private var loadedPageStarts: Set<Int> = []
     private var loadingPageStarts: Set<Int> = []
+    private var loadingMosaicIDs: Set<String> = []
 
     @ObservationIgnored private let advancedService: (any PlexAdvancedLibraryService)?
     @ObservationIgnored private let service: any MediaLibraryService
+    @ObservationIgnored private let detailService: any MediaDetailService
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate()
     @ObservationIgnored private var commonItems: [MediaDisplayItem]?
     private let pageSize = 40
@@ -34,6 +38,7 @@ final class LibraryCollectionsViewModel {
         self.library = library
         advancedService = services.library as? any PlexAdvancedLibraryService
         service = services.library
+        detailService = services.detail
     }
 
     func load() async {
@@ -158,6 +163,7 @@ final class LibraryCollectionsViewModel {
             let total = response.totalCount ?? (start + newItems.count)
 
             if reset {
+                invalidateMosaics()
                 itemsByIndex = [:]
                 loadedPageStarts = []
             }
@@ -198,6 +204,7 @@ final class LibraryCollectionsViewModel {
             }
             let page = Array(allItems.dropFirst(start).prefix(pageSize))
             if reset {
+                invalidateMosaics()
                 itemsByIndex = [:]
             }
             for (offset, item) in page.enumerated() {
@@ -217,6 +224,26 @@ final class LibraryCollectionsViewModel {
         }
     }
 
+    func loadMosaic(for item: MediaDisplayItem) async {
+        guard case let .collection(collection) = item,
+              collection.thumbPath == nil || collection.artPath == nil,
+              collection.childCount != 0,
+              mosaicItemsByCollectionID[collection.id] == nil,
+              loadingMosaicIDs.insert(collection.id).inserted
+        else { return }
+        let generation = mosaicGeneration
+        defer {
+            if generation == mosaicGeneration {
+                loadingMosaicIDs.remove(collection.id)
+            }
+        }
+
+        if let children = try? await detailService.collectionItems(id: collection.id), !children.isEmpty {
+            guard generation == mosaicGeneration else { return }
+            mosaicItemsByCollectionID[collection.id] = Array(children.prefix(4))
+        }
+    }
+
     private func resetState(error: String? = nil) {
         itemsByIndex = [:]
         totalItemCount = 0
@@ -226,6 +253,13 @@ final class LibraryCollectionsViewModel {
         loadedPageStarts = []
         loadingPageStarts = []
         commonItems = nil
+        invalidateMosaics()
+    }
+
+    private func invalidateMosaics() {
+        mosaicGeneration &+= 1
+        mosaicItemsByCollectionID = [:]
+        loadingMosaicIDs = []
     }
 
     private func handleLoadError(_ message: String, reset: Bool, preservingExistingContent: Bool) {

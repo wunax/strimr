@@ -163,10 +163,29 @@ struct SettingsInterfaceView: View {
                     Text(artwork.title)
                 }
                 .settingsFocus("portraitEpisodeArtwork")
+                Toggle(
+                    "settings.interface.combineRecentlyAddedEpisodes",
+                    isOn: Binding(
+                        get: { settingsManager.interface.combinesRecentlyAddedEpisodes },
+                        set: { settingsManager.setCombinesRecentlyAddedEpisodes($0) },
+                    ),
+                )
+                .settingsFocus("settings.interface.combineRecentlyAddedEpisodes")
+                Toggle(
+                    "settings.interface.hideWatchedRecentlyAddedEpisodes",
+                    isOn: Binding(
+                        get: { settingsManager.interface.hidesWatchedRecentlyAddedEpisodes },
+                        set: { settingsManager.setHidesWatchedRecentlyAddedEpisodes($0) },
+                    ),
+                )
+                .settingsFocus("settings.interface.hideWatchedRecentlyAddedEpisodes")
             } header: {
                 Text("settings.interface.seriesArtwork.title")
             } footer: {
-                Text("settings.interface.seriesArtwork.description")
+                VStack(alignment: .leading) {
+                    Text("settings.interface.seriesArtwork.description")
+                    Text("settings.interface.recentlyAddedEpisodes.footer")
+                }
             }
 
             Section {

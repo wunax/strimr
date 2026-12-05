@@ -3,7 +3,6 @@ import SwiftUI
 
 struct CollectionDetailView: View {
     @Environment(SettingsManager.self) private var settingsManager
-    @Environment(MediaServices.self) private var mediaServices
     @Environment(\.scenePhase) private var scenePhase
     @State var viewModel: CollectionDetailViewModel
     let onSelectMedia: (MediaDisplayItem) -> Void
@@ -28,17 +27,10 @@ struct CollectionDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 headerSection
-                playButtonsRow
 
-                PosterGrid(spacing: 12, rowSpacing: 16) { cardWidth in
+                PosterGrid(spacing: 12, rowSpacing: 16, targetWidth: gridCardWidth) { cardWidth in
                     ForEach(bindableViewModel.items) { media in
-                        PortraitMediaCard(
-                            media: media,
-                            width: cardWidth,
-                            showsLabels: settingsManager.interface.showsCardLabels,
-                        ) {
-                            onSelectMedia(media)
-                        }
+                        itemCard(media, width: cardWidth)
                     }
                 }
             }
@@ -75,25 +67,42 @@ struct CollectionDetailView: View {
         }
     }
 
+    private var usesLandscapeCards: Bool {
+        viewModel.items.first.flatMap(settingsManager.movieCardStyle(for:)) == .landscape
+    }
+
+    private var gridCardWidth: CGFloat {
+        LayoutMetrics.gridCardWidth(
+            for: usesLandscapeCards ? .landscape : .portrait,
+            sizeClass: nil,
+            posterScale: settingsManager.interface.posterSize.scale,
+        )
+    }
+
+    @ViewBuilder
+    private func itemCard(_ media: MediaDisplayItem, width: CGFloat) -> some View {
+        if usesLandscapeCards {
+            LandscapeMediaCard(media: media, width: width, showsLabels: settingsManager.interface.showsCardLabels) {
+                onSelectMedia(media)
+            }
+        } else {
+            PortraitMediaCard(media: media, width: width, showsLabels: settingsManager.interface.showsCardLabels) {
+                onSelectMedia(media)
+            }
+        }
+    }
+
     private var headerSection: some View {
         HStack(alignment: .top, spacing: 16) {
-            MediaImageView(
-                viewModel: MediaImageViewModel(
-                    services: mediaServices,
-                    artworkKind: .thumb,
-                    media: viewModel.collectionDisplayItem,
-                ),
-            )
-            .frame(width: 140, height: 210)
-            .mediaArtworkStyle()
+            headerArtwork
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(viewModel.collection.title)
                     .font(.tileTitle)
                     .foregroundStyle(.textPrimary)
 
-                if let elementsCountText = viewModel.elementsCountText {
-                    Text(elementsCountText)
+                if let collectionCountText {
+                    Text(collectionCountText)
                         .font(.facts)
                         .foregroundStyle(.textSecondary)
                 }
@@ -103,9 +112,30 @@ struct CollectionDetailView: View {
                         .font(.facts)
                         .foregroundStyle(.textSecondary)
                 }
+
+                playButtonsRow
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var headerArtwork: some View {
+        MediaCard(
+            size: usesLandscapeCards ? CGSize(width: 280, height: 158) : CGSize(width: 140, height: 210),
+            media: viewModel.collectionDisplayItem,
+            artworkKind: usesLandscapeCards ? .cardArt : .cardThumb,
+            mosaicItems: Array(viewModel.items.prefix(4)),
+            showsLabels: false,
+            onTap: {},
+        )
+        .allowsHitTesting(false)
+    }
+
+    private var collectionCountText: String? {
+        guard let count = viewModel.collection.childCount else { return nil }
+        return viewModel.items.first
+            .flatMap(settingsManager.movieContentName(for:))?
+            .countLabel(count) ?? viewModel.elementsCountText
     }
 
     private var playButtonsRow: some View {
@@ -114,17 +144,17 @@ struct CollectionDetailView: View {
                 onPlay(viewModel.collection.id)
             } label: {
                 Label("common.actions.play", systemImage: "play.fill")
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 12)
             }
             .actionButtonStyle(.primary)
 
             Button {
                 onShuffle(viewModel.collection.id)
             } label: {
-                Image(systemName: "shuffle")
+                Label("common.actions.shuffle", systemImage: "shuffle")
+                    .padding(.horizontal, 12)
             }
             .actionButtonStyle(.secondary)
-            .accessibilityLabel(Text("common.actions.shuffle"))
         }
     }
 }

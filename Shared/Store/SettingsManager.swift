@@ -466,6 +466,45 @@ final class SettingsManager {
         persist()
     }
 
+    func movieCardStyle(for library: Library) -> MovieLibraryCardStyle {
+        settings.interface.movieLibraryCardStyles[library.identity.stableKey] ?? .portrait
+    }
+
+    func movieCardStyle(for media: MediaDisplayItem) -> MovieLibraryCardStyle? {
+        guard let item = media.playableItem, let libraryID = item.librarySectionID else { return nil }
+        let key = LibraryIdentity(server: item.identity.server, libraryID: libraryID).stableKey
+        return settings.interface.movieLibraryCardStyles[key] ?? .portrait
+    }
+
+    func setMovieCardStyle(_ style: MovieLibraryCardStyle, for library: Library) {
+        let key = library.identity.stableKey
+        settings.interface.movieLibraryCardStyles[key] = style == .portrait ? nil : style
+        persist()
+    }
+
+    func movieContentName(for library: Library) -> MovieLibraryContentName {
+        settings.interface.movieLibraryContentNames[library.identity.stableKey] ?? .movies
+    }
+
+    func movieContentName(for media: MediaDisplayItem) -> MovieLibraryContentName? {
+        guard let item = media.playableItem, item.type == .movie,
+              let libraryID = item.librarySectionID
+        else { return nil }
+        let key = LibraryIdentity(server: item.identity.server, libraryID: libraryID).stableKey
+        return settings.interface.movieLibraryContentNames[key] ?? .movies
+    }
+
+    func setMovieContentName(_ name: MovieLibraryContentName, for library: Library) {
+        let key = library.identity.stableKey
+        settings.interface.movieLibraryContentNames[key] = name == .movies ? nil : name
+        persist()
+    }
+
+    func collectionCountLabel(_ count: Int?, in library: Library) -> String? {
+        let name: MovieLibraryContentName = library.type == .movie ? movieContentName(for: library) : .items
+        return count.map { name.countLabel($0) }
+    }
+
     var customLibraryLayoutCount: Int {
         settings.interface.libraryBrowseByKey.values.count { $0.layout != nil }
     }
@@ -517,6 +556,16 @@ final class SettingsManager {
 
     func setMergesNextUpIntoContinueWatching(_ enabled: Bool) {
         updateInterface { $0.mergesNextUpIntoContinueWatching = enabled }
+    }
+
+    func setCombinesRecentlyAddedEpisodes(_ enabled: Bool) {
+        settings.interface.combinesRecentlyAddedEpisodes = enabled
+        persist()
+    }
+
+    func setHidesWatchedRecentlyAddedEpisodes(_ enabled: Bool) {
+        settings.interface.hidesWatchedRecentlyAddedEpisodes = enabled
+        persist()
     }
 
     func setHomeHero(_ source: HomeHeroSource) {
