@@ -14,6 +14,8 @@ struct MediaDetailView: View {
     @State private var contextualEpisodeID: String?
     @State private var hasHandledInitialEpisodePosition = false
     @State private var hasUserSelectedSeason = false
+    @State private var lastFocusedEpisodeID: String?
+    @State private var hasBrowsedEpisodes = false
     @State private var isShowingSubtitleSearch = false
     @State private var fileInfoMedia: MediaItem?
     @State private var expandedSummaryMedia: MediaItem?
@@ -134,6 +136,8 @@ struct MediaDetailView: View {
             guard !isPresenting else { return }
             hasHandledInitialEpisodePosition = false
             hasUserSelectedSeason = false
+            lastFocusedEpisodeID = nil
+            hasBrowsedEpisodes = false
             Task { await bindableViewModel.reloadAfterPlayback() }
         }
         .onChange(of: scenePhase) { _, newValue in
@@ -605,6 +609,11 @@ struct MediaDetailView: View {
                                 },
                                 isOnDeck: viewModel.onDeckItem?.id == episode.id,
                                 onFocus: {
+                                    // Focus coming back to the played episode after the player is not browsing.
+                                    if let lastFocusedEpisodeID, lastFocusedEpisodeID != episode.id {
+                                        hasBrowsedEpisodes = true
+                                    }
+                                    lastFocusedEpisodeID = episode.id
                                     focusModel.settle {
                                         contextualEpisodeID = episode.id
                                         focusedMedia = episode
@@ -647,8 +656,10 @@ struct MediaDetailView: View {
 
     @MainActor
     private func positionOnDeckEpisodeIfNeeded(using scrollProxy: ScrollViewProxy) async {
-        // Waits for the whole load, since the next episode is resolved after the episodes are shown.
-        guard !hasHandledInitialEpisodePosition, !hasUserSelectedSeason, !viewModel.isLoading else { return }
+        // Waits for the whole load, since the next episode is resolved after the episodes are shown. By then the user
+        // may already be browsing the episodes, and scrolling away from the focused card would yank the rail back.
+        guard !hasHandledInitialEpisodePosition, !hasUserSelectedSeason, !hasBrowsedEpisodes, !viewModel.isLoading
+        else { return }
         hasHandledInitialEpisodePosition = true
 
         guard let primaryEpisodeID = viewModel.primaryActionItem?.id,
@@ -656,7 +667,8 @@ struct MediaDetailView: View {
 
         await Task.yield()
 
-        guard !Task.isCancelled, !hasUserSelectedSeason, viewModel.primaryActionItem?.id == primaryEpisodeID,
+        guard !Task.isCancelled, !hasUserSelectedSeason, !hasBrowsedEpisodes,
+              viewModel.primaryActionItem?.id == primaryEpisodeID,
               viewModel.episodes.contains(where: { $0.id == primaryEpisodeID }) else { return }
 
         scrollProxy.scrollTo(primaryEpisodeID, anchor: .leading)
