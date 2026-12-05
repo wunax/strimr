@@ -331,7 +331,7 @@ struct SettingsPicker<Value: Hashable>: View {
                 SettingsOptionsView(selection: $selection, options: options, optionTitle: optionTitle)
             }
         } label: {
-            HStack(spacing: 20) {
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
                 SettingsRowLabel(title, description: description)
                 Spacer(minLength: 16)
                 optionTitle(selection)

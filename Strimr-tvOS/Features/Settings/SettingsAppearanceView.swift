@@ -32,6 +32,19 @@ struct SettingsAppearanceView: View {
                     )
                 }
                 .settingsFocus("settings.interface.cardLabels")
+
+                Toggle(
+                    isOn: Binding(
+                        get: { settingsManager.interface.showsWatchStatusBadges },
+                        set: { settingsManager.setShowsWatchStatusBadges($0) },
+                    ),
+                ) {
+                    SettingsRowLabel(
+                        "settings.interface.watchStatusBadges",
+                        description: "settings.interface.watchStatusBadges.footer",
+                    )
+                }
+                .settingsFocus("settings.interface.watchStatusBadges")
             }
 
             Section {
