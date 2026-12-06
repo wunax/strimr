@@ -152,6 +152,13 @@ final class ProfileStore {
         state.plexHomeUsers[accountID] ?? []
     }
 
+    /// Home profiles of the account that no other Plex account in `accounts` exposes, so they go with the account.
+    func homeProfileIDsLost(removing accountID: String, accounts: [MediaAccount]) -> [String] {
+        let kept = Set(profiles(accounts: accounts.filter { $0.id != accountID }).map(\.id))
+        return plexHomeUsers(accountID: accountID).map { PlexHomeProfile.id(userUUID: $0.uuid) }
+            .filter { !kept.contains($0) }
+    }
+
     // MARK: - Links
 
     func links(for profile: StrimrProfile) -> [ProfileLink] {
