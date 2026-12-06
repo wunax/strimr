@@ -560,7 +560,6 @@ final class SessionManager {
         }
         profileStore.deleteLocalProfile(id: profileID)
         removeSettings(ofProfiles: [profileID])
-        ProfileAvatarCache.shared.remove(profileID: profileID)
         if activeProfile?.id == profileID {
             registry.deactivate()
             activeProfile = nil
@@ -573,6 +572,10 @@ final class SessionManager {
             settingsManager.removeSettings(profileID: profileID)
             favoritesStore.removeProfile(profileID)
             TrackerCoordinator.shared.removeProfile(profileID)
+        }
+        // A Home user that another Plex account still lists keeps its profile, so its avatar stays cached.
+        for profileID in profileStore.profileIDsGone(profileIDs, accounts: accountStore.accounts) {
+            ProfileAvatarCache.shared.remove(profileID: profileID)
         }
     }
 
@@ -594,8 +597,6 @@ final class SessionManager {
             .flatMap { self.servers(ofAccount: $0.id).keys })
         let homeUsers = profileStore.plexHomeUsers(accountID: accountID)
         let removedHomeProfiles = homeUsers.map { PlexHomeProfile.id(userUUID: $0.uuid) }
-        // A Home user another Plex account still lists stays a profile, so its avatar stays cached.
-        let lostHomeProfiles = profileStore.homeProfileIDsLost(removing: accountID, accounts: accountStore.accounts)
         let wasActiveProfileAffected = activeProfile.map { profile in
             removedHomeProfiles.contains(profile.id) || profileStore.links(for: profile)
                 .contains { $0.accountID == accountID }
@@ -613,9 +614,6 @@ final class SessionManager {
         }
         settingsManager.removeSettings(of: servers.subtracting(otherServers))
         removeSettings(ofProfiles: removedHomeProfiles)
-        for profileID in lostHomeProfiles {
-            ProfileAvatarCache.shared.remove(profileID: profileID)
-        }
 
         guard wasActiveProfileAffected, let activeProfile else { return }
         if !removedHomeProfiles.contains(activeProfile.id), profileStore.hasLinks(activeProfile) {
