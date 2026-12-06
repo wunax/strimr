@@ -57,4 +57,17 @@ struct PlexPagination {
             "X-Plex-Container-Size": String(size),
         ]
     }
+
+    static func allPages(
+        size: Int = 200,
+        _ fetch: (PlexPagination) async throws -> PlexItemMediaContainer,
+    ) async throws -> [PlexItem] {
+        var items: [PlexItem] = []
+        while true {
+            let container = try await fetch(PlexPagination(start: items.count, size: size)).mediaContainer
+            let page = container.metadata ?? []
+            items.append(contentsOf: page)
+            guard !page.isEmpty, items.count < container.totalSize ?? 0 else { return items }
+        }
+    }
 }

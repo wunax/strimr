@@ -37,6 +37,8 @@ struct LiveTVPlayerStatusRow: View {
         let lastChannel: LiveTVChannel?
         let onShowChannels: () -> Void
         let onLastChannel: () -> Void
+        let recording: LiveTVPlayerRecordingState?
+        let onRecordingAction: (LiveTVRecordingAction) -> Void
     #endif
 
     private var isLive: Bool {
@@ -46,6 +48,11 @@ struct LiveTVPlayerStatusRow: View {
     var body: some View {
         HStack(spacing: 12) {
             LiveTVLiveBadge(behindLiveSeconds: behindLiveSeconds, isAtLiveEdge: isAtLiveEdge)
+            #if !os(tvOS)
+                if recording?.isRecording == true {
+                    LiveTVRecordingBadge()
+                }
+            #endif
             Spacer(minLength: 0)
             if !isLive {
                 Button("livetv.player.goLive", systemImage: "dot.radiowaves.left.and.right", action: onGoLive)
@@ -54,6 +61,10 @@ struct LiveTVPlayerStatusRow: View {
             #if !os(tvOS)
                 if lastChannel != nil {
                     Button("livetv.player.lastChannel", systemImage: "arrow.uturn.backward", action: onLastChannel)
+                        .actionButtonStyle(.secondary)
+                }
+                if let recording, !recording.actions.isEmpty {
+                    LiveTVPlayerRecordButton(state: recording, onAction: onRecordingAction)
                         .actionButtonStyle(.secondary)
                 }
                 Button("livetv.player.channels", systemImage: "list.bullet.rectangle", action: onShowChannels)

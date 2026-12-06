@@ -54,7 +54,7 @@ struct LiveTVChannelListView: View {
                 .frame(width: 64, height: 40)
             VStack(alignment: .leading, spacing: 4) {
                 if let current = store.currentProgram(on: channel.identity, at: now) {
-                    Text(current.title)
+                    Text(current.showTitle)
                         .font(.rowTitle)
                         .foregroundStyle(.textPrimary)
                         .lineLimit(1)
@@ -68,7 +68,7 @@ struct LiveTVChannelListView: View {
                 }
                 if let next = store.nextProgram(on: channel.identity, after: now) {
                     Text(
-                        "livetv.guide.next \(next.startDate.formatted(date: .omitted, time: .shortened)) \(next.title)",
+                        "livetv.guide.next \(next.startDate.formatted(date: .omitted, time: .shortened)) \(next.showTitle)",
                     )
                     .font(.cardMetadata)
                     .foregroundStyle(.textSecondary)
@@ -113,7 +113,7 @@ struct LiveTVChannelScheduleView: View {
                                 .foregroundStyle(program.isCurrentlyAiring ? Color.liveIndicator : .secondary)
                                 .frame(width: 56, alignment: .leading)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(program.title)
+                                Text(program.showTitle)
                                     .font(.rowTitle)
                                 if let episode = program.episodeLabel {
                                     Text(episode)

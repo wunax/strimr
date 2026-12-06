@@ -78,6 +78,21 @@ enum HomeHeroSource: String, Codable, CaseIterable, Hashable {
     }
 }
 
+/// How much room heroes leave above the rows below them, on tvOS.
+enum HeroSize: String, Codable, CaseIterable, Hashable {
+    case standard
+    case compact
+
+    var title: String {
+        switch self {
+        case .standard:
+            String(localized: "settings.interface.heroSize.standard")
+        case .compact:
+            String(localized: "settings.interface.heroSize.compact")
+        }
+    }
+}
+
 enum StartupScreen: String, Codable, CaseIterable, Hashable {
     case home
     /// Kept as `discover` from when the tab showed Seerr only.
@@ -660,6 +675,7 @@ struct InterfaceSettings: Codable, Equatable {
     var mergesNextUpIntoContinueWatching = false
     var homeHero = HomeHeroSource.discover
     var homeHeroIncludesTrending = true
+    var heroSize = HeroSize.standard
     var tabBarPlacement = TabBarPlacement.top
     var startupScreen = StartupScreen.home
     var tintsLiveTVGuideCategories = true
@@ -732,6 +748,7 @@ struct InterfaceSettings: Codable, Equatable {
         ) ?? false
         homeHero = (try? container.decode(HomeHeroSource.self, forKey: .homeHero)) ?? .discover
         homeHeroIncludesTrending = try container.decodeIfPresent(Bool.self, forKey: .homeHeroIncludesTrending) ?? true
+        heroSize = (try? container.decode(HeroSize.self, forKey: .heroSize)) ?? .standard
         tabBarPlacement = (try? container.decode(TabBarPlacement.self, forKey: .tabBarPlacement)) ?? .top
         startupScreen = (try? container.decode(StartupScreen.self, forKey: .startupScreen)) ?? .home
         tintsLiveTVGuideCategories = (try? container.decodeIfPresent(
@@ -768,10 +785,47 @@ struct DownloadSettings: Codable, Equatable {
     }
 }
 
+extension InterfaceSettings {
+    /// Fields that stay common to every profile: already keyed by profile, legacy, or remembered state rather than
+    /// a preference. A profile's copy never holds them.
+    mutating func adoptSharedFields(from other: InterfaceSettings) {
+        homeRowsByProfile = other.homeRowsByProfile
+        librariesByProfile = other.librariesByProfile
+        hiddenLibraryIds = other.hiddenLibraryIds
+        navigationLibraryIds = other.navigationLibraryIds
+        homeRowsByScope = other.homeRowsByScope
+        libraryBrowseByKey = other.libraryBrowseByKey
+        liveTVSectionByServer = other.liveTVSectionByServer
+        liveTVChannelSortByServer = other.liveTVChannelSortByServer
+    }
+
+    func withoutSharedFields() -> InterfaceSettings {
+        var settings = self
+        settings.adoptSharedFields(from: InterfaceSettings())
+        return settings
+    }
+}
+
+/// Decodes to nil instead of throwing, so one unreadable entry does not take the rest of its collection with it.
+private struct LenientDecodable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
+struct ProfileSettings: Codable, Equatable {
+    var playback: PlaybackSettings
+    var interface: InterfaceSettings
+}
+
 struct AppSettings: Codable, Equatable {
     var playback = PlaybackSettings()
     var interface = InterfaceSettings()
     var downloads = DownloadSettings()
+    /// A profile without an entry reads the common values above.
+    var profileSettings: [String: ProfileSettings] = [:]
 
     init() {}
 
@@ -780,5 +834,9 @@ struct AppSettings: Codable, Equatable {
         playback = try container.decodeIfPresent(PlaybackSettings.self, forKey: .playback) ?? PlaybackSettings()
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
         downloads = try container.decodeIfPresent(DownloadSettings.self, forKey: .downloads) ?? DownloadSettings()
+        profileSettings = (try? container.decodeIfPresent(
+            [String: LenientDecodable<ProfileSettings>].self,
+            forKey: .profileSettings,
+        ))?.compactMapValues(\.value) ?? [:]
     }
 }

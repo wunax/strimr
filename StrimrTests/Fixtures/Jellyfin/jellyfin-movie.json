@@ -19,6 +19,8 @@
     "PlaybackPositionTicks": 6000000000,
     "PlayCount": 0,
     "IsFavorite": true,
+    "Rating": 8,
+    "Likes": true,
     "LastPlayedDate": "2026-03-14T20:15:30.1234567Z"
   }
 }

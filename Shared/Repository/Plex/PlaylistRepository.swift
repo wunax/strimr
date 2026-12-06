@@ -72,14 +72,14 @@ final class PlaylistRepository {
     }
 
     func getAllPlaylists(sectionId: Int) async throws -> [PlexItem] {
-        try await allPages { pagination in
+        try await PlexPagination.allPages { pagination in
             try await getPlaylists(sectionId: sectionId, pagination: pagination)
         }
     }
 
     /// Every playlist of the user, across libraries.
     func getAllPlaylists(playlistType: String, smart: Bool?) async throws -> [PlexItem] {
-        try await allPages { pagination in
+        try await PlexPagination.allPages { pagination in
             try await network.request(
                 path: "/playlists",
                 queryItems: [
@@ -92,7 +92,7 @@ final class PlaylistRepository {
     }
 
     func getAllPlaylistItems(ratingKey: String) async throws -> [PlexItem] {
-        try await allPages { pagination in
+        try await PlexPagination.allPages { pagination in
             try await getPlaylistItems(ratingKey: ratingKey, pagination: pagination)
         }
     }
@@ -153,17 +153,5 @@ final class PlaylistRepository {
 
     private func metadataURI(for ratingKey: String) -> String {
         "server://\(serverIdentifier)/com.plexapp.plugins.library/library/metadata/\(ratingKey)"
-    }
-
-    private func allPages(
-        _ fetch: (PlexPagination) async throws -> PlexItemMediaContainer,
-    ) async throws -> [PlexItem] {
-        var items: [PlexItem] = []
-        while true {
-            let container = try await fetch(PlexPagination(start: items.count, size: 200)).mediaContainer
-            let page = container.metadata ?? []
-            items.append(contentsOf: page)
-            guard !page.isEmpty, items.count < container.totalSize ?? 0 else { return items }
-        }
     }
 }

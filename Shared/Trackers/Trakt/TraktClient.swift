@@ -21,7 +21,7 @@ nonisolated enum TraktAPI {
         var ids: [String: Any] = [:]
         ids["imdb"] = item.ids.imdb
         ids["tmdb"] = item.ids.tmdb.flatMap(Int.init)
-        if item.kind == .episode {
+        if item.kind != .movie {
             ids["tvdb"] = item.ids.tvdb.flatMap(Int.init)
         }
         return ids.isEmpty ? nil : ["ids": ids]
@@ -196,6 +196,17 @@ final class TraktClient: TrackerClient {
         let entries = items.map { TrackerHistoryEntry(item: $0, watchedAt: nil) }
         guard let body = TrackerRequestBody.history(entries, media: TraktAPI.media) else { return }
         try await post(path: "sync/history/remove", body: body)
+    }
+
+    func addRatings(_ entries: [TrackerRatingEntry]) async throws {
+        guard let body = TrackerRequestBody.ratings(entries.map { ($0.item, $0.rating) }, media: TraktAPI.media)
+        else { return }
+        try await post(path: "sync/ratings", body: body)
+    }
+
+    func removeRatings(_ items: [TrackerItem]) async throws {
+        guard let body = TrackerRequestBody.ratings(items.map { ($0, nil) }, media: TraktAPI.media) else { return }
+        try await post(path: "sync/ratings/remove", body: body)
     }
 
     func revoke() async {

@@ -49,6 +49,19 @@ struct MediaItemMappingTests {
         #expect(show.logoPath == nil)
     }
 
+    @Test func `plex episode and season clear logo is the series logo`() throws {
+        let items = try Fixtures.decode(PlexItemMediaContainer.self, from: "plex-metadata-logo")
+            .mediaContainer.metadata ?? []
+        let season = MediaItem(plexItem: items[2], server: server)
+        let episode = MediaItem(plexItem: items[3], server: server)
+
+        for item in [season, episode] {
+            #expect(item.logoPath == nil)
+            #expect(item.grandparentLogoPath == "/library/metadata/300/clearLogo/1700000000")
+            #expect(item.preferredLogoPath == item.grandparentLogoPath)
+        }
+    }
+
     @Test func `plex episodes in hubs carry no series logo`() throws {
         let hub = try #require(
             Fixtures.decode(PlexHubMediaContainer.self, from: "plex-continue-watching").mediaContainer.hub?.first,

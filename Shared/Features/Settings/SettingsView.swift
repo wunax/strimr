@@ -11,6 +11,12 @@ struct SettingsView: View {
             .navigationTitle("settings.title")
     }
 
+    /// Only worth naming when another profile could have different settings.
+    private var profileName: String? {
+        guard sessionManager.profiles.count > 1 else { return nil }
+        return sessionManager.activeProfile?.name
+    }
+
     private var settingsList: some View {
         List {
             if let profile = sessionManager.activeProfile, profile.isChild {
@@ -71,8 +77,14 @@ struct SettingsView: View {
                 } label: {
                     Label("settings.interface.title", systemImage: "rectangle.grid.2x2")
                 }
+            } footer: {
+                if let profileName {
+                    Text("settings.profileScope.footer \(profileName)")
+                }
+            }
 
-                #if os(macOS)
+            #if os(macOS)
+                Section {
                     NavigationLink {
                         SettingsDownloadsView()
                     } label: {
@@ -88,8 +100,8 @@ struct SettingsView: View {
                     } label: {
                         Label("settings.integrations.title", systemImage: "square.stack.3d.up")
                     }
-                #endif
-            }
+                }
+            #endif
 
             #if os(iOS)
                 Section("settings.downloads.title") {

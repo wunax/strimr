@@ -237,7 +237,7 @@ struct MainTabView: View {
         case .liveTV:
             Label("livetv.title", systemImage: "tv")
         case .favorites:
-            Label("tabs.favorites", systemImage: "star.fill")
+            Label("tabs.favorites", systemImage: "heart.fill")
         case let .libraryDetail(identity):
             if let library = libraryStore.library(identity) {
                 Label(library.title, systemImage: library.iconName)
@@ -453,7 +453,7 @@ struct MainTabView: View {
     private func routeContent(_ route: MainCoordinator.Route, services: MediaServices) -> some View {
         let playbackLauncher = PlaybackLauncher(services: services, coordinator: coordinator)
         switch route {
-        case let .mediaDetail(media):
+        case let .mediaDetail(media, _):
             MediaDetailView(
                 viewModel: MediaDetailViewModel(
                     media: media,

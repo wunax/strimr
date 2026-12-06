@@ -45,7 +45,7 @@ struct FavoritesView: View {
                           !FavoriteCategory.allCases.contains(where: { !viewModel.items(for: $0).isEmpty })
                 {
                     VStack(spacing: 8) {
-                        Image(systemName: "star")
+                        Image(systemName: "heart")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
                         Text("favorites.empty.title")

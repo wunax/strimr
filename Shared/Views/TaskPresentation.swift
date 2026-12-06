@@ -150,6 +150,58 @@ struct TaskModalNavigationView<Content: View>: View {
     }
 }
 
+/// A form picker for task modals. Form pickers push a page, which needs a navigation stack that tvOS modals do not
+/// have, and the tvOS menu style drops the label: tvOS gets a row with the label and value that opens the choices.
+struct TaskModalPicker<Value: Hashable, Label: View>: View {
+    @Binding var selection: Value
+    let choices: [(value: Value, title: String)]
+    @ViewBuilder var label: () -> Label
+
+    var body: some View {
+        #if os(tvOS)
+            Menu {
+                Picker(selection: $selection) {
+                    options
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.inline)
+            } label: {
+                LabeledContent {
+                    Text(verbatim: choices.first { $0.value == selection }?.title ?? "")
+                } label: {
+                    label()
+                }
+            }
+            // The menu draws its own focusable background; the form row's would show around it.
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        #else
+            Picker(selection: $selection) {
+                options
+            } label: {
+                label()
+            }
+        #endif
+    }
+
+    private var options: some View {
+        ForEach(choices.indices, id: \.self) { index in
+            Text(verbatim: choices[index].title).tag(choices[index].value)
+        }
+    }
+}
+
+extension TaskModalPicker where Label == Text {
+    init(_ title: LocalizedStringKey, selection: Binding<Value>, choices: [(value: Value, title: String)]) {
+        self.init(selection: selection, choices: choices) { Text(title) }
+    }
+
+    init(verbatim title: String, selection: Binding<Value>, choices: [(value: Value, title: String)]) {
+        self.init(selection: selection, choices: choices) { Text(verbatim: title) }
+    }
+}
+
 extension View {
     func taskModalTitle(_ title: LocalizedStringKey) -> some View {
         taskModalTitle(Text(title))

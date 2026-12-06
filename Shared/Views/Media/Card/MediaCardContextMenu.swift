@@ -4,6 +4,8 @@ import SwiftUI
 struct MediaCardActions {
     let play: (MediaItem, _ fromStart: Bool) -> Void
     let showMedia: (MediaItem) -> Void
+    /// Opens the item's own page, where `showMedia` opens an episode or season on its series page.
+    let showItem: (MediaItem) -> Void
 }
 
 extension EnvironmentValues {
@@ -12,6 +14,8 @@ extension EnvironmentValues {
     @Entry var mediaCardOffersDetails = false
     /// Set on the cards of the home's Continue Watching row, which can take their item off the row.
     @Entry var mediaCardIsInContinueWatching = false
+    /// Set on the season chips of a series page, whose series is the page itself.
+    @Entry var mediaCardHidesGoToSeries = false
     /// Reloads the rows or page holding the card once a menu action changed its item, which can move it out of
     /// Continue Watching or change its badge.
     @Entry var reloadAfterMediaCardAction: ((MediaItem) -> Void)?
@@ -24,6 +28,7 @@ extension View {
         registry: ServerRegistry,
         presenter: any PlaybackPresenting,
         showMedia: @escaping (MediaItem) -> Void,
+        showItem: ((MediaItem) -> Void)? = nil,
     ) -> some View {
         environment(\.mediaCardActions, MediaCardActions(
             play: { item, fromStart in
@@ -37,6 +42,7 @@ extension View {
                 }
             },
             showMedia: showMedia,
+            showItem: showItem ?? showMedia,
         ))
     }
 
@@ -51,6 +57,7 @@ private struct MediaCardContextMenu: ViewModifier {
     @Environment(\.mediaCardActions) private var actions
     @Environment(\.mediaCardOffersDetails) private var offersDetails
     @Environment(\.mediaCardIsInContinueWatching) private var isInContinueWatching
+    @Environment(\.mediaCardHidesGoToSeries) private var hidesGoToSeries
     @Environment(\.reloadAfterMediaCardAction) private var reload
     @Environment(\.reloadAfterPlaylistChange) private var reloadAfterPlaylistChange
     @Environment(ExploreSourceRegistry.self) private var exploreRegistry: ExploreSourceRegistry?
@@ -68,6 +75,7 @@ private struct MediaCardContextMenu: ViewModifier {
     @State private var isConfirmingPlaylistDeletion = false
     @State private var manageController = MediaManageController()
     @State private var watchlistChoices: [ExploreWatchlistOption]?
+    @State private var ratingEditor: RatingEditor?
 
     func body(content: Content) -> some View {
         if let item = media.playableItem, let services, let actions {
@@ -76,6 +84,7 @@ private struct MediaCardContextMenu: ViewModifier {
                     menu(for: item, services: services, actions: actions)
                 }
                 .addToPlaylistPresentation(media: $mediaToAddToPlaylist, services: services)
+                .ratingPresentation($ratingEditor)
                 .confirmationDialog(
                     "explore.watchlist.choose",
                     isPresented: Binding(
@@ -193,9 +202,10 @@ private struct MediaCardContextMenu: ViewModifier {
                 canDownload: canDownload(item, services: services),
                 canAddToPlaylist: isOnline(services),
                 offersDetails: offersDetails,
+                offersItemDetails: offersItemDetails,
                 isInContinueWatching: isInContinueWatching && isOnline(services),
                 canManage: isOnline(services),
-            ),
+            ).filter { ($0 != .rate || isOnline(services)) && ($0 != .goToSeries || !hidesGoToSeries) },
             id: \.self,
         ) { action in
             if action == .manage {
@@ -223,6 +233,15 @@ private struct MediaCardContextMenu: ViewModifier {
 
         #if !os(tvOS)
             CopyDeepLinkButton(media: item)
+        #endif
+    }
+
+    /// tvOS opens episodes and seasons on their series page, so their own page is only reached from the menu.
+    private var offersItemDetails: Bool {
+        #if os(tvOS)
+            true
+        #else
+            false
         #endif
     }
 
@@ -304,7 +323,7 @@ private struct MediaCardContextMenu: ViewModifier {
     ) {
         switch action {
         case .showDetails:
-            actions.showMedia(item)
+            actions.showItem(item)
         case .play, .resume:
             actions.play(item, false)
         case .playFromStart:
@@ -317,10 +336,14 @@ private struct MediaCardContextMenu: ViewModifier {
             run(failureTitle: "media.detail.favorite.error.title", for: item) {
                 await quickActions.setFavorite(action == .addFavorite, for: item)
             }
+        case .rate:
+            rate(item, quickActions: quickActions)
         case .goToSeries:
-            show(id: item.type == .season ? item.parentRatingKey : item.grandparentRatingKey, services, actions)
+            show(id: item.type == .season ? item.parentRatingKey : item.grandparentRatingKey, services) {
+                actions.showMedia($0)
+            }
         case .goToSeason:
-            show(id: item.parentRatingKey, services, actions)
+            show(id: item.parentRatingKey, services) { actions.showItem($0) }
         case .addToPlaylist:
             mediaToAddToPlaylist = item
         case .download:
@@ -358,13 +381,34 @@ private struct MediaCardContextMenu: ViewModifier {
         }
     }
 
-    private func show(id: String?, _ services: MediaServices, _ actions: MediaCardActions) {
+    /// The card shows no rating, so the control alone shows each change; the page holding the card reloads after it.
+    private func rate(_ item: MediaItem, quickActions: MediaQuickActions) {
+        ratingEditor = RatingEditor(item: item, rating: item.watchState.userRating) { rating in
+            switch await quickActions.setRating(rating, for: item) {
+            case .succeeded:
+                successCount += 1
+                reload?(item)
+                return true
+            case .failed:
+                failure = Toast(
+                    style: .failure,
+                    title: String(localized: "media.rating.error.title"),
+                    message: String(localized: "media.rating.error.message"),
+                )
+                return false
+            case .cancelled:
+                return false
+            }
+        }
+    }
+
+    private func show(id: String?, _ services: MediaServices, _ open: @escaping (MediaItem) -> Void) {
         guard let id, !isPerforming else { return }
         isPerforming = true
         Task {
             defer { isPerforming = false }
             do {
-                try await actions.showMedia(services.detail.mediaItem(id: id))
+                try await open(services.detail.mediaItem(id: id))
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
                 ErrorReporter.capture(error)

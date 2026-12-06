@@ -74,17 +74,23 @@ struct MediaHeroContentView: View {
     var namesStandardEdition = false
     /// Small label set right above the logo, such as why the home features the item.
     var eyebrow: String?
+    /// The user's own rating of the item, shown beside the public ones.
+    var userRating: ((MediaItem) -> UserRating?)?
+    /// Drops summary lines, down to none, when the height the hero is given cannot hold them all.
+    var fitsSummaryToHeight = false
 
     var body: some View {
         HeroContentTransitionView(item: media) { media in
             MediaHeroDetailsView(
                 media: media,
+                userRating: userRating?(media),
                 eyebrow: eyebrow,
                 logoPath: media.preferredLogoPath ?? fallbackLogoPath,
                 badges: badges ?? media.playbackResolutionLabel.map { [$0] } ?? [],
                 onExpandSummary: onExpandSummary,
                 reservedLines: reservedLines,
                 namesStandardEdition: namesStandardEdition,
+                fitsSummaryToHeight: fitsSummaryToHeight,
             )
         }
     }
@@ -101,12 +107,14 @@ struct HeroLines: OptionSet {
 private struct MediaHeroDetailsView: View {
     @Environment(SettingsManager.self) private var settingsManager
     let media: MediaItem
+    let userRating: UserRating?
     let eyebrow: String?
     let logoPath: String?
     let badges: [String]
     let onExpandSummary: ((MediaItem) -> Void)?
     let reservedLines: HeroLines
     let namesStandardEdition: Bool
+    let fitsSummaryToHeight: Bool
     private let summaryLineLimit = 3
 
     var body: some View {
@@ -175,8 +183,12 @@ private struct MediaHeroDetailsView: View {
             .hidden()
     }
 
-    @ViewBuilder
     private var summary: some View {
+        HeightFittingLines(lineLimit: summaryLineLimit, isEnabled: fitsSummaryToHeight) { summary(lineLimit: $0) }
+    }
+
+    @ViewBuilder
+    private func summary(lineLimit summaryLineLimit: Int) -> some View {
         if media.shouldHideSpoilerSummary(at: settingsManager.interface.spoilerProtection) {
             Label("media.spoilerProtection.summaryHidden", systemImage: "eye.slash")
                 .font(.bodyText)
@@ -208,10 +220,13 @@ private struct MediaHeroDetailsView: View {
 
     @ViewBuilder
     private var ratingsLine: some View {
-        if !media.ratings.isEmpty {
+        if !media.ratings.isEmpty || userRating != nil {
             HStack(spacing: 16) {
                 ForEach(Array(media.ratings.enumerated()), id: \.offset) { _, rating in
                     MediaRatingLabel(rating: rating)
+                }
+                if let userRating {
+                    UserRatingLabel(rating: userRating)
                 }
             }
             .font(.facts)

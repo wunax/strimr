@@ -59,6 +59,7 @@ final class MediaServices {
     let artwork: any MediaArtworkService
     let detail: any MediaDetailService
     let favorites: any MediaFavoritesService
+    let ratings: any MediaRatingService
     let playlists: any MediaPlaylistService
     let playback: any MediaPlaybackService
     let liveTV: any MediaLiveTVService
@@ -75,7 +76,7 @@ final class MediaServices {
 
     /// Bumped after any playlist change, so screens listing playlists reload.
     private(set) var playlistsRevision = 0
-    /// Bumped after a watched, progress or favorite change made from the app, so the home reloads this server.
+    /// Bumped after a watched, progress, favorite or rating change made from the app, so the home reloads this server.
     private(set) var watchStateRevision = 0
     /// Bumped after a media was changed on the server from the app (refreshed, analyzed), so screens showing it reload.
     private(set) var mediaRevision = 0
@@ -150,6 +151,7 @@ final class MediaServices {
         liveTV: any MediaLiveTVService,
         downloads: any MediaDownloadService,
         authorization: any MediaAuthorizationService,
+        ratings: (any MediaRatingService)? = nil,
         management: (any MediaManagementService)? = nil,
         trackSelectionCoordinator: TrackSelectionCoordinator? = nil,
         trackSelectionAccountIdentifier: String? = nil,
@@ -165,6 +167,7 @@ final class MediaServices {
         self.artwork = artwork
         self.detail = detail
         self.favorites = favorites
+        self.ratings = ratings ?? UnsupportedMediaRatingService()
         self.playlists = playlists
         self.playback = playback
         self.liveTV = liveTV

@@ -22,11 +22,10 @@ struct HomeView: View {
     @State private var autoAdvanceStartedAt: Date?
     @State private var isZoomedIn = false
     @FocusState private var focusedHeroButton: HomeHeroButton?
-    @FocusState private var focusedRowID: String?
+    @State private var rowSnapping = RowSnapping()
 
     private static let autoAdvanceInterval: Duration = .seconds(8)
     private static let showcaseRowsTop: CGFloat = 0.85
-    private static let browsingRowsTop: CGFloat = 0.40
 
     init(
         viewModel: HomeViewModel,
@@ -149,7 +148,12 @@ struct HomeView: View {
                         .frame(height: rowsTop(in: proxy, isShowcase: true) - Self.actionsHeight)
                         .transition(.opacity.combined(with: .offset(y: -40)))
                     } else if let media = displayedHeroMedia {
-                        MediaHeroContentView(media: media)
+                        MediaHeroContentView(media: media, fitsSummaryToHeight: true)
+                            // Stops above the rows, which rise for tall posters.
+                            .frame(
+                                maxHeight: rowsTop(in: proxy, isShowcase: false) - LayoutMetrics.heroRowsGap,
+                                alignment: .top,
+                            )
                             .transition(.opacity)
                     }
                 }
@@ -164,7 +168,7 @@ struct HomeView: View {
                 // The section stops at the rows: after the padding it would cover the hero's buttons and take
                 // every move towards them.
                 homeContent
-                    .frame(height: proxy.size.height * 0.60)
+                    .frame(height: rowsHeight(in: proxy))
                     .focusSection()
                     .padding(.top, rowsTop(in: proxy, isShowcase: isShowcase))
             }
@@ -187,7 +191,23 @@ struct HomeView: View {
     private static let actionsHeight: CGFloat = 150
 
     private func rowsTop(in proxy: GeometryProxy, isShowcase: Bool) -> CGFloat {
-        proxy.size.height * (isShowcase ? Self.showcaseRowsTop : Self.browsingRowsTop)
+        let posterScale = settingsManager.interface.posterSize.scale
+        guard isShowcase else {
+            return LayoutMetrics.heroRowsTop(
+                screenHeight: proxy.size.height,
+                posterScale: posterScale,
+                heroSize: settingsManager.interface.heroSize,
+            )
+        }
+        // The focus engine ignores cards too far below the screen, so moving down from the hero would go nowhere.
+        let firstLayout: MediaCarousel.Layout = viewModel.rows.first?.style == .landscape ? .landscape : .portrait
+        return proxy.size.height * Self.showcaseRowsTop
+            - LayoutMetrics.cardGrowth(for: firstLayout, posterScale: posterScale)
+    }
+
+    /// Stops at the bottom safe area: the focus engine skips cards past it.
+    private func rowsHeight(in proxy: GeometryProxy) -> CGFloat {
+        proxy.size.height - rowsTop(in: proxy, isShowcase: false)
     }
 
     /// Kept in the hierarchy while browsing, transparent, so moving up from the first row comes back to the hero.
@@ -326,8 +346,7 @@ struct HomeView: View {
                         onViewAll: coordinator.showHubDetail,
                         onSelectMedia: onSelectMedia,
                     )
-                    .id(row.id)
-                    .focused($focusedRowID, equals: row.id)
+                    .snappingRow(row.id, in: rowSnapping)
                 }
 
                 if viewModel.isLoading, !viewModel.hasContent {
@@ -342,9 +361,14 @@ struct HomeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .rowSnappingContent()
             .padding(.trailing, LayoutMetrics.pageMargin)
+
+            // Room below the last rows, so they can scroll up to the top too instead of stopping where content ends.
+            Color.clear
+                .containerRelativeFrame(.vertical)
         }
-        .scrollsFocusedRowToTop(focusedRowID)
+        .snapsToRows(rowSnapping)
     }
 
     @ViewBuilder

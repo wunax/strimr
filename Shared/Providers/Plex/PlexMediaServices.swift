@@ -390,8 +390,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
 
     func collections(in library: Library) async throws -> [CollectionMediaItem] {
         guard let sectionID = library.sectionId else { return [] }
-        let response = try await SectionRepository(context: context).getSectionCollections(sectionId: sectionID)
-        return (response.mediaContainer.metadata ?? []).map { CollectionMediaItem(plexItem: $0, server: server) }
+        let repository = try SectionRepository(context: context)
+        return try await PlexPagination.allPages { pagination in
+            try await repository.getSectionCollections(sectionId: sectionID, pagination: pagination)
+        }
+        .map { CollectionMediaItem(plexItem: $0, server: server) }
     }
 
     func playlists(in library: Library) async throws -> [PlaylistMediaItem] {
@@ -709,7 +712,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
                 allLeaves: specialsOrder == .airDate,
                 startingRatingKey: media.id,
             )
-            return playbackQueue(from: response, shuffle: false)
+            return playbackQueue(from: response, shuffle: false, airDateOrder: specialsOrder == .airDate)
         }
         if media.type == .series, !shuffle, specialsOrder == .airDate {
             let metadata = try await MetadataRepository(context: context).getMetadata(
@@ -725,7 +728,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             }
             // Nothing on deck: the leaves queue starts at the first episode aired.
             let response = try await repository.createQueue(for: media.id, itemType: .show, allLeaves: true)
-            return playbackQueue(from: response, shuffle: false)
+            return playbackQueue(from: response, shuffle: false, airDateOrder: true, startsAtFirstItem: true)
         }
         let response = try await repository.createQueue(
             for: media.id,
@@ -744,8 +747,14 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         return playbackQueue(from: response, shuffle: false)
     }
 
-    private func playbackQueue(from response: PlexPlayQueueResponse, shuffle: Bool) -> PlaybackQueue {
-        let queueItems = response.mediaContainer.metadata ?? []
+    private func playbackQueue(
+        from response: PlexPlayQueueResponse,
+        shuffle: Bool,
+        airDateOrder: Bool = false,
+        startsAtFirstItem: Bool = false,
+    ) -> PlaybackQueue {
+        let serverItems = response.mediaContainer.metadata ?? []
+        let queueItems = airDateOrder ? Self.airDateOrdered(serverItems) : serverItems
         // A playlist can list the same item twice; progress reports go to its first occurrence.
         queueItemIDs = Dictionary(
             queueItems.compactMap { item in item.playQueueItemID.map { (item.ratingKey, $0) } },
@@ -762,12 +771,31 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             ?? queueItems.first(where: {
                 $0.playQueueItemID == response.mediaContainer.playQueueSelectedItemID
             })?.ratingKey
+        let currentIndex = startsAtFirstItem ? 0 : items.firstIndex(where: { $0.media.id == selectedRatingKey }) ?? 0
         return PlaybackQueue(
             id: UUID(),
             items: items,
-            currentIndex: items.firstIndex(where: { $0.media.id == selectedRatingKey }) ?? 0,
+            currentIndex: currentIndex,
             isShuffled: shuffle,
         )
+    }
+
+    /// The server orders a leaves queue by air date alone and plays a special before an episode aired the same day.
+    /// Plex gives no air time to tell them apart, so each day plays its episodes first, then its specials, both in
+    /// the server's order.
+    static func airDateOrdered(_ items: [PlexItem]) -> [PlexItem] {
+        var ordered: [PlexItem] = []
+        ordered.reserveCapacity(items.count)
+        var start = items.startIndex
+        while start < items.endIndex {
+            let day = items[start].originallyAvailableAt
+            let end = items[start...].firstIndex { $0.originallyAvailableAt != day } ?? items.endIndex
+            let sameDay = items[start ..< end]
+            ordered += sameDay.filter { $0.parentIndex != 0 }
+            ordered += sameDay.filter { $0.parentIndex == 0 }
+            start = end
+        }
+        return ordered
     }
 
     func queue(
@@ -1691,6 +1719,7 @@ enum PlexMediaServicesFactory {
             liveTV: parental?.liveTV ?? liveTV,
             downloads: parental?.downloads ?? adapter,
             authorization: parental?.authorization ?? adapter,
+            ratings: PlexRatingService(context: context),
             management: parental == nil ? PlexManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: userID,

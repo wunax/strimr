@@ -194,6 +194,34 @@ enum LayoutMetrics {
     }
 }
 
+#if os(tvOS)
+    extension LayoutMetrics {
+        /// Room between a hero and the rows below it.
+        static let heroRowsGap: CGFloat = 24
+
+        /// Room for the logo, an episode title and the facts line, with the gap below them.
+        static let heroRowsMinTop: CGFloat = 240
+
+        /// Where rows start below a hero. Rows of tall posters rise so a whole row still fits above the bottom safe
+        /// area, where the focus engine skips cards. A compact hero never pushes the rows below the standard one.
+        static func heroRowsTop(screenHeight: CGFloat, posterScale: CGFloat, heroSize: HeroSize) -> CGFloat {
+            let growth = cardGrowth(for: .portrait, posterScale: posterScale)
+            let standard = screenHeight * 0.40 - growth
+            switch heroSize {
+            case .standard:
+                return standard
+            case .compact:
+                return min(max(screenHeight * 0.30 - growth, heroRowsMinTop), standard)
+            }
+        }
+
+        /// How much taller cards are than at the medium poster size.
+        static func cardGrowth(for layout: MediaCarousel.Layout, posterScale: CGFloat) -> CGFloat {
+            baseCardHeight(for: layout, sizeClass: nil) * max(posterScale - 1, 0)
+        }
+    }
+#endif
+
 /// Sizes of the Live TV guide grid.
 enum LiveTVGuideMetrics {
     static var pointsPerMinute: CGFloat {

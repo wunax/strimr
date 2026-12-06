@@ -62,6 +62,7 @@ final class TrackerCoordinator {
     @ObservationIgnored private let resolver = TrackerItemResolver()
     @ObservationIgnored private var bindings: [TrackerService: TrackerBinding] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
+    @ObservationIgnored private var lastRating: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherFlush = false
 
     init(
@@ -171,6 +172,27 @@ final class TrackerCoordinator {
         updateSettings(service) { $0.isEnabled = isEnabled }
         if isEnabled {
             flushQueue()
+        }
+    }
+
+    /// Turning it off drops the ratings still waiting for this service; those already sent stay on it.
+    func setSendsRatings(_ sendsRatings: Bool, for service: TrackerService) {
+        updateSettings(service) { $0.sendsRatings = sendsRatings }
+        if !sendsRatings, let activeProfileID {
+            queue.removeRatings(profileID: activeProfileID, service: service)
+        }
+    }
+
+    private func acceptsRatings(_ binding: TrackerBinding) -> Bool {
+        binding.isActive && bindings[binding.service] === binding
+            && store.settings(binding.service, profileID: binding.profileID).sendsRatings
+    }
+
+    private static func rates(_ kind: MediaKind, on service: TrackerService) -> Bool {
+        switch kind {
+        case .movie, .series: true
+        case .season, .episode: service.ratesSeasonsAndEpisodes
+        default: false
         }
     }
 
@@ -315,6 +337,47 @@ final class TrackerCoordinator {
         }
     }
 
+    // MARK: - Ratings
+
+    /// Called once the server kept the rating, or right away when it keeps none. A nil rating clears it.
+    func rate(_ media: MediaItem, rating: UserRating?, detail: any MediaDetailService) {
+        let candidates = enabledBindings.filter {
+            store.settings($0.service, profileID: $0.profileID).sendsRatings && Self.rates(media.type, on: $0.service)
+        }
+        guard !candidates.isEmpty else { return }
+        let earlier = lastRating
+        lastRating = Task {
+            var allowed: [TrackerBinding] = []
+            var item: TrackerItem?
+            do {
+                allowed = try await allowedBindings(candidates, media: media, detail: detail)
+                if !allowed.isEmpty {
+                    item = try await resolver.resolve(media, detail: detail)
+                }
+            } catch {
+                reportResolutionFailure(error)
+            }
+            // Resolving can take a request, so a later rating may be ready first; queuing in call order keeps the
+            // latest one.
+            await earlier?.value
+            guard let item else { return }
+            // The account may have been disconnected, or stopped sending ratings, while the title resolved.
+            let writes = allowed.filter(acceptsRatings).map { binding in
+                TrackerQueuedWrite(
+                    profileID: binding.profileID,
+                    service: binding.service,
+                    action: rating == nil ? .unrate : .rate,
+                    item: item,
+                    watchedAt: nil,
+                    rating: rating?.value,
+                )
+            }
+            guard !writes.isEmpty else { return }
+            queue.enqueue(writes)
+            flushQueue()
+        }
+    }
+
     private func enqueue(
         _ media: [MediaItem],
         action: TrackerQueuedWrite.Action,
@@ -363,6 +426,7 @@ final class TrackerCoordinator {
 
     /// Waits for the flush in progress, if any.
     func waitForFlush() async {
+        await lastRating?.value
         while let flushTask {
             await flushTask.value
         }
@@ -380,11 +444,19 @@ final class TrackerCoordinator {
 
     private func flush(_ binding: TrackerBinding) async {
         let pending = queue.pending(profileID: binding.profileID, service: binding.service)
-        for action in [TrackerQueuedWrite.Action.remove, .add] {
+        for action in [TrackerQueuedWrite.Action.remove, .add, .unrate, .rate] {
             let writes = pending.filter { $0.action == action }
             for start in stride(from: 0, to: writes.count, by: Self.batchSize) {
                 guard canSend(to: binding) else { return }
-                let batch = Array(writes[start ..< min(start + Self.batchSize, writes.count)])
+                // Sending ratings can be turned off while an earlier batch is in flight, which drops them from the
+                // queue.
+                if action.isRating, !store.settings(binding.service, profileID: binding.profileID).sendsRatings {
+                    break
+                }
+                let queued = Set(queue.pending(profileID: binding.profileID, service: binding.service).map(\.id))
+                let batch = writes[start ..< min(start + Self.batchSize, writes.count)]
+                    .filter { queued.contains($0.id) }
+                guard !batch.isEmpty else { continue }
                 let ids = Set(batch.map(\.id))
                 do {
                     switch action {
@@ -394,6 +466,12 @@ final class TrackerCoordinator {
                         })
                     case .remove:
                         try await binding.client.removeFromHistory(batch.map(\.item))
+                    case .rate:
+                        try await binding.client.addRatings(batch.compactMap { write in
+                            write.rating.map { TrackerRatingEntry(item: write.item, rating: $0) }
+                        })
+                    case .unrate:
+                        try await binding.client.removeRatings(batch.map(\.item))
                     }
                     queue.remove(ids: ids)
                 } catch {

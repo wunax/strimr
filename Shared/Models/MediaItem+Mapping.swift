@@ -29,6 +29,9 @@ extension MediaItem {
         } else {
             nil
         }
+        // On episodes and seasons, Plex lists the series clear logo as the item's own image.
+        let clearLogoPath = plexItem.images?.first { $0.type == "clearLogo" }?.url.absoluteString
+        let isSeriesChild = type == .episode || type == .season
 
         self.init(
             id: plexItem.ratingKey,
@@ -69,6 +72,7 @@ extension MediaItem {
                 resumePosition: plexItem.viewOffset.map { TimeInterval($0) / 1000 },
                 unplayedItemCount: unplayedItemCount,
                 isFavorite: false,
+                userRating: UserRating(serverValue: plexItem.userRating),
             ),
             grandparentTitle: plexItem.grandparentTitle,
             parentTitle: plexItem.parentTitle,
@@ -82,7 +86,8 @@ extension MediaItem {
             lastViewedAt: plexItem.lastViewedAt.map { Date(timeIntervalSince1970: TimeInterval($0)) },
             externalIDs: ExternalIDs(plexGuids: plexItem.guids?.map(\.id) ?? []),
             themePath: plexItem.theme ?? plexItem.parentTheme ?? plexItem.grandparentTheme,
-            logoPath: plexItem.images?.first { $0.type == "clearLogo" }?.url.absoluteString,
+            logoPath: isSeriesChild ? nil : clearLogoPath,
+            grandparentLogoPath: isSeriesChild ? clearLogoPath : nil,
         )
     }
 }

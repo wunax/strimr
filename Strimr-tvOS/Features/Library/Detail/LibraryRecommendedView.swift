@@ -9,7 +9,7 @@ struct LibraryRecommendedView: View {
     @State var viewModel: LibraryRecommendedViewModel
     @Binding var heroMedia: MediaItem?
     let onSelectMedia: (MediaDisplayItem) -> Void
-    @FocusState private var focusedHubID: String?
+    @State private var rowSnapping = RowSnapping()
     private let focusOverflowInset: CGFloat = 24
 
     private let landscapeHubIdentifiers: [String] = [
@@ -31,17 +31,17 @@ struct LibraryRecommendedView: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 if let heroMedia {
-                    MediaHeroContentView(media: heroMedia)
+                    MediaHeroContentView(media: heroMedia, fitsSummaryToHeight: true)
                         .frame(
                             maxWidth: proxy.size.width * 0.60,
-                            maxHeight: .infinity,
+                            maxHeight: rowsTop(in: proxy) - LayoutMetrics.heroRowsGap,
                             alignment: .topLeading,
                         )
                         .padding(.leading, focusOverflowInset)
                 }
 
                 recommendedContent
-                    .frame(height: proxy.size.height * 0.60)
+                    .frame(height: proxy.size.height - rowsTop(in: proxy))
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
@@ -68,6 +68,14 @@ struct LibraryRecommendedView: View {
         }
     }
 
+    private func rowsTop(in proxy: GeometryProxy) -> CGFloat {
+        LayoutMetrics.heroRowsTop(
+            screenHeight: proxy.size.height,
+            posterScale: settingsManager.interface.posterSize.scale,
+            heroSize: settingsManager.interface.heroSize,
+        )
+    }
+
     private var recommendedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
@@ -76,8 +84,7 @@ struct LibraryRecommendedView: View {
                         MediaHubSection(title: hub.title, systemImage: HubIcon.systemImage(for: hub)) {
                             carousel(for: hub)
                         }
-                        .id(hub.id)
-                        .focused($focusedHubID, equals: hub.id)
+                        .snappingRow(hub.id, in: rowSnapping)
                     }
                 }
 
@@ -93,10 +100,15 @@ struct LibraryRecommendedView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .rowSnappingContent()
             .padding(.leading, focusOverflowInset)
             .padding(.trailing, LayoutMetrics.pageMargin)
+
+            // Room below the last rows, so they can scroll up to the top too instead of stopping where content ends.
+            Color.clear
+                .containerRelativeFrame(.vertical)
         }
-        .scrollsFocusedRowToTop(focusedHubID)
+        .snapsToRows(rowSnapping)
     }
 
     @ViewBuilder

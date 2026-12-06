@@ -8,10 +8,28 @@ final class TrackerItemResolver {
 
     func resolve(_ media: MediaItem, detail: any MediaDetailService) async throws -> TrackerItem? {
         switch media.type {
-        case .movie:
-            let movie = media.externalIDs.isEmpty ? try await detail.mediaItem(id: media.id) : media
-            guard !movie.externalIDs.isEmpty else { return nil }
-            return TrackerItem(kind: .movie, ids: movie.externalIDs, title: movie.title, year: movie.year)
+        case .movie, .series:
+            let title = media.externalIDs.isEmpty ? try await detail.mediaItem(id: media.id) : media
+            guard !title.externalIDs.isEmpty else { return nil }
+            return TrackerItem(
+                kind: media.type == .movie ? .movie : .show,
+                ids: title.externalIDs,
+                title: title.title,
+                year: title.year,
+            )
+        case .season:
+            // Plex seasons only name their series as parent; Jellyfin ones name it as series too.
+            guard let seriesID = media.grandparentRatingKey ?? media.parentRatingKey, let season = media.index
+            else { return nil }
+            let series = try await series(id: seriesID, server: media.identity.server, detail: detail)
+            guard !series.externalIDs.isEmpty else { return nil }
+            return TrackerItem(
+                kind: .season,
+                ids: series.externalIDs,
+                title: series.title,
+                year: series.year,
+                season: season,
+            )
         case .episode:
             guard let seriesID = media.grandparentRatingKey,
                   let season = media.parentIndex,

@@ -24,6 +24,7 @@ struct MediaDetailView: View {
     private let onPlayFromStart: (String, MediaKind) -> Void
     private let onShuffle: (String, MediaKind) -> Void
     private let onSelectMedia: (MediaDisplayItem) -> Void
+    private let onShowItem: (MediaItem) -> Void
     private let onSelectPerson: (Person) -> Void
 
     init(
@@ -32,6 +33,7 @@ struct MediaDetailView: View {
         onPlayFromStart: @escaping (String, MediaKind) -> Void = { _, _ in },
         onShuffle: @escaping (String, MediaKind) -> Void = { _, _ in },
         onSelectMedia: @escaping (MediaDisplayItem) -> Void = { _ in },
+        onShowItem: @escaping (MediaItem) -> Void = { _ in },
         onSelectPerson: @escaping (Person) -> Void = { _ in },
     ) {
         _viewModel = State(initialValue: viewModel)
@@ -39,6 +41,7 @@ struct MediaDetailView: View {
         self.onPlayFromStart = onPlayFromStart
         self.onShuffle = onShuffle
         self.onSelectMedia = onSelectMedia
+        self.onShowItem = onShowItem
         self.onSelectPerson = onSelectPerson
     }
 
@@ -61,6 +64,7 @@ struct MediaDetailView: View {
                             // The editions found belong to the page's title, not to a focused episode.
                             namesStandardEdition: !viewModel.otherEditions.isEmpty
                                 && heroMedia.id == viewModel.media.id,
+                            userRating: { bindableViewModel.userRating(for: $0) },
                         )
                         .frame(maxWidth: proxy.size.width * 0.60, alignment: .leading)
 
@@ -120,6 +124,7 @@ struct MediaDetailView: View {
             DetailSummaryView(media: media, logoPath: media.preferredLogoPath ?? seriesLogoPath)
         }
         .addToPlaylistPresentation(media: $mediaToAddToPlaylist, services: mediaServices)
+        .ratingPresentation($bindableViewModel.ratingEditor)
         .taskPresentation(item: $fileInfoMedia) { media in
             MediaFileInfoView(viewModel: bindableViewModel, targetMedia: media)
                 .frame(minWidth: 900, idealWidth: 1080, minHeight: 640, idealHeight: 760)
@@ -230,6 +235,23 @@ struct MediaDetailView: View {
         } message: {
             Text(bindableViewModel.favoriteActionErrorMessage ?? "")
         }
+        .alert(
+            "media.rating.error.title",
+            isPresented: Binding(
+                get: { bindableViewModel.ratingActionErrorMessage != nil },
+                set: {
+                    if !$0 {
+                        bindableViewModel.ratingActionErrorMessage = nil
+                    }
+                },
+            ),
+        ) {
+            Button("common.actions.done") {
+                bindableViewModel.ratingActionErrorMessage = nil
+            }
+        } message: {
+            Text(bindableViewModel.ratingActionErrorMessage ?? "")
+        }
     }
 
     private var contextualEpisode: MediaItem? {
@@ -238,7 +260,7 @@ struct MediaDetailView: View {
     }
 
     private var showsEpisodes: Bool {
-        viewModel.media.type == .show
+        [.show, .season].contains(viewModel.media.type)
     }
 
     private var heroMedia: MediaItem {
@@ -293,6 +315,10 @@ struct MediaDetailView: View {
                 favoriteButton
             }
 
+            if viewModel.canRate {
+                rateButton
+            }
+
             moreActionsMenu
         }
         // Full width so moving up from the right side of a rail below still lands on an action.
@@ -341,6 +367,18 @@ struct MediaDetailView: View {
         .detailRoundButtonStyle()
         .disabled(viewModel.isLoading || viewModel.isLoadingFavoriteStatus || viewModel.isUpdatingFavoriteStatus)
         .accessibilityLabel(Text(viewModel.favoriteActionTitle))
+    }
+
+    private var rateButton: some View {
+        Button {
+            viewModel.beginRating()
+        } label: {
+            DetailRoundIcon(systemImage: viewModel.userRating == nil ? "star" : "star.fill")
+        }
+        .detailRoundButtonStyle()
+        .disabled(viewModel.isLoading)
+        .accessibilityLabel(Text("media.detail.action.rate"))
+        .accessibilityValue(Text(verbatim: UserRating.accessibilityValue(viewModel.userRating?.value ?? 0)))
     }
 
     private var shouldShowShuffleAction: Bool {
@@ -446,7 +484,10 @@ struct MediaDetailView: View {
 
     private var seasonsSection: some View {
         VStack(alignment: .leading, spacing: 32) {
-            seasonSelector
+            // A season page lists its own episodes only.
+            if viewModel.media.type == .show {
+                seasonSelector
+            }
             episodesRow
         }
     }
@@ -492,10 +533,16 @@ struct MediaDetailView: View {
                                 }
                             },
                         )
+                        .mediaCardContextMenu(.playable(season))
                     }
                 }
                 .padding(.vertical, 4)
             }
+            // Watched and rating changes from the season menu do not bump the media revision the page follows.
+            .environment(\.reloadAfterMediaCardAction) { _ in
+                Task { await viewModel.refreshSilently() }
+            }
+            .environment(\.mediaCardHidesGoToSeries, true)
             .focusSection()
         }
     }
@@ -505,7 +552,7 @@ struct MediaDetailView: View {
         if let error = viewModel.episodesErrorMessage {
             Label(error, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
-        } else if viewModel.isLoadingEpisodes, viewModel.episodes.isEmpty {
+        } else if viewModel.isLoadingEpisodes || viewModel.isLoading, viewModel.episodes.isEmpty {
             HStack(alignment: .top, spacing: episodeSpacing) {
                 ForEach(0 ..< 4, id: \.self) { _ in
                     EpisodeSkeletonCard(width: episodeWidth)
@@ -566,6 +613,9 @@ struct MediaDetailView: View {
                                 },
                                 onFileInfo: {
                                     fileInfoMedia = episode
+                                },
+                                onShowDetails: {
+                                    onShowItem(episode)
                                 },
                             )
                             .id(episode.id)
@@ -689,6 +739,7 @@ private struct EpisodeArtworkCard: View {
     let isOnDeck: Bool
     let onFocus: () -> Void
     let onFileInfo: () -> Void
+    let onShowDetails: () -> Void
 
     @Environment(SettingsManager.self) private var settingsManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -763,6 +814,10 @@ private struct EpisodeArtworkCard: View {
         }
         .cardFocusStyle(isFocused: isFocused)
         .contextMenu {
+            Button(action: onShowDetails) {
+                Label(MediaQuickAction.showDetails.title, systemImage: MediaQuickAction.showDetails.systemImage)
+            }
+
             if shouldShowPlayFromStart {
                 Button(action: onPlayFromStart) {
                     Label("media.detail.playFromStart", systemImage: "arrow.counterclockwise")
@@ -820,6 +875,14 @@ private struct EpisodeArtworkCard: View {
                     trackViewModel.isLoadingFavoriteStatus(for: episode)
                         || trackViewModel.isUpdatingFavoriteStatus(for: episode),
                 )
+            }
+
+            if trackViewModel.canRate(episode) {
+                Button {
+                    trackViewModel.beginRating(for: episode)
+                } label: {
+                    Label(MediaQuickAction.rate.title, systemImage: MediaQuickAction.rate.systemImage)
+                }
             }
 
             if trackViewModel.hasTrackSelection(for: episode.id) {

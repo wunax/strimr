@@ -56,6 +56,8 @@ struct PlayerView: View {
     @State private var isRecoveringServerAccess = false
     @State private var isShowingServerRecoveryAlert = false
     @State private var isShowingLiveChannels = false
+    @State private var liveRecordingRequest: LiveTVRecordingAction?
+    @State private var liveRecordingOptionsProgram: LiveTVProgram?
     @State private var serverRecoveryError: MediaServerAccessRecoveryError?
     @State private var lastReloadedServerAccessGeneration = -1
     @State private var nextEpisodePresentation = NextEpisodePresentation()
@@ -134,7 +136,8 @@ struct PlayerView: View {
                     startPlaybackIfNeeded(url: viewModel.playbackURL)
                 }
                 .onDisappear {
-                    guard !isSearchingSubtitles else { return }
+                    // A full-screen cover over the player makes it disappear without ending playback.
+                    guard !isSearchingSubtitles, liveRecordingOptionsProgram == nil else { return }
                     nextEpisodePresentation.cancel()
                     sleepTimer.cancel()
                     pauseScreen.cancel()
@@ -335,6 +338,13 @@ struct PlayerView: View {
             }) {
                 playbackSettingsSheet(.subtitleSearch)
             }
+            .liveTVRecordingFlow(
+                viewModel: viewModel,
+                request: $liveRecordingRequest,
+                optionsProgram: $liveRecordingOptionsProgram,
+            ) { message, systemImage in
+                showFeedbackMessage(message, systemImage: systemImage)
+            }
             .alert("player.termination.title", isPresented: $showingTerminationAlert) {
                 Button("player.termination.dismiss") {
                     dismissPlayer()
@@ -484,6 +494,7 @@ struct PlayerView: View {
                     isAtLiveEdge: playerController.isAtLiveEdge,
                     canSwitchPreviousChannel: viewModel.canSwitchToPreviousLiveChannel,
                     canSwitchNextChannel: viewModel.canSwitchToNextLiveChannel,
+                    recording: viewModel.liveRecordingState,
                 )
                 : nil,
             showsSubtitleOffsetIndicator: playerController.subtitleDelayMilliseconds != 0,
@@ -508,6 +519,7 @@ struct PlayerView: View {
             switch menu {
             case .subtitles: systemSubtitlesMenu
             case .audio: systemAudioMenu
+            case .record: systemRecordMenu
             case .more: systemMoreMenu
             }
         }
@@ -543,6 +555,15 @@ struct PlayerView: View {
             onSelectDialogueBoost: selectDialogueBoost(_:),
             onSync: openOffsetBar(_:),
         ))
+    }
+
+    private var systemRecordMenu: [PlayerMenuSection] {
+        let recording = viewModel.liveRecordingState
+        return PlayerMenus.record(
+            actions: recording?.actions ?? [],
+            isSubmitting: recording?.isSubmitting ?? false,
+            onAction: { liveRecordingRequest = $0 },
+        )
     }
 
     private var systemMoreMenu: [PlayerMenuSection] {

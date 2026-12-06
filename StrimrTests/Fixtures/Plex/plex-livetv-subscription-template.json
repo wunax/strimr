@@ -1,0 +1,26 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "SubscriptionTemplate": [
+      {
+        "MediaSubscription": [
+          {
+            "type": 4,
+            "targetLibrarySectionID": 2,
+            "title": "This Episode",
+            "selected": true,
+            "parameters": "hints%5Bguid%5D=plex%3A%2F%2Fepisode%2Fepisode-1&hints%5Btitle%5D=Episode&hints%5Btype%5D=4&params%5BairingChannels%5D=channel-1%253D001%252520Channel&params%5BairingTimes%5D=1700000000&params%5BlibraryType%5D=2&params%5BmediaProviderID%5D=6",
+            "Setting": [
+              { "id": "minVideoQuality", "type": "int", "default": "0", "value": "0", "hidden": false, "advanced": true },
+              { "id": "recordPartials", "type": "bool", "default": "true", "value": "true", "hidden": false, "advanced": true },
+              { "id": "startOffsetMinutes", "type": "int", "default": "0", "value": "0", "hidden": false, "advanced": true },
+              { "id": "lineupChannel", "type": "text", "default": "", "value": "", "hidden": false, "advanced": true },
+              { "id": "comskipMethod", "type": "int", "default": "-1", "value": "0", "hidden": false, "advanced": true },
+              { "id": "oneShot", "type": "bool", "default": "false", "value": "true", "hidden": true, "advanced": false }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -411,7 +411,13 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
     }
 
     func collections(in _: Library) async throws -> [CollectionMediaItem] {
-        try await catalog.items(includeTypes: "BoxSet", limit: 100).items.compactMap {
+        var boxSets: [JellyfinItem] = []
+        while true {
+            let response = try await catalog.items(includeTypes: "BoxSet", startIndex: boxSets.count, limit: 200)
+            boxSets.append(contentsOf: response.items)
+            guard !response.items.isEmpty, boxSets.count < response.totalRecordCount ?? 0 else { break }
+        }
+        return boxSets.compactMap {
             guard case let .collection(item) = MediaDisplayItem(jellyfinItem: $0, server: server) else { return nil }
             return item
         }
@@ -1691,6 +1697,9 @@ enum JellyfinMediaServicesFactory {
         )
         let liveTV = JellyfinLiveTVService(context: context, server: connection.serverIdentity)
         let playlists = JellyfinPlaylistService(context: context, server: connection.serverIdentity)
+        let ratings = JellyfinRatingService(context: context)
+        var capabilities = capabilities
+        capabilities.ratings = ratings.supportsRatings
         #if os(tvOS)
             let decorated = (
                 home: adapter as any MediaHomeService,
@@ -1749,6 +1758,7 @@ enum JellyfinMediaServicesFactory {
             liveTV: parental?.liveTV ?? liveTV,
             downloads: parental?.downloads ?? adapter,
             authorization: parental?.authorization ?? adapter,
+            ratings: ratings,
             management: parental == nil ? JellyfinManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: connection.userID,
