@@ -390,8 +390,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
 
     func collections(in library: Library) async throws -> [CollectionMediaItem] {
         guard let sectionID = library.sectionId else { return [] }
-        let response = try await SectionRepository(context: context).getSectionCollections(sectionId: sectionID)
-        return (response.mediaContainer.metadata ?? []).map { CollectionMediaItem(plexItem: $0, server: server) }
+        let repository = try SectionRepository(context: context)
+        return try await PlexPagination.allPages { pagination in
+            try await repository.getSectionCollections(sectionId: sectionID, pagination: pagination)
+        }
+        .map { CollectionMediaItem(plexItem: $0, server: server) }
     }
 
     func playlists(in library: Library) async throws -> [PlaylistMediaItem] {

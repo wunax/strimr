@@ -31,7 +31,7 @@ struct LiveTVHeroView: View {
                     .eyebrowStyle()
                     .foregroundStyle(.liveIndicator)
             }
-            Text(item.program?.title ?? item.channel.title)
+            Text(item.program?.showTitle ?? item.channel.title)
                 .font(.heroTitle)
                 .foregroundStyle(.textPrimary)
                 .lineLimit(2)

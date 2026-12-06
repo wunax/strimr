@@ -62,7 +62,10 @@ final class SessionManager {
     private(set) var status: Status = .hydrating
     private(set) var loadingPhase: LoadingPhase = .preparing
     private(set) var activeProfile: StrimrProfile? {
-        didSet { TrackerCoordinator.shared.activate(profileID: activeProfile?.id) }
+        didSet {
+            TrackerCoordinator.shared.activate(profileID: activeProfile?.id)
+            settingsManager.activeProfileID = activeProfile?.id
+        }
     }
 
     /// Set by the main view while the player is shown, so a return from the background never interrupts playback.
@@ -225,6 +228,12 @@ final class SessionManager {
                 await resumeProfile()
                 return
             }
+        #endif
+        #if os(iOS)
+            await ProtectedData.waitUntilAvailable()
+            KeychainAccessibilityMigration(defaults: .standard) {
+                try self.keychain.makeItemsAccessibleAfterFirstUnlock()
+            }.runIfNeeded()
         #endif
         let outcome = await makeMigration().run()
         guard outcome != .failed else {

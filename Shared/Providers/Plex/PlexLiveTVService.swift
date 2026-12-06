@@ -323,21 +323,43 @@ final class PlexLiveTVService: MediaLiveTVService, MediaDVRService {
         let desiredType = request.recordsSeries ? 2 : 4
         let entry = entries.first(where: { int($0["type"]) == desiredType }) ?? entries.first
         guard let entry else { throw PlexAPIError.invalidResponse }
+        let query = Self.subscriptionQuery(
+            entry: entry,
+            type: desiredType,
+            targetLibraryID: request.targetLibraryID,
+            options: request.options,
+        )
+        _ = try await network.json(path: "/media/subscriptions", queryItems: query, method: "POST")
+    }
+
+    /// Plex rejects a subscription without its full set of prefs, so the advanced and hidden settings the
+    /// options screen leaves out are sent with their template values, under the user's choices.
+    static func subscriptionQuery(
+        entry: [String: Any],
+        type: Int,
+        targetLibraryID: String?,
+        options: [String: String],
+    ) -> [URLQueryItem] {
         var query: [URLQueryItem] = []
         if let parameters = string(entry["parameters"]),
            let components = URLComponents(string: "https://localhost/?\(parameters)")
         {
             query.append(contentsOf: components.queryItems ?? [])
         }
-        if let library = request.targetLibraryID {
-            query.append(URLQueryItem(
-                name: "targetLibrarySectionID",
-                value: library,
-            ))
+        if let targetLibraryID {
+            query.append(URLQueryItem(name: "targetLibrarySectionID", value: targetLibraryID))
         }
-        query.append(URLQueryItem(name: "type", value: String(desiredType)))
-        query.append(contentsOf: request.options.map { URLQueryItem(name: "prefs[\($0.key)]", value: $0.value) })
-        _ = try await network.json(path: "/media/subscriptions", queryItems: query, method: "POST")
+        query.append(URLQueryItem(name: "type", value: String(type)))
+        var prefs: [String: String] = [:]
+        for setting in dictionaries(entry["Setting"]) {
+            guard let id = string(setting["id"]), prefs[id] == nil else { continue }
+            prefs[id] = string(setting["value"] ?? setting["default"]) ?? ""
+        }
+        prefs.merge(options) { _, chosen in chosen }
+        query.append(contentsOf: prefs.sorted { $0.key < $1.key }.map {
+            URLQueryItem(name: "prefs[\($0.key)]", value: $0.value)
+        })
+        return query
     }
 
     func update(rule: DVRRecordingRule, options: [String: String]) async throws {

@@ -30,6 +30,7 @@ struct SettingsView: View {
                 SettingsSidebar(
                     categories: visibleCategories,
                     selectedCategory: previewedCategory ?? navigation.category,
+                    profileName: sessionManager.profiles.count > 1 ? sessionManager.activeProfile?.name : nil,
                     focusedTarget: $focusedTarget,
                 )
                 .frame(width: (geometry.size.width - 73) * 0.32)
@@ -260,6 +261,8 @@ private struct SettingsSidebar: View {
     let categories: [SettingsCategory]
     /// Leads the debounced detail page so the previous selection does not linger behind the focus.
     let selectedCategory: SettingsCategory
+    /// Set only when another profile could have different settings.
+    let profileName: String?
     let focusedTarget: FocusState<SettingsFocusTarget?>.Binding
 
     var body: some View {
@@ -292,6 +295,13 @@ private struct SettingsSidebar: View {
                 }
             }
             .scrollIndicators(.hidden)
+
+            if let profileName {
+                Text("settings.profileScope.footer \(profileName)")
+                    .font(.facts)
+                    .foregroundStyle(.textSecondary)
+                    .padding(.leading, 20)
+            }
         }
         .focusSection()
         .animation(Motion.animation(Motion.focus, reduceMotion: reduceMotion), value: selectedCategory)

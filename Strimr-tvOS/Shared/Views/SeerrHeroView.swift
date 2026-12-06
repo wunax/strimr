@@ -40,6 +40,8 @@ struct SeerrHeroContentView: View {
     /// Scores loaded by the detail page; elsewhere only the TMDB vote that comes with the item is shown.
     var ratings: SeerrMediaRatings?
     var isDownloading = false
+    /// Drops summary lines, down to none, when the height the hero is given cannot hold them all.
+    var fitsSummaryToHeight = false
 
     var body: some View {
         HeroContentTransitionView(item: media) { media in
@@ -47,6 +49,7 @@ struct SeerrHeroContentView: View {
                 media: media,
                 ratings: MediaRating.ratings(from: ratings, voteAverage: media.voteAverage),
                 isDownloading: isDownloading || media.mediaInfo?.isDownloading == true,
+                fitsSummaryToHeight: fitsSummaryToHeight,
             )
         }
     }
@@ -57,6 +60,7 @@ private struct SeerrHeroDetailsView: View {
     let media: SeerrMedia
     let ratings: [MediaRating]
     let isDownloading: Bool
+    let fitsSummaryToHeight: Bool
     private let summaryLineLimit = 3
 
     var body: some View {
@@ -84,11 +88,13 @@ private struct SeerrHeroDetailsView: View {
             }
 
             if let overview = media.overview, !overview.isEmpty {
-                Text(overview)
-                    .font(.bodyText)
-                    .foregroundStyle(.textSecondary)
-                    .lineLimit(summaryLineLimit)
-                    .frame(minHeight: summaryLineHeight * CGFloat(summaryLineLimit), alignment: .top)
+                HeightFittingLines(lineLimit: summaryLineLimit, isEnabled: fitsSummaryToHeight) { lineLimit in
+                    Text(overview)
+                        .font(.bodyText)
+                        .foregroundStyle(.textSecondary)
+                        .lineLimit(lineLimit)
+                        .frame(minHeight: summaryLineHeight * CGFloat(lineLimit), alignment: .top)
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ import SwiftUI
 /// A profile's sheet: name and PIN of a local profile, its connections, the Plex account of its watchlist.
 struct ProfileDetailView: View {
     @Environment(SessionManager.self) private var sessionManager
+    @Environment(SettingsManager.self) private var settingsManager
     @Environment(\.dismiss) private var dismiss
 
     let profileID: String
@@ -14,6 +15,7 @@ struct ProfileDetailView: View {
     @State private var isAddingNewConnection = false
     @State private var isBorrowingConnection = false
     @State private var isConfirmingDeletion = false
+    @State private var isConfirmingSettingsReset = false
     @State private var hasPresentedInitialConnection = false
     @State private var linkPendingRemoval: ProfileLink?
     @State private var isUnlockingParentalControls = false
@@ -78,6 +80,14 @@ struct ProfileDetailView: View {
                 sessionManager.removeLink(profileID: profileID, accountID: link.accountID)
             }
             Button("common.actions.cancel", role: .cancel) {}
+        }
+        .alert("profiles.resetSettings.title", isPresented: $isConfirmingSettingsReset) {
+            Button("profiles.resetSettings", role: .destructive) {
+                settingsManager.resetSettings(profileID: profileID)
+            }
+            Button("common.actions.cancel", role: .cancel) {}
+        } message: {
+            Text("profiles.resetSettings.message")
         }
         .alert("profiles.delete.title", isPresented: $isConfirmingDeletion) {
             Button("profiles.delete", role: .destructive) {
@@ -181,6 +191,14 @@ struct ProfileDetailView: View {
                                 .tag(accountID)
                         }
                     }
+                }
+            }
+
+            if settingsManager.hasOwnSettings(profileID: profile.id) {
+                Section {
+                    Button("profiles.resetSettings", role: .destructive) { isConfirmingSettingsReset = true }
+                } footer: {
+                    Text("profiles.resetSettings.footer")
                 }
             }
 

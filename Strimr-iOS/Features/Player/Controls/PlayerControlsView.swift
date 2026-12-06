@@ -44,6 +44,8 @@ struct PlayerControlsView: View {
     var onGoLive: () -> Void
     var onShowLiveChannels: () -> Void
     var onLastLiveChannel: () -> Void
+    var liveRecording: LiveTVPlayerRecordingState?
+    var onLiveRecordingAction: (LiveTVRecordingAction) -> Void
     var canSwitchPreviousChannel: Bool
     var canSwitchNextChannel: Bool
     var onPreviousChannel: () -> Void
@@ -115,6 +117,8 @@ struct PlayerControlsView: View {
                                 lastChannel: lastLiveChannel,
                                 onShowChannels: onShowLiveChannels,
                                 onLastChannel: onLastLiveChannel,
+                                recording: liveRecording,
+                                onRecordingAction: onLiveRecordingAction,
                             )
                             .controlSize(.small)
                             .padding(.horizontal, 12)
@@ -223,7 +227,7 @@ private struct PlayerAuxiliaryControlsRow: View {
     }
 
     private var badgesRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 16) {
             ForEach(badges) { badge in
                 PlayerBadge(badge.title, systemImage: badge.systemImage)
             }
@@ -268,7 +272,7 @@ private struct PlayerControlsHeader: View {
                 }
 
                 if isSharePlay {
-                    PlayerBadge(String(localized: "sharePlay.badge"))
+                    PlayerBadge(String(localized: "sharePlay.badge"), systemImage: "shareplay")
                 }
             }
 
@@ -277,6 +281,7 @@ private struct PlayerControlsHeader: View {
             if let sleepTimer, sleepTimer.isActive {
                 Button(action: onShowSettings) {
                     SleepTimerBadge(sleepTimer: sleepTimer, mediaKind: media?.type)
+                        .playerBadgeButtonSurface()
                 }
                 .buttonStyle(.plain)
             }

@@ -64,6 +64,7 @@ final class PlayerViewModel {
     /// Changes each time a channel comes on screen, which shows the zap banner.
     private(set) var liveChannelArrivals = 0
     @ObservationIgnored private var lastLiveChannelIndex: Int?
+    @ObservationIgnored private var liveRecordingController: LiveTVRecordingController?
 
     var liveChannels: [LiveTVChannel] {
         liveContext?.channels ?? []
@@ -75,6 +76,29 @@ final class PlayerViewModel {
 
     var liveStore: LiveTVStore? {
         isLivePlayback ? mediaServices?.liveTVStore : nil
+    }
+
+    /// What the record button acts on: the program airing now, not the one under the playhead in timeshift.
+    var liveRecordingProgram: LiveTVProgram? {
+        guard let channel = liveChannel else { return nil }
+        if let program = liveStore?.currentProgram(on: channel.identity) {
+            return program
+        }
+        return liveProgram.flatMap { $0.channelIdentity == channel.identity && $0.isCurrentlyAiring ? $0 : nil }
+    }
+
+    var liveRecording: LiveTVRecordingController? {
+        guard let store = liveStore else { return nil }
+        if let liveRecordingController, liveRecordingController.store === store {
+            return liveRecordingController
+        }
+        let controller = LiveTVRecordingController(store: store)
+        liveRecordingController = controller
+        return controller
+    }
+
+    var canRecordLive: Bool {
+        liveRecording?.canManageRecordings == true && liveRecordingProgram != nil
     }
 
     var lastLiveChannel: LiveTVChannel? {

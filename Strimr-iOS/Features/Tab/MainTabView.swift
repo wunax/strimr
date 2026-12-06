@@ -453,7 +453,7 @@ struct MainTabView: View {
     private func routeContent(_ route: MainCoordinator.Route, services: MediaServices) -> some View {
         let playbackLauncher = PlaybackLauncher(services: services, coordinator: coordinator)
         switch route {
-        case let .mediaDetail(media):
+        case let .mediaDetail(media, _):
             MediaDetailView(
                 viewModel: MediaDetailViewModel(
                     media: media,

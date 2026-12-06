@@ -1,6 +1,6 @@
 {
   "MediaContainer": {
-    "size": 2,
+    "size": 4,
     "Metadata": [
       {
         "ratingKey": "201",
@@ -25,6 +25,36 @@
         "childCount": 2,
         "Image": [
           { "alt": "Example Show", "type": "coverPoster", "url": "/library/metadata/202/thumb/1700000000" }
+        ]
+      },
+      {
+        "ratingKey": "301",
+        "key": "/library/metadata/301/children",
+        "guid": "plex://season/5d7768000000000000000301",
+        "type": "season",
+        "title": "Season 1",
+        "index": 1,
+        "parentRatingKey": "300",
+        "parentTitle": "Example Series",
+        "Image": [
+          { "alt": "Season 1", "type": "coverPoster", "url": "/library/metadata/301/thumb/1700000000" },
+          { "alt": "Example Series", "type": "clearLogo", "url": "/library/metadata/300/clearLogo/1700000000" }
+        ]
+      },
+      {
+        "ratingKey": "302",
+        "key": "/library/metadata/302",
+        "guid": "plex://episode/5d7768000000000000000302",
+        "type": "episode",
+        "title": "Pilot",
+        "index": 1,
+        "parentIndex": 1,
+        "parentRatingKey": "301",
+        "grandparentRatingKey": "300",
+        "grandparentTitle": "Example Series",
+        "Image": [
+          { "alt": "Pilot", "type": "coverPoster", "url": "/library/metadata/302/thumb/1700000000" },
+          { "alt": "Example Series", "type": "clearLogo", "url": "/library/metadata/300/clearLogo/1700000000" }
         ]
       }
     ]

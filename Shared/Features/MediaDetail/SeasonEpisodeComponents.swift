@@ -41,11 +41,17 @@ struct SeasonPillsRow: View {
                                 Task { await viewModel.selectSeason(id: season.id) }
                             }
                         }
+                        .mediaCardContextMenu(.playable(season))
                     }
                 }
                 .padding(.vertical, 4)
             }
             .mouseDragScrolling()
+            // Watched and rating changes from the season menu do not bump the media revision the page follows.
+            .environment(\.reloadAfterMediaCardAction) { _ in
+                Task { await viewModel.refreshSilently() }
+            }
+            .environment(\.mediaCardHidesGoToSeries, true)
         }
     }
 }

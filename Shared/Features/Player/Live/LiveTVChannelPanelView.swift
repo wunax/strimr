@@ -103,7 +103,7 @@ struct LiveTVChannelPanelView: View {
                         .font(.cardMetadata)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    Text(program?.title ?? channel.title)
+                    Text(program?.showTitle ?? channel.title)
                         .font(.rowTitle)
                         .lineLimit(1)
                     if let program {
