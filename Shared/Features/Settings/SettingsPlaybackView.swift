@@ -19,53 +19,28 @@ struct SettingsPlaybackView: View {
         List {
             externalPlayerSection
 
-            #if os(iOS)
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    Section {
-                        Toggle("settings.playback.autoRotateVideo", isOn: viewModel.autoRotateVideoBinding)
-                    } footer: {
-                        Text("settings.playback.autoRotateVideo.description")
-                    }
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle("settings.playback.pictureInPicture", isOn: viewModel.pictureInPictureBinding)
-                        Text("settings.playback.pictureInPicture.description")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle("settings.playback.backgroundAudio", isOn: viewModel.backgroundAudioBinding)
-                        Text("settings.playback.backgroundAudio.description")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            #endif
-
-            Section {
+            Section("settings.playback.quality.section") {
                 Picker("settings.playback.quality", selection: viewModel.qualityPresetBinding) {
                     ForEach(TranscodeQualityPreset.displayOrder) { preset in
                         Text(preset.title).tag(preset)
                     }
                 }
-            } footer: {
-                Text("settings.playback.quality.footer")
-            }
+                .settingsDescription("settings.playback.quality.footer")
 
-            Section {
                 Picker("settings.playback.readAhead", selection: viewModel.readAheadBinding) {
                     ForEach(PlaybackReadAhead.allCases) { option in
                         Text(option.title).tag(option)
                     }
                 }
-            } footer: {
-                Text("settings.playback.readAhead.footer")
+                .settingsDescription("settings.playback.readAhead.footer")
+
+                if hasLiveTV {
+                    Toggle("settings.playback.transcodeLiveTV", isOn: viewModel.transcodeLiveTVBinding)
+                        .settingsDescription("settings.playback.transcodeLiveTV.footer")
+                }
             }
 
-            Section {
+            Section("settings.playback.watching.section") {
                 Picker(
                     "settings.playback.nextEpisodeAutoplay",
                     selection: viewModel.nextEpisodeAutoplayBinding,
@@ -92,91 +67,31 @@ struct SettingsPlaybackView: View {
                         Text(viewModel.defaultSleepTimerTitle(option)).tag(option)
                     }
                 }
-
-                Picker("settings.playback.rewind", selection: viewModel.rewindBinding) {
-                    ForEach(viewModel.seekOptions, id: \.self) { seconds in
-                        Text("settings.playback.seconds \(seconds)").tag(seconds)
-                    }
-                }
-
-                Picker("settings.playback.fastForward", selection: viewModel.fastForwardBinding) {
-                    ForEach(viewModel.seekOptions, id: \.self) { seconds in
-                        Text("settings.playback.seconds \(seconds)").tag(seconds)
-                    }
-                }
-
-                #if os(iOS)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle("settings.playback.doubleTapToSeek", isOn: viewModel.doubleTapToSeekBinding)
-                        Text("settings.playback.doubleTapToSeek.description")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle(
-                            "settings.playback.swipeForBrightnessAndVolume",
-                            isOn: viewModel.swipeForBrightnessAndVolumeBinding,
-                        )
-                        Text("settings.playback.swipeForBrightnessAndVolume.description")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                #endif
             }
 
-            Section {
+            Section("settings.playback.skipping.title") {
                 Toggle("settings.playback.autoSkipIntros", isOn: viewModel.autoSkipIntrosBinding)
                 Toggle("settings.playback.autoSkipCredits", isOn: viewModel.autoSkipCreditsBinding)
                 if hasLiveTV {
                     Toggle("settings.playback.autoSkipCommercials", isOn: viewModel.autoSkipCommercialsBinding)
-                }
-            } header: {
-                Text("settings.playback.skipping.title")
-            } footer: {
-                if hasLiveTV {
-                    Text("settings.playback.autoSkipCommercials.footer")
+                        .settingsDescription("settings.playback.autoSkipCommercials.footer")
                 }
             }
 
-            if hasLiveTV {
-                Section {
-                    Toggle("settings.playback.transcodeLiveTV", isOn: viewModel.transcodeLiveTVBinding)
-                } header: {
-                    Text("settings.playback.liveTV.title")
-                } footer: {
-                    Text("settings.playback.transcodeLiveTV.footer")
+            #if os(iOS)
+                Section("settings.playback.device.section") {
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        Toggle("settings.playback.autoRotateVideo", isOn: viewModel.autoRotateVideoBinding)
+                            .settingsDescription("settings.playback.autoRotateVideo.description")
+                    }
+
+                    Toggle("settings.playback.pictureInPicture", isOn: viewModel.pictureInPictureBinding)
+                        .settingsDescription("settings.playback.pictureInPicture.description")
+
+                    Toggle("settings.playback.backgroundAudio", isOn: viewModel.backgroundAudioBinding)
+                        .settingsDescription("settings.playback.backgroundAudio.description")
                 }
-            }
-
-            Section("settings.playback.timeline.title") {
-                Toggle(
-                    "settings.playback.showChaptersOnTimeline",
-                    isOn: viewModel.showChaptersOnTimelineBinding,
-                )
-                Toggle(
-                    "settings.playback.showSkipSegmentsOnTimeline",
-                    isOn: viewModel.showSkipSegmentsOnTimelineBinding,
-                )
-                Toggle(
-                    "settings.playback.showEndsAtTime",
-                    isOn: viewModel.showEndsAtTimeBinding,
-                )
-            }
-
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(
-                        "settings.playback.showInfoWhenPaused",
-                        isOn: viewModel.showInfoWhenPausedBinding,
-                    )
-                    Text("settings.playback.showInfoWhenPaused.description")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            scrubThumbnailSection
+            #endif
         }
         .insetListStyle()
         .navigationTitle("settings.playback.title")
@@ -226,30 +141,5 @@ struct SettingsPlaybackView: View {
                 }
             },
         )
-    }
-
-    private var scrubThumbnailSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(
-                    "settings.playback.scrubThumbnails",
-                    isOn: viewModel.showScrubThumbnailPreviewsBinding,
-                )
-                Text("settings.playback.scrubThumbnails.description")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(
-                    "settings.playback.generateMissingScrubThumbnails",
-                    isOn: viewModel.generateMissingScrubThumbnailPreviewsBinding,
-                )
-                Text("settings.playback.generateMissingScrubThumbnails.description")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .disabled(!viewModel.showsScrubThumbnailPreviews)
-        }
     }
 }
