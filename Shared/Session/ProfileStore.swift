@@ -152,6 +152,13 @@ final class ProfileStore {
         state.plexHomeUsers[accountID] ?? []
     }
 
+    /// The ids among `profileIDs` that no profile carries anymore, such as a Home user that no account in
+    /// `accounts` lists. A Home user that another Plex account still lists keeps its profile.
+    func profileIDsGone(_ profileIDs: [String], accounts: [MediaAccount]) -> [String] {
+        let listed = Set(profiles(accounts: accounts).map(\.id))
+        return profileIDs.filter { !listed.contains($0) }
+    }
+
     // MARK: - Links
 
     func links(for profile: StrimrProfile) -> [ProfileLink] {

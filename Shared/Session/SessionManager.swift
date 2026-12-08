@@ -573,6 +573,10 @@ final class SessionManager {
             favoritesStore.removeProfile(profileID)
             TrackerCoordinator.shared.removeProfile(profileID)
         }
+        // A Home user that another Plex account still lists keeps its profile, so its avatar stays cached.
+        for profileID in profileStore.profileIDsGone(profileIDs, accounts: accountStore.accounts) {
+            ProfileAvatarCache.shared.remove(profileID: profileID)
+        }
     }
 
     // MARK: - Accounts

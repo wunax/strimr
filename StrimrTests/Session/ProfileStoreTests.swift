@@ -278,6 +278,20 @@ struct ProfileStoreTests {
         #expect(store.makeProfileForJellyfinAccounts(accounts: remaining) == nil)
     }
 
+    @Test func `a home user another account still lists is not gone with the removed account`() {
+        let store = ProfileStore(userDefaults: defaults)
+        let second = MediaAccount.plex(PlexAccount(id: "second", displayName: "Second"))
+        store.updatePlexHomeUsers([homeUser("owner"), homeUser("guest")], accountID: plexAccount.id)
+        store.updatePlexHomeUsers([homeUser("owner")], accountID: second.id)
+
+        store.removeAccount(plexAccount.id)
+
+        #expect(store.profileIDsGone(["plex.owner", "plex.guest"], accounts: [second, jellyfinAccount]) == [
+            "plex.guest",
+        ])
+        #expect(store.profileIDsGone(["plex.owner"], accounts: [jellyfinAccount]) == ["plex.owner"])
+    }
+
     @Test func `removing an account forgets it for every profile`() {
         let store = ProfileStore(userDefaults: defaults)
         store.updatePlexHomeUsers([homeUser("owner")], accountID: plexAccount.id)
