@@ -22,6 +22,7 @@ final class AppModel: PlaybackPresenting {
         case liveTV
         case library(LibraryIdentity)
         case settings
+        case plexServer
 
         var id: String {
             switch self {
@@ -34,7 +35,13 @@ final class AppModel: PlaybackPresenting {
             case .liveTV: "liveTV"
             case let .library(identity): "library-\(identity.stableKey)"
             case .settings: "settings"
+            case .plexServer: "plexServer"
             }
+        }
+
+        /// Downloads and the Plex server dashboard are not offered to a child profile.
+        var isHiddenForChildProfiles: Bool {
+            self == .downloads || self == .plexServer
         }
     }
 
@@ -185,6 +192,14 @@ final class AppModel: PlaybackPresenting {
             if interface.displayLiveTVTab {
                 pendingStartupSelection = .liveTV
             }
+        }
+    }
+
+    /// The selection outlives a profile switch, and the startup screen can be Downloads: a child profile lands on Home
+    /// instead of an item it is not offered.
+    func leaveItemHiddenForChild(isChildProfileActive: Bool) {
+        if isChildProfileActive, selection.isHiddenForChildProfiles {
+            selection = .home
         }
     }
 
