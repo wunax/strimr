@@ -667,6 +667,7 @@ class ParentalPlaybackService: MediaPlaybackService {
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> PlaybackPlan {
         try await check(media)
         return try await base.prepare(
@@ -675,6 +676,7 @@ class ParentalPlaybackService: MediaPlaybackService {
             quality: quality,
             trackPreference: trackPreference,
             version: version,
+            startingAt: position,
         )
     }
 

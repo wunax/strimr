@@ -150,6 +150,7 @@ struct PlayerView: View {
                     playerController.onMediaLoaded = handleMediaLoaded
                     playerController.onLiveDemuxFailure = fallBackToServerTranscode
                     playerController.onPlaybackEnded = handlePlaybackEnded
+                    playerController.onPartChangeRequested = openPart(at:)
                     doubleTapSeek.onCommit = commitDoubleTapSeek
                     playerController.onPictureInPictureStartFailed = {
                         guard scenePhase == .background else { return }
@@ -1538,6 +1539,28 @@ struct PlayerView: View {
         }
     }
 
+    private func openPart(at target: TimeInterval) {
+        let wasPaused = playerController.isPaused
+        Task {
+            do {
+                guard let result = try await viewModel.openPart(containing: target) else { return }
+                activePlaybackURL = nil
+                startPlayback(
+                    url: result.url,
+                    startPosition: result.position,
+                    resetTrackSelection: true,
+                    shouldResumeAfterLoad: !wasPaused,
+                    shouldPauseAfterLoad: wasPaused,
+                )
+            } catch {
+                guard !Task.isCancelled, !error.isCancellation else { return }
+                ErrorReporter.capture(error)
+                playerController.cancelPartChange()
+                qualityNoticeMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func selectVersion(_ versionID: String) {
         guard versionID != viewModel.currentVersionID else { return }
         let position = max(playerController.position, viewModel.position)
@@ -1832,6 +1855,7 @@ struct PlayerView: View {
             providerStreamIDsByFFIndex: viewModel.providerStreamIDsByFFIndex(),
             externalSubtitles: viewModel.externalSubtitleTracks(),
             scrubThumbnailSource: viewModel.scrubThumbnailSource,
+            partTimeline: viewModel.partTimeline,
             showsScrubThumbnailPreviews: settingsManager.playback.showScrubThumbnailPreviews,
             generatesMissingScrubThumbnailPreviews:
             settingsManager.playback.generateMissingScrubThumbnailPreviews,

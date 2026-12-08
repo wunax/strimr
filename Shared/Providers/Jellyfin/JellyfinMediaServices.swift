@@ -753,6 +753,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt _: TimeInterval?,
     ) async throws -> PlaybackPlan {
         let item = try await catalog.item(id: media.id)
         let sources = item.mediaSources ?? []

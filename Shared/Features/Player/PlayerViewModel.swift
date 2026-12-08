@@ -268,6 +268,8 @@ final class PlayerViewModel {
     @ObservationIgnored private let mediaServices: MediaServices?
     @ObservationIgnored private var mediaQueue: PlaybackQueue?
     @ObservationIgnored private var playbackPlan: PlaybackPlan?
+    @ObservationIgnored private var pendingPartTarget: TimeInterval?
+    @ObservationIgnored private var isOpeningPart = false
     @ObservationIgnored private var didReportPlaybackStarted = false
     @ObservationIgnored private let shouldResumeFromOffsetFlag: Bool
     /// A choice made in the player replaces the link's for the rest of the playback.
@@ -555,6 +557,7 @@ final class PlayerViewModel {
                 quality: selectedQuality,
                 trackPreference: trackPreference,
                 version: mediaServices.versionRequest(for: media),
+                startingAt: shouldResumeFromOffset ? resumePosition : nil,
             )
             apply(plan: plan)
         } catch {
@@ -594,6 +597,7 @@ final class PlayerViewModel {
                 quality: selectedQuality,
                 trackPreference: trackPreference,
                 version: currentVersionRequest(services: mediaServices, media: media),
+                startingAt: position,
             )
             apply(plan: plan)
             if let previousPlan {
@@ -619,6 +623,7 @@ final class PlayerViewModel {
             quality: quality,
             trackPreference: trackPreference,
             version: currentVersionRequest(services: mediaServices, media: media),
+            startingAt: position,
         )
         selectedQuality = quality
         apply(plan: plan)
@@ -637,24 +642,13 @@ final class PlayerViewModel {
               let media else { throw PlayerPlaybackError.missingPlaybackURL }
 
         let previousPlan = playbackPlan
-        // Track ids are specific to each file: carry the preference by language, not the old stream index.
-        // Without remembered tracks, keep what is playing now so switching files never changes the language.
-        let currentPreference = rememberedTrackPreference?.matchingAcrossItems
-            ?? previousPlan.map { plan in
-                Self.sessionTrackPreference(
-                    tracks: plan.tracks,
-                    audioSourceIndex: preferredAudioStreamFFIndex,
-                    subtitleStreamID: preferredSubtitleStreamID,
-                    subtitleIsOff: preferredSubtitleSelectionIsOff,
-                )
-            }
-        let trackPreference = startOptions.trackPreference(over: currentPreference)
         let plan = try await mediaServices.playback.prepare(
             media: media,
             resume: false,
             quality: selectedQuality,
-            trackPreference: trackPreference,
+            trackPreference: crossFileTrackPreference(),
             version: .explicit(versionID: versionID),
+            startingAt: position,
         )
         apply(plan: plan)
         if let previousPlan {
@@ -670,6 +664,79 @@ final class PlayerViewModel {
         let duration = selectedVersion?.duration ?? plan.media.duration
         let resumePosition = duration.map { min(position, max(0, $0 - 5)) } ?? position
         return (plan.url, resumePosition)
+    }
+
+    /// Opens the file of the current version that holds `position` (item time) and returns where to resume.
+    ///
+    /// Part changes are serialized: a request made while a part opens replaces the target, and opens another file
+    /// only when the one just prepared does not hold it. Nil when an earlier call will start the playback.
+    func openPart(containing position: TimeInterval) async throws -> (url: URL, position: TimeInterval)? {
+        guard !isLivePlayback, !isLocalPlayback, let mediaServices,
+              let media else { throw PlayerPlaybackError.missingPlaybackURL }
+        pendingPartTarget = position
+        guard !isOpeningPart else { return nil }
+        isOpeningPart = true
+        defer {
+            isOpeningPart = false
+            pendingPartTarget = nil
+        }
+
+        let playback = mediaServices.playback
+        let version = currentVersionRequest(services: mediaServices, media: media)
+        var prepared: (plan: PlaybackPlan, position: TimeInterval)?
+        while let target = pendingPartTarget {
+            pendingPartTarget = nil
+            if let current = prepared, current.plan.partTimeline?.covers(target) == true {
+                prepared = (current.plan, target)
+                continue
+            }
+            do {
+                let plan = try await playback.prepare(
+                    media: media,
+                    resume: false,
+                    quality: selectedQuality,
+                    trackPreference: crossFileTrackPreference(),
+                    version: version,
+                    startingAt: target,
+                )
+                if let superseded = prepared?.plan {
+                    await playback.release(plan: superseded)
+                }
+                prepared = (plan, target)
+            } catch {
+                if let superseded = prepared?.plan {
+                    await playback.release(plan: superseded)
+                }
+                throw error
+            }
+        }
+        guard let prepared else { return nil }
+        let previousPlan = playbackPlan
+        apply(plan: prepared.plan)
+        if let previousPlan {
+            // Not awaited: the caller has to load the new URL before anything reacts to it.
+            Task { await playback.release(plan: previousPlan) }
+        }
+        return (prepared.plan.url, prepared.position)
+    }
+
+    var partTimeline: PlaybackPartTimeline? {
+        playbackPlan?.partTimeline
+    }
+
+    /// Track ids are specific to each file: carry the preference by language, not the old stream index.
+    /// Without remembered tracks, keep what is playing now so switching files never changes the language.
+    private func crossFileTrackPreference() -> MediaTrackPreference? {
+        let currentPreference = rememberedTrackPreference?.matchingAcrossItems
+            ?? playbackPlan.map { plan in
+                Self.sessionTrackPreference(
+                    tracks: plan.tracks,
+                    audioSourceIndex: preferredAudioStreamFFIndex,
+                    subtitleStreamID: preferredSubtitleStreamID,
+                    subtitleIsOff: preferredSubtitleSelectionIsOff,
+                )
+            }
+        return startOptions.trackPreference(over: currentPreference)
     }
 
     /// Describes the playing tracks by attributes only, for matching in another file. Never stored.

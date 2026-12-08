@@ -54,6 +54,13 @@ struct MediaDownloadPreparation {
     let versionLabel: String?
 }
 
+/// Downloads store one file per item, so a version split across files cannot be downloaded yet.
+struct MultipartDownloadUnsupportedError: LocalizedError {
+    var errorDescription: String? {
+        String(localized: "downloads.error.multipart")
+    }
+}
+
 struct MediaTrackPreference: Codable, Hashable, Sendable {
     var audioStreamIndex: Int?
     var audioLanguage: String?
@@ -388,6 +395,7 @@ protocol MediaPlaybackService: AnyObject {
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> PlaybackPlan
     func release(plan: PlaybackPlan) async
     /// Direct-play URL of the original file, carrying the token for players that cannot send headers.

@@ -56,6 +56,9 @@ final class PlayerController {
     private(set) var selectedSubtitleTrackID: Int?
     private(set) var volume: Float = 1.0
     private(set) var isCoordinatedPlayback = false
+    /// Set for a version split across files: `position`, `duration` and seeks are in item time, the engine plays the
+    /// open part in its own time.
+    private(set) var partTimeline: PlaybackPartTimeline?
 
     func setVideoZoom(_ zoom: VideoZoom) {
         videoZoom = zoom
@@ -105,6 +108,8 @@ final class PlayerController {
     /// The engine could not demux a live stream it read itself; the server-transcoded route may still play it.
     @ObservationIgnored var onLiveDemuxFailure: ((Error) -> Void)?
     @ObservationIgnored var onPlaybackEnded: (() -> Void)?
+    /// Asks for the file holding the item time: the end of a part, or a seek outside the open one.
+    @ObservationIgnored var onPartChangeRequested: ((Double) -> Void)?
 
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     @ObservationIgnored private var coordinatedPlaybackIdentifier: String?
@@ -130,6 +135,9 @@ final class PlayerController {
     @ObservationIgnored private var lastAudibleVolume: Float = 1.0
     @ObservationIgnored private var volumeAttenuation: Float = 1.0
     @ObservationIgnored private var pendingSeekTarget: Double?
+    /// Item time shown while a part loads, so the bar does not fall back to where the file starts.
+    @ObservationIgnored private var heldPosition: Double?
+    @ObservationIgnored private var isChangingPart = false
     @ObservationIgnored private var scrubThumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var scrubAetherTask: Task<Void, Never>?
     @ObservationIgnored private var scrubExtractorDwellTask: Task<Void, Never>?
@@ -194,6 +202,7 @@ final class PlayerController {
         providerStreamIDsByFFIndex: [Int: Int],
         externalSubtitles: [PlayerExternalSubtitle],
         scrubThumbnailSource: ScrubThumbnailSource? = nil,
+        partTimeline: PlaybackPartTimeline? = nil,
         showsScrubThumbnailPreviews: Bool = true,
         generatesMissingScrubThumbnailPreviews: Bool = true,
         showsSubtitlesOnSkipBack: Bool = false,
@@ -210,18 +219,23 @@ final class PlayerController {
         self.showsSubtitlesOnSkipBack = showsSubtitlesOnSkipBack
         skipBackSubtitles.cancel()
         if showsScrubThumbnailPreviews {
-            scrubThumbnailProvider = scrubThumbnailSource.map { source in
-                switch source {
-                case let .plex(source):
-                    PlexBIFThumbnailProvider(source: source)
-                case let .jellyfin(source):
-                    JellyfinTrickplayThumbnailProvider(source: source)
-                }
-            }
+            scrubThumbnailProvider = scrubThumbnailSource.map(Self.makeScrubThumbnailProvider)
         }
         isStopping = false
         hasStartedPlayback = false
         pendingSeekTarget = nil
+        isChangingPart = false
+        self.partTimeline = partTimeline
+        nowPlayingController?.partTimeline = partTimeline
+        if let partTimeline {
+            let shownPosition = startPosition ?? partTimeline.current.start
+            heldPosition = shownPosition
+            position = shownPosition
+            duration = partTimeline.duration
+        } else {
+            heldPosition = nil
+        }
+        let fileStartPosition = startPosition.map { partTimeline?.fileTime(fromItemTime: $0) ?? $0 }
         selectedSubtitleTrackID = nil
         subtitleCues = []
         sourceVideoSize = nil
@@ -248,7 +262,7 @@ final class PlayerController {
             do {
                 let sourceProbe = try await engine.load(
                     url: url,
-                    startPosition: startPosition,
+                    startPosition: fileStartPosition,
                     options: LoadOptions(
                         httpHeaders: httpHeaders,
                         audioBridgeMode: losslessAudio ? .lossless : .surroundCompat,
@@ -278,6 +292,7 @@ final class PlayerController {
                 if autoplay, live?.autoplay == false {
                     engine.play()
                 }
+                releaseHeldPosition()
                 if let sourceProbe,
                    sourceProbe.videoWidth > 0,
                    sourceProbe.videoHeight > 0
@@ -309,6 +324,7 @@ final class PlayerController {
                 onMediaLoaded?()
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
+                heldPosition = nil
                 deactivateASSRendering()
                 if let live, !live.nativeRemoteHLS, LiveLoadOptions.isDemuxFailure(error),
                    let onLiveDemuxFailure
@@ -445,9 +461,80 @@ final class PlayerController {
             )
             return
         }
+        var fileTime = time
+        if let partTimeline, !isLive {
+            // A seek while the next part loads replaces its target.
+            guard !isChangingPart else {
+                requestPartChange(to: time)
+                return
+            }
+            switch partTimeline.seekAction(to: time) {
+            case let .openPart(itemTime):
+                requestPartChange(to: itemTime)
+                return
+            case let .seekInOpenPart(target):
+                fileTime = target
+                if heldPosition != nil {
+                    heldPosition = time
+                    position = time
+                }
+            }
+        }
         pendingSeekTarget = time
         Task { @MainActor [weak self] in
-            await self?.engine.seek(to: time)
+            await self?.engine.seek(to: fileTime)
+        }
+    }
+
+    private func requestPartChange(to itemTime: Double) {
+        isChangingPart = true
+        heldPosition = itemTime
+        position = itemTime
+        pendingSeekTarget = itemTime
+        onPartChangeRequested?(itemTime)
+    }
+
+    /// The part could not be opened: the open one keeps playing where it is.
+    func cancelPartChange() {
+        guard isChangingPart else { return }
+        isChangingPart = false
+        heldPosition = nil
+        pendingSeekTarget = nil
+        position = itemTime(fromEngineTime: engine.clock.currentTime)
+    }
+
+    private func releaseHeldPosition() {
+        guard heldPosition != nil, !isChangingPart else { return }
+        heldPosition = nil
+        position = itemTime(fromEngineTime: engine.clock.currentTime)
+    }
+
+    private func itemTime(fromEngineTime time: Double) -> Double {
+        partTimeline?.itemTime(fromFileTime: time) ?? time
+    }
+
+    /// Engine-generated thumbnails only cover the open file.
+    private func openFileTime(forItemTime time: Double) -> Double? {
+        guard let partTimeline else { return time }
+        let span = partTimeline.current
+        guard time >= span.start, time < span.end else { return nil }
+        return time - span.start
+    }
+
+    private static func makeScrubThumbnailProvider(_ source: ScrubThumbnailSource) -> any ScrubThumbnailProviding {
+        switch source {
+        case let .plex(source):
+            PlexBIFThumbnailProvider(source: source)
+        case let .jellyfin(source):
+            JellyfinTrickplayThumbnailProvider(source: source)
+        case let .stacked(source):
+            StackedScrubThumbnailProvider(parts: source.parts.map {
+                StackedScrubThumbnailProvider.Part(
+                    start: $0.start,
+                    duration: $0.duration,
+                    provider: makeScrubThumbnailProvider($0.source),
+                )
+            })
         }
     }
 
@@ -793,6 +880,8 @@ final class PlayerController {
         resetScrubPreviewSession()
         isStopping = true
         pendingSeekTarget = nil
+        heldPosition = nil
+        isChangingPart = false
         isPaused = true
         isBuffering = false
         sourceVideoSize = nil
@@ -924,7 +1013,7 @@ final class PlayerController {
             }
         }
 
-        let bucketPosition = Double(bucket) * scrubBucketDuration
+        guard let bucketPosition = openFileTime(forItemTime: Double(bucket) * scrubBucketDuration) else { return }
         scrubAetherTask = Task { @MainActor [weak self] in
             guard let self, scrubPreview?.image == nil else { return }
             let image = await engine.scrubThumbnail(
@@ -953,7 +1042,8 @@ final class PlayerController {
         scrubExtractorDwellTask = nil
         guard generatesMissingScrubThumbnailPreviews,
               scrubPreview?.image == nil,
-              !engine.isLive
+              !engine.isLive,
+              let extractorPosition = openFileTime(forItemTime: Double(bucket) * scrubBucketDuration)
         else {
             return
         }
@@ -988,10 +1078,9 @@ final class PlayerController {
                 extractor = newExtractor
             }
 
-            let bucketPosition = Double(bucket) * scrubBucketDuration
             scrubExtractorRequestGeneration = generation
             let extractedImage = await extractor.thumbnail(
-                at: bucketPosition,
+                at: extractorPosition,
                 maxWidth: scrubThumbnailWidth,
             )
             if scrubExtractorRequestGeneration == generation {
@@ -1005,7 +1094,7 @@ final class PlayerController {
             }
             storeGeneratedThumbnail(extractedImage, for: bucket)
             scrubPreview = PlayerScrubPreview(
-                position: scrubPreview?.position ?? bucketPosition,
+                position: scrubPreview?.position ?? Double(bucket) * scrubBucketDuration,
                 image: extractedImage,
             )
         }
@@ -1206,9 +1295,9 @@ final class PlayerController {
         engine.clock.$currentTime
             .receive(on: DispatchQueue.main)
             .sink { [weak self] time in
-                guard let self else { return }
-                position = time
-                if let restore = skipBackSubtitles.observe(position: time) {
+                guard let self, heldPosition == nil else { return }
+                position = itemTime(fromEngineTime: time)
+                if let restore = skipBackSubtitles.observe(position: position) {
                     applySubtitleTrack(id: restore.trackID)
                 }
             }
@@ -1237,14 +1326,15 @@ final class PlayerController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] bufferedPosition in
                 guard let self else { return }
-                bufferedAhead = max(0, bufferedPosition - position)
+                bufferedAhead = max(0, bufferedPosition - engine.clock.currentTime)
             }
             .store(in: &cancellables)
 
         engine.$duration
             .receive(on: DispatchQueue.main)
             .sink { [weak self] duration in
-                self?.duration = duration > 0 ? duration : nil
+                guard let self else { return }
+                self.duration = partTimeline?.duration ?? (duration > 0 ? duration : nil)
             }
             .store(in: &cancellables)
 
@@ -1306,8 +1396,12 @@ final class PlayerController {
             errorMessage = message
         case .ended:
             isPaused = false
-            guard hasStartedPlayback, !isStopping else { return }
+            guard hasStartedPlayback, !isStopping, !isChangingPart else { return }
             hasStartedPlayback = false
+            if let next = partTimeline?.next {
+                requestPartChange(to: next.start)
+                return
+            }
             onPlaybackEnded?()
         case .idle:
             isPaused = isStopping

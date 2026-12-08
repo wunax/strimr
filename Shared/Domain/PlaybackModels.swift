@@ -244,6 +244,9 @@ struct PlaybackPlan: Sendable {
     let versionID: String?
     /// The server draws the selected subtitle into the transcoded picture.
     var burnsSubtitles = false
+    /// Set when the version is split across files: `url`, `tracks`, `externalSubtitles` and
+    /// `scrubThumbnailSource` describe the open part, `initialPosition` stays in item time.
+    var partTimeline: PlaybackPartTimeline?
 
     /// Servers do not always name the track they picked: the player then starts on the default or the first one.
     func audioLanguage(sourceIndex: Int?) -> String? {

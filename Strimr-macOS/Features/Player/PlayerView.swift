@@ -1258,6 +1258,21 @@ struct PlayerView: View {
         }
     }
 
+    private func openPart(at target: TimeInterval) {
+        let wasPaused = playerController.isPaused
+        Task {
+            do {
+                guard let result = try await viewModel.openPart(containing: target) else { return }
+                reloadPlayback(url: result.url, startPosition: result.position, wasPaused: wasPaused)
+            } catch {
+                guard !Task.isCancelled, !error.isCancellation else { return }
+                ErrorReporter.capture(error)
+                playerController.cancelPartChange()
+                qualityNoticeMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func selectVersion(_ versionID: String) {
         guard versionID != viewModel.currentVersionID else { return }
         let position = max(playerController.position, viewModel.position)
@@ -1309,6 +1324,7 @@ struct PlayerView: View {
             providerStreamIDsByFFIndex: viewModel.providerStreamIDsByFFIndex(),
             externalSubtitles: viewModel.externalSubtitleTracks(),
             scrubThumbnailSource: viewModel.scrubThumbnailSource,
+            partTimeline: viewModel.partTimeline,
             showsScrubThumbnailPreviews: settingsManager.playback.showScrubThumbnailPreviews,
             generatesMissingScrubThumbnailPreviews:
             settingsManager.playback.generateMissingScrubThumbnailPreviews,
@@ -1593,6 +1609,7 @@ struct PlayerView: View {
         playerController.onPlaybackEnded = {
             Task { await handlePlaybackEnded() }
         }
+        playerController.onPartChangeRequested = { openPart(at: $0) }
     }
 
     private func startPlaybackIfNeeded(_ url: URL?) {
@@ -1615,6 +1632,7 @@ struct PlayerView: View {
             providerStreamIDsByFFIndex: viewModel.providerStreamIDsByFFIndex(),
             externalSubtitles: viewModel.externalSubtitleTracks(),
             scrubThumbnailSource: viewModel.scrubThumbnailSource,
+            partTimeline: viewModel.partTimeline,
             showsScrubThumbnailPreviews: settingsManager.playback.showScrubThumbnailPreviews,
             generatesMissingScrubThumbnailPreviews:
             settingsManager.playback.generateMissingScrubThumbnailPreviews,
@@ -1869,6 +1887,7 @@ struct PlayerView: View {
                 providerStreamIDsByFFIndex: viewModel.providerStreamIDsByFFIndex(),
                 externalSubtitles: viewModel.externalSubtitleTracks(),
                 scrubThumbnailSource: viewModel.scrubThumbnailSource,
+                partTimeline: viewModel.partTimeline,
                 showsScrubThumbnailPreviews: settingsManager.playback.showScrubThumbnailPreviews,
                 generatesMissingScrubThumbnailPreviews:
                 settingsManager.playback.generateMissingScrubThumbnailPreviews,

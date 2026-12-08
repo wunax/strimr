@@ -272,6 +272,7 @@ class FakeMediaService: MediaHomeService, MediaLibraryService, MediaSearchServic
         quality _: TranscodeQualityPreset,
         trackPreference _: MediaTrackPreference?,
         version _: MediaVersionRequest,
+        startingAt _: TimeInterval?,
     ) async throws -> PlaybackPlan {
         throw NotStubbed(function: #function)
     }

@@ -414,6 +414,7 @@
             quality: TranscodeQualityPreset,
             trackPreference _: MediaTrackPreference?,
             version _: MediaVersionRequest,
+            startingAt _: TimeInterval?,
         ) async throws -> PlaybackPlan {
             let clip = contentDirectory.appending(path: "clip.mp4")
             guard FileManager.default.fileExists(atPath: clip.path()) else { throw DemoMediaError.missingClip }

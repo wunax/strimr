@@ -836,6 +836,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
     private func handleDownloadError(_ error: Error) {
         guard !Task.isCancelled, !error.isCancellation else { return }
         lastErrorMessage = error.localizedDescription
+        guard !(error is MultipartDownloadUnsupportedError) else { return }
         ErrorReporter.capture(error)
     }
 
