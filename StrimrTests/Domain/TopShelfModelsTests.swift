@@ -142,6 +142,36 @@ struct TopShelfModelsTests {
         #expect(changes.tokenKeysToDelete == [removed.tokenKey])
     }
 
+    @Test func `a stalled request does not hold back the ones that answered`() async {
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        let collected = await TopShelfSessions.collect(
+            [
+                { @Sendable in "continueWatching" },
+                { @Sendable in
+                    try? await Task.sleep(for: .seconds(30))
+                    return "promoted"
+                },
+            ],
+            deadline: .milliseconds(200),
+        )
+
+        #expect(collected.results == ["continueWatching"])
+        #expect(collected.timedOut)
+        #expect(clock.now - start < .seconds(5))
+    }
+
+    @Test func `requests that all answer in time are all returned`() async {
+        let collected = await TopShelfSessions.collect(
+            [{ @Sendable in 1 }, { @Sendable in 2 }],
+            deadline: .seconds(10),
+        )
+
+        #expect(collected.results.sorted() == [1, 2])
+        #expect(!collected.timedOut)
+    }
+
     private func plexSession(url: String, serverID: String = "a") throws -> TopShelfStoredSession {
         try TopShelfStoredSession(
             provider: "plex",

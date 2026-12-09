@@ -67,6 +67,34 @@ nonisolated enum TopShelfSessions {
         )
     }
 
+    /// Runs `operations` at the same time and returns the results that arrive within `deadline`, in the order they
+    /// finish. The operations still running at the deadline are cancelled.
+    static func collect<Result: Sendable>(
+        _ operations: [@Sendable () async -> Result],
+        deadline: Duration,
+    ) async -> (results: [Result], timedOut: Bool) {
+        await withTaskGroup(of: Result?.self) { group in
+            for operation in operations {
+                group.addTask { await operation() }
+            }
+            group.addTask {
+                try? await Task.sleep(for: deadline)
+                return nil
+            }
+            var results: [Result] = []
+            var timedOut = false
+            while results.count < operations.count {
+                guard let finished = await group.next(), let result = finished else {
+                    timedOut = true
+                    break
+                }
+                results.append(result)
+            }
+            group.cancelAll()
+            return (results, timedOut)
+        }
+    }
+
     /// Fraction watched for the Top Shelf progress bar, or nil when the item has not been started.
     static func playbackProgress(position: Double?, duration: Double?) -> Double? {
         guard let position, let duration, position > 0, duration > 0 else { return nil }
