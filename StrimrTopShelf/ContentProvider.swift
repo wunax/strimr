@@ -6,9 +6,10 @@ import TVServices
 private let logger = Logger(subsystem: "com.github.wunax.strimr.topshelf", category: "load")
 
 final class ContentProvider: TVTopShelfContentProvider {
-    /// tvOS shows the static image when the content comes late, so whatever arrived by then is shown.
-    private static let loadDeadline: Duration = .seconds(5)
-    private static let requestTimeout: TimeInterval = 5
+    /// tvOS shows the static image when the content comes late (HeadBoard waits 60 s on tvOS 27). Past the
+    /// deadline the rows that arrived are shown, so one hung request does not cost the others.
+    private static let loadDeadline: Duration = .seconds(20)
+    private static let requestTimeout: TimeInterval = 10
 
     private struct ServerRows: Sendable {
         var continueWatching: [TopShelfDisplayItem] = []
