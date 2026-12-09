@@ -980,28 +980,6 @@
         }
       }
     },
-    "downloads.error.multipart" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This item is split across several files and cannot be downloaded yet."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet élément est découpé en plusieurs fichiers et ne peut pas encore être téléchargé."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此项目被拆分为多个文件，暂时无法下载。"
-          }
-        }
-      }
-    },
     "downloads.list.title" : {
       "localizations" : {
         "en" : {

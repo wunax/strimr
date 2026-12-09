@@ -31,6 +31,15 @@ struct DownloadedSubtitleFile: Codable, Hashable {
     var isHearingImpaired: Bool
 }
 
+/// One file of a version split across files. Each one is downloaded in turn, with its own subtitle files.
+struct DownloadedVideoPart: Codable, Hashable {
+    var duration: TimeInterval
+    /// Nil until the file is downloaded.
+    var fileName: String?
+    var fileSize: Int64?
+    var subtitleFiles: [DownloadedSubtitleFile] = []
+}
+
 struct DownloadedMediaMetadata: Codable, Hashable {
     var identity: MediaIdentity?
     var itemID: String
@@ -59,6 +68,8 @@ struct DownloadedMediaMetadata: Codable, Hashable {
     var audioTitle: String?
     var subtitleTitle: String?
     var subtitleFiles: [DownloadedSubtitleFile]
+    /// Empty for a single file, which `videoFileName` and `subtitleFiles` describe.
+    var videoParts: [DownloadedVideoPart] = []
     var versionID: String?
     /// Only set when the item had several versions, so a mismatched episode stays visible in the list.
     var versionLabel: String?
@@ -161,6 +172,7 @@ struct DownloadedMediaMetadata: Codable, Hashable {
         case subtitleLanguage
         case subtitleCodec
         case subtitleIsForced
+        case videoParts
         case versionID
         case versionLabel
         case createdAt
@@ -230,6 +242,7 @@ struct DownloadedMediaMetadata: Codable, Hashable {
         } else {
             subtitleFiles = []
         }
+        videoParts = try container.decodeIfPresent([DownloadedVideoPart].self, forKey: .videoParts) ?? []
         versionID = try container.decodeIfPresent(String.self, forKey: .versionID)
         versionLabel = try container.decodeIfPresent(String.self, forKey: .versionLabel)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
@@ -264,9 +277,21 @@ struct DownloadedMediaMetadata: Codable, Hashable {
         try container.encodeIfPresent(audioTitle, forKey: .audioTitle)
         try container.encodeIfPresent(subtitleTitle, forKey: .subtitleTitle)
         try container.encode(subtitleFiles, forKey: .subtitleFiles)
+        if !videoParts.isEmpty {
+            try container.encode(videoParts, forKey: .videoParts)
+        }
         try container.encodeIfPresent(versionID, forKey: .versionID)
         try container.encodeIfPresent(versionLabel, forKey: .versionLabel)
         try container.encode(createdAt, forKey: .createdAt)
+    }
+
+    var isMultipart: Bool {
+        videoParts.count > 1
+    }
+
+    /// The part to download next, nil once every part is downloaded or for a single file.
+    var pendingPartIndex: Int? {
+        isMultipart ? videoParts.firstIndex { $0.fileName == nil } : nil
     }
 
     var subtitle: String? {
@@ -313,6 +338,17 @@ struct DownloadItem: Codable, Identifiable, Hashable {
 
     var isPlayable: Bool {
         status == .completed
+    }
+
+    /// Progress over the whole item: the parts already downloaded count as done.
+    func overallProgress(ofCurrentPart progress: Double) -> Double {
+        guard metadata.isMultipart, let index = metadata.pendingPartIndex else { return progress }
+        return (Double(index) + progress) / Double(metadata.videoParts.count)
+    }
+
+    /// Bytes of the parts already downloaded, added to the current transfer's.
+    var downloadedPartsBytes: Int64 {
+        metadata.videoParts.reduce(0) { $0 + ($1.fileName == nil ? 0 : $1.fileSize ?? 0) }
     }
 
     var createdAt: Date {

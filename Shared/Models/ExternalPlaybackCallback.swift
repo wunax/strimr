@@ -29,6 +29,10 @@ nonisolated struct ExternalPlaybackCallback: Equatable, Sendable {
         if let duration = target.duration, duration > 0 {
             queryItems.append(URLQueryItem(name: "duration", value: String(Int(duration))))
         }
+        if let part = target.part {
+            queryItems.append(URLQueryItem(name: "partOffset", value: String(part.offset)))
+            queryItems.append(URLQueryItem(name: "partDuration", value: String(part.duration)))
+        }
         components.queryItems = queryItems
         return components.url!
     }
@@ -52,10 +56,16 @@ nonisolated extension ExternalPlaybackCallback {
         if query["errorCode"] != nil || query["errorMessage"] != nil {
             outcome = .failed(message: query["errorMessage"].flatMap { $0.isEmpty ? nil : $0 })
         } else {
-            outcome = .finished(
-                position: query["position"].flatMap(TimeInterval.init),
-                progress: query["progress"].flatMap(Double.init),
-            )
+            let position = query["position"].flatMap(TimeInterval.init)
+            let progress = query["progress"].flatMap(Double.init)
+            if let partOffset = query["partOffset"].flatMap(TimeInterval.init) {
+                // The player only had one file of a split version and reports in that file's time.
+                let partDuration = query["partDuration"].flatMap(TimeInterval.init)
+                let filePosition = position ?? progress.flatMap { progress in partDuration.map { progress * $0 } }
+                outcome = .finished(position: filePosition.map { partOffset + $0 }, progress: nil)
+            } else {
+                outcome = .finished(position: position, progress: progress)
+            }
         }
     }
 }

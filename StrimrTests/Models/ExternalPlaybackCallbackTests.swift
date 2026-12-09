@@ -38,6 +38,47 @@ struct ExternalPlaybackCallbackTests {
         ))
     }
 
+    private func partCallbackURL() -> URL {
+        var target = ExternalPlaybackTarget(
+            url: URL(string: "http://host/video")!,
+            title: "",
+            item: item,
+            duration: 7800,
+        )
+        target.part = ExternalPlaybackPart(offset: 3900, duration: 3900)
+        return ExternalPlaybackCallback.url(for: target)
+    }
+
+    @Test func `places a position in a part of a split version on the item's timeline`() throws {
+        let url = try appending("position=1200&progress=0.3077", to: partCallbackURL())
+
+        #expect(ExternalPlaybackCallback(url: url)?.outcome == .finished(position: 5100, progress: nil))
+    }
+
+    @Test func `the end of the first part of a split version does not mark the item watched`() throws {
+        let callback = try #require(ExternalPlaybackCallback(url: appending(
+            "progress=1",
+            to: ExternalPlaybackCallback.url(for: {
+                var target = ExternalPlaybackTarget(
+                    url: URL(string: "http://host/video")!,
+                    title: "",
+                    item: item,
+                    duration: 7800,
+                )
+                target.part = ExternalPlaybackPart(offset: 0, duration: 3900)
+                return target
+            }()),
+        )))
+
+        #expect(callback.progressUpdate == .position(3900, duration: 7800))
+    }
+
+    @Test func `the end of the last part of a split version marks the item watched`() throws {
+        let callback = try #require(ExternalPlaybackCallback(url: appending("position=3890", to: partCallbackURL())))
+
+        #expect(callback.progressUpdate == .watched)
+    }
+
     @Test func `a callback without parameters is a finish without progress`() {
         #expect(ExternalPlaybackCallback(url: callbackURL())?.outcome == .finished(position: nil, progress: nil))
     }

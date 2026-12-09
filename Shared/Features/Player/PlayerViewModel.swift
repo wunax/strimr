@@ -275,8 +275,12 @@ final class PlayerViewModel {
     /// A choice made in the player replaces the link's for the rest of the playback.
     @ObservationIgnored private var startOptions: PlaybackStartOptions = .none
     @ObservationIgnored private let localMedia: MediaItem?
-    @ObservationIgnored private let localPlaybackURL: URL?
-    @ObservationIgnored private let localExternalSubtitles: [ExternalSubtitleTrack]
+    @ObservationIgnored private var localPlaybackURL: URL?
+    @ObservationIgnored private var localExternalSubtitles: [ExternalSubtitleTrack]
+    #if !os(tvOS)
+        @ObservationIgnored private var localParts: [LocalPlaybackPart] = []
+    #endif
+    @ObservationIgnored private var localPartTimeline: PlaybackPartTimeline?
     @ObservationIgnored private var automaticSkipMarkerInFlight: SkipSegment?
     /// Bumped by each subtitle choice made by hand, which an automatic search in progress must not override.
     @ObservationIgnored private var manualSubtitleChanges = 0
@@ -322,6 +326,7 @@ final class PlayerViewModel {
             localMedia: MediaItem,
             localPlaybackURL: URL,
             localExternalSubtitles: [ExternalSubtitleTrack] = [],
+            localParts: [LocalPlaybackPart] = [],
             owner: MediaOwner? = nil,
             resumes: Bool = true,
         ) {
@@ -343,10 +348,22 @@ final class PlayerViewModel {
             mediaQueue = nil
             shouldResumeFromOffsetFlag = resumePosition != nil
             self.localMedia = media
-            self.localPlaybackURL = localPlaybackURL
-            self.localExternalSubtitles = localExternalSubtitles
+            let timeline = PlaybackPartTimeline(
+                durations: localParts.enumerated().map { (String($0.offset), $0.element.duration) },
+                currentIndex: 0,
+            )
+            if let timeline {
+                let part = timeline.index(at: resumePosition ?? 0)
+                self.localParts = localParts
+                localPartTimeline = timeline.opening(part)
+                self.localPlaybackURL = localParts[part].url
+                self.localExternalSubtitles = localParts[part].externalSubtitles
+            } else {
+                self.localPlaybackURL = localPlaybackURL
+                self.localExternalSubtitles = localExternalSubtitles
+            }
             self.media = media
-            playbackURL = localPlaybackURL
+            playbackURL = self.localPlaybackURL
             selectedQuality = .original
             progressRecorder = recorder
             localOwner = owner
@@ -357,6 +374,7 @@ final class PlayerViewModel {
                 localMedia: request.media,
                 localPlaybackURL: request.url,
                 localExternalSubtitles: request.externalSubtitles,
+                localParts: request.parts,
                 owner: request.owner,
                 resumes: request.resumes,
             )
@@ -671,7 +689,12 @@ final class PlayerViewModel {
     /// Part changes are serialized: a request made while a part opens replaces the target, and opens another file
     /// only when the one just prepared does not hold it. Nil when an earlier call will start the playback.
     func openPart(containing position: TimeInterval) async throws -> (url: URL, position: TimeInterval)? {
-        guard !isLivePlayback, !isLocalPlayback, let mediaServices,
+        #if !os(tvOS)
+            if isLocalPlayback {
+                return try openLocalPart(containing: position)
+            }
+        #endif
+        guard !isLivePlayback, let mediaServices,
               let media else { throw PlayerPlaybackError.missingPlaybackURL }
         pendingPartTarget = position
         guard !isOpeningPart else { return nil }
@@ -721,8 +744,21 @@ final class PlayerViewModel {
     }
 
     var partTimeline: PlaybackPartTimeline? {
-        playbackPlan?.partTimeline
+        playbackPlan?.partTimeline ?? localPartTimeline
     }
+
+    #if !os(tvOS)
+        private func openLocalPart(containing position: TimeInterval) throws -> (url: URL, position: TimeInterval) {
+            guard let timeline = localPartTimeline else { throw PlayerPlaybackError.missingPlaybackURL }
+            let index = timeline.index(at: position)
+            let part = localParts[index]
+            localPartTimeline = timeline.opening(index)
+            localPlaybackURL = part.url
+            localExternalSubtitles = part.externalSubtitles
+            playbackURL = part.url
+            return (part.url, position)
+        }
+    #endif
 
     /// Track ids are specific to each file: carry the preference by language, not the old stream index.
     /// Without remembered tracks, keep what is playing now so switching files never changes the language.

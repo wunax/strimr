@@ -331,6 +331,22 @@ struct OfflineStoreTests {
         #expect(try store.allDownloads().first?.metadata.subtitleFiles == item.metadata.subtitleFiles)
     }
 
+    @Test func `downloads are read back with every file of a split version`() throws {
+        var item = DownloadItem.make(id: "download-1", itemID: "movie-1", server: server)
+        item.metadata.videoParts = [
+            DownloadedVideoPart(duration: 3900, fileName: "part1-file.mp4", fileSize: 1000, subtitleFiles: [
+                DownloadedSubtitleFile(
+                    fileName: "subtitle-p1-0.srt", title: "English", language: "en", codec: "srt",
+                    isForced: false, isHearingImpaired: false,
+                ),
+            ]),
+            DownloadedVideoPart(duration: 3938),
+        ]
+        try store.save(downloads: [item])
+
+        #expect(try store.allDownloads().first?.metadata.videoParts == item.metadata.videoParts)
+    }
+
     @Test func `downloaded items are the completed ones of the owner, newest first`() throws {
         try store.save(downloads: [
             download("download-1", itemID: "movie-1", createdAt: 1000),

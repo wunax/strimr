@@ -448,6 +448,7 @@
         func externalPlaybackTarget(
             for _: MediaItem,
             version _: MediaVersionRequest,
+            startingAt _: TimeInterval?,
         ) async throws -> ExternalPlaybackTarget {
             throw DemoMediaError.unsupported
         }
@@ -551,6 +552,7 @@
             quality _: TranscodeQualityPreset,
             tracks _: MediaTrackPreference,
             version _: MediaVersionRequest,
+            partIndex _: Int,
         ) async throws -> MediaDownloadPreparation {
             throw DemoMediaError.unsupported
         }
@@ -566,6 +568,7 @@
             tracks _: MediaTrackPreference,
             versionID _: String?,
             isTranscoded _: Bool,
+            partIndex _: Int,
         ) async throws -> [MediaDownloadSidecar] {
             []
         }

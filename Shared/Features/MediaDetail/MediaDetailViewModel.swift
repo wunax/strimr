@@ -663,6 +663,13 @@ final class MediaDetailViewModel {
         primaryPlaybackTarget?.item
     }
 
+    /// SharePlay keeps the group in step on the time of the open file, which a version split across files breaks.
+    var canSharePlay: Bool {
+        guard let ratingKey = primaryActionRatingKey else { return false }
+        guard trackRatingKey == ratingKey, let version = selectedVersion ?? automaticVersion else { return true }
+        return version.parts.count <= 1
+    }
+
     var hasTrackSelection: Bool {
         !audioTracks.isEmpty || !subtitleTracks.isEmpty
     }

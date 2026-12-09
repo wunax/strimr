@@ -29,6 +29,7 @@ struct PlayerWindowView: View {
                 localMedia: media,
                 localPlaybackURL: url,
                 localExternalSubtitles: presentation.localExternalSubtitles,
+                localParts: presentation.localParts,
                 owner: presentation.localOwner,
                 resumes: presentation.shouldResumeFromOffset,
             )

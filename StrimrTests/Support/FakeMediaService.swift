@@ -282,6 +282,7 @@ class FakeMediaService: MediaHomeService, MediaLibraryService, MediaSearchServic
     func externalPlaybackTarget(
         for _: MediaItem,
         version _: MediaVersionRequest,
+        startingAt _: TimeInterval?,
     ) async throws -> ExternalPlaybackTarget {
         throw NotStubbed(function: #function)
     }
@@ -398,6 +399,7 @@ class FakeMediaService: MediaHomeService, MediaLibraryService, MediaSearchServic
         quality _: TranscodeQualityPreset,
         tracks _: MediaTrackPreference,
         version _: MediaVersionRequest,
+        partIndex _: Int,
     ) async throws -> MediaDownloadPreparation {
         throw NotStubbed(function: #function)
     }
@@ -413,6 +415,7 @@ class FakeMediaService: MediaHomeService, MediaLibraryService, MediaSearchServic
         tracks _: MediaTrackPreference,
         versionID _: String?,
         isTranscoded _: Bool,
+        partIndex _: Int,
     ) async throws -> [MediaDownloadSidecar] {
         throw NotStubbed(function: #function)
     }

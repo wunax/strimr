@@ -52,13 +52,9 @@ struct MediaDownloadPreparation {
     let subtitleTitle: String?
     let versionID: String?
     let versionLabel: String?
-}
-
-/// Downloads store one file per item, so a version split across files cannot be downloaded yet.
-struct MultipartDownloadUnsupportedError: LocalizedError {
-    var errorDescription: String? {
-        String(localized: "downloads.error.multipart")
-    }
+    /// The durations of every file of a version split across files, empty for a single file. The preparation
+    /// itself describes the file at the requested part index.
+    var partDurations: [TimeInterval] = []
 }
 
 struct MediaTrackPreference: Codable, Hashable, Sendable {
@@ -399,9 +395,11 @@ protocol MediaPlaybackService: AnyObject {
     ) async throws -> PlaybackPlan
     func release(plan: PlaybackPlan) async
     /// Direct-play URL of the original file, carrying the token for players that cannot send headers.
+    /// `position` (item time) is where playback starts, which picks the file of a version split across files.
     func externalPlaybackTarget(
         for media: MediaItem,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> ExternalPlaybackTarget
     func reportStarted(
         plan: PlaybackPlan,
@@ -492,6 +490,7 @@ protocol MediaDownloadService: AnyObject {
         quality: TranscodeQualityPreset,
         tracks: MediaTrackPreference,
         version: MediaVersionRequest,
+        partIndex: Int,
     ) async throws -> MediaDownloadPreparation
     func refreshDownloadPreparation(
         _ reference: MediaDownloadRemoteReference,
@@ -502,6 +501,7 @@ protocol MediaDownloadService: AnyObject {
         tracks: MediaTrackPreference,
         versionID: String?,
         isTranscoded: Bool,
+        partIndex: Int,
     ) async throws -> [MediaDownloadSidecar]
     func cancelDownloadPreparation(_ reference: MediaDownloadRemoteReference) async
     func downloadableItems(itemID: String, kind: MediaKind) async throws -> [MediaItem]

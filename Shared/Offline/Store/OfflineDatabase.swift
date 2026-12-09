@@ -201,6 +201,11 @@ final nonisolated class OfflineDatabase: Sendable {
                 table.add(column: "versionLabel", .text)
             }
         }
+        migrator.registerMigration("v3") { db in
+            try db.alter(table: "download") { table in
+                table.add(column: "videoParts", .blob)
+            }
+        }
         return migrator
     }
 

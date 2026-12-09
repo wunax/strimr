@@ -7,8 +7,16 @@ struct LocalPlaybackRequest: Identifiable {
     let media: MediaItem
     let url: URL
     let externalSubtitles: [ExternalSubtitleTrack]
+    /// Every file of a version split across files, played on one timeline. Empty for a single file.
+    var parts: [LocalPlaybackPart] = []
     let owner: MediaOwner?
     let resumes: Bool
+}
+
+struct LocalPlaybackPart {
+    let url: URL
+    let duration: TimeInterval
+    let externalSubtitles: [ExternalSubtitleTrack]
 }
 
 enum DownloadBadgeState: Equatable {
@@ -107,6 +115,7 @@ extension DownloadManager {
             media: playbackMedia(for: item),
             url: url,
             externalSubtitles: localExternalSubtitles(for: item),
+            parts: localVideoParts(for: item) ?? [],
             owner: owner(of: item),
             resumes: resumes,
         )
