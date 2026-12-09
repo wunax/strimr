@@ -811,40 +811,53 @@ final class ServerRegistry {
     }
 
     #if os(tvOS)
-        /// Ready servers with their address and token, for the Top Shelf extension.
+        /// Ready servers with their address and token, for the Top Shelf extension. A server whose credentials
+        /// cannot be read right now keeps what is stored for it instead of leaving the shelf.
         /// None for a child profile: the extension cannot apply its restrictions.
-        func topShelfSessions() -> [TopShelfServerCredentials] {
-            guard profile?.isChild != true else { return [] }
-            return order.compactMap { server -> TopShelfServerCredentials? in
-                guard let entry = entries[server], entry.session.isActive else { return nil }
-                if let context = entry.plexContext, let url = context.baseURLServer,
-                   let token = context.authTokenServer
-                {
-                    return TopShelfServerCredentials(
-                        session: TopShelfStoredSession(
-                            provider: MediaProvider.plex.rawValue,
-                            serverURL: url,
-                            serverID: server.id,
-                            userID: nil,
-                        ),
-                        token: token,
+        func topShelfSessions() -> TopShelfSnapshot {
+            guard profile?.isChild != true else { return TopShelfSnapshot() }
+            var snapshot = TopShelfSnapshot()
+            for server in order {
+                guard let entry = entries[server], entry.session.isActive else { continue }
+                if let credential = topShelfCredentials(server: server, entry: entry) {
+                    snapshot.credentials.append(credential)
+                } else {
+                    snapshot.unreadableTokenKeys.insert(
+                        TopShelfStoredSession.tokenKey(provider: server.provider.rawValue, serverID: server.id),
                     )
                 }
-                if let connection = entry.jellyfinContext?.connection,
-                   let token = try? accountStore.token(forAccountID: entry.link.accountID)
-                {
-                    return TopShelfServerCredentials(
-                        session: TopShelfStoredSession(
-                            provider: MediaProvider.jellyfin.rawValue,
-                            serverURL: connection.baseURL,
-                            serverID: server.id,
-                            userID: connection.userID,
-                        ),
-                        token: token,
-                    )
-                }
-                return nil
             }
+            return snapshot
+        }
+
+        private func topShelfCredentials(server: ServerIdentity, entry: Entry) -> TopShelfServerCredentials? {
+            if let context = entry.plexContext, let url = context.baseURLServer,
+               let token = context.authTokenServer
+            {
+                return TopShelfServerCredentials(
+                    session: TopShelfStoredSession(
+                        provider: MediaProvider.plex.rawValue,
+                        serverURL: url,
+                        serverID: server.id,
+                        userID: nil,
+                    ),
+                    token: token,
+                )
+            }
+            if let connection = entry.jellyfinContext?.connection,
+               let token = try? accountStore.token(forAccountID: entry.link.accountID)
+            {
+                return TopShelfServerCredentials(
+                    session: TopShelfStoredSession(
+                        provider: MediaProvider.jellyfin.rawValue,
+                        serverURL: connection.baseURL,
+                        serverID: server.id,
+                        userID: connection.userID,
+                    ),
+                    token: token,
+                )
+            }
+            return nil
         }
     #endif
 

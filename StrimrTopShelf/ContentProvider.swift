@@ -1,34 +1,45 @@
 import Foundation
+import os
 import Security
 import TVServices
 
+private let logger = Logger(subsystem: "com.github.wunax.strimr.topshelf", category: "load")
+
 final class ContentProvider: TVTopShelfContentProvider {
-    private struct ServerRows {
+    /// tvOS shows the static image when the content comes late (HeadBoard waits 60 s on tvOS 27). Past the
+    /// deadline the rows that arrived are shown, so one hung request does not cost the others.
+    private static let loadDeadline: Duration = .seconds(20)
+    private static let requestTimeout: TimeInterval = 10
+
+    private struct ServerRows: Sendable {
         var continueWatching: [TopShelfDisplayItem] = []
         var recentMovies: [TopShelfDisplayItem] = []
         var recentShows: [TopShelfDisplayItem] = []
+
+        var count: Int {
+            continueWatching.count + recentMovies.count + recentShows.count
+        }
     }
 
-    /// Queries every server of the active profile in parallel; a server that fails is left out.
+    /// Queries every endpoint of every server of the active profile at the same time; an endpoint that fails or
+    /// misses the deadline is left out.
     override func loadTopShelfContent() async -> (any TVTopShelfContent)? {
         let sessions = TopShelfSession.loadAll()
-        guard !sessions.isEmpty else { return nil }
-        let rows = await withTaskGroup(of: ServerRows.self) { group in
-            for session in sessions {
-                group.addTask {
-                    switch session.provider {
-                    case .plex:
-                        await self.plexRows(session: session)
-                    case .jellyfin:
-                        await self.jellyfinRows(session: session)
-                    }
-                }
+        guard !sessions.isEmpty else {
+            logger.notice("No server to query, showing the static image")
+            return nil
+        }
+        let operations = sessions.flatMap { session in
+            switch session.provider {
+            case .plex: Self.plexEndpoints(session: session)
+            case .jellyfin: Self.jellyfinEndpoints(session: session)
             }
-            var rows: [ServerRows] = []
-            for await row in group {
-                rows.append(row)
-            }
-            return rows
+        }
+        let (rows, timedOut) = await TopShelfSessions.collect(operations, deadline: Self.loadDeadline)
+        if timedOut {
+            logger.error(
+                "Deadline reached, \(rows.count, privacy: .public) of \(operations.count, privacy: .public) requests finished",
+            )
         }
         let sections = [
             makeSection(
@@ -44,7 +55,11 @@ final class ContentProvider: TVTopShelfContentProvider {
                 items: merge(rows.map(\.recentShows), date: \.addedAt),
             ),
         ].compactMap(\.self)
-        guard !sections.isEmpty else { return nil }
+        guard !sections.isEmpty else {
+            logger.notice("No items, showing the static image")
+            return nil
+        }
+        logger.info("Showing \(sections.count, privacy: .public) sections")
         return TVTopShelfSectionedContent(sections: sections)
     }
 
@@ -52,62 +67,126 @@ final class ContentProvider: TVTopShelfContentProvider {
         TopShelfSessions.merge(rows, date: date, descriptor: \.matchDescriptor)
     }
 
-    private func plexRows(session: TopShelfSession) async -> ServerRows {
-        async let continueWatching = (try? fetchPlexHub(path: "/hubs/continueWatching", session: session)) ?? []
-        async let promoted = (try? fetchPlexHubs(path: "/hubs/promoted", session: session)) ?? []
-        let continueItems = await continueWatching.map { TopShelfDisplayItem($0, session: session) }
-        let recentlyAdded = await promoted
-            .filter { $0.hubIdentifier.localizedCaseInsensitiveContains("recentlyAdded") }
-            .flatMap(\.metadata)
-            .map { TopShelfDisplayItem($0, session: session) }
-        return ServerRows(
-            continueWatching: continueItems,
-            recentMovies: recentlyAdded.filter { $0.type == "movie" },
-            recentShows: recentlyAdded.filter { ["show", "season", "episode"].contains($0.type) },
-        )
+    private static func plexEndpoints(session: TopShelfSession) -> [@Sendable () async -> ServerRows] {
+        [
+            endpoint("plex.continueWatching") {
+                let items = try await fetchPlexHub(path: "/hubs/continueWatching", session: session)
+                return ServerRows(continueWatching: items.map { TopShelfDisplayItem($0, session: session) })
+            },
+            endpoint("plex.promoted") {
+                let recentlyAdded = try await fetchPlexHubs(path: "/hubs/promoted", session: session)
+                    .filter { $0.hubIdentifier.localizedCaseInsensitiveContains("recentlyAdded") }
+                    .flatMap(\.metadata)
+                    .map { TopShelfDisplayItem($0, session: session) }
+                return ServerRows(
+                    recentMovies: recentlyAdded.filter { $0.type == "movie" },
+                    recentShows: recentlyAdded.filter { ["show", "season", "episode"].contains($0.type) },
+                )
+            },
+        ]
     }
 
-    private func jellyfinRows(session: TopShelfSession) async -> ServerRows {
-        guard let userID = session.userID else { return ServerRows() }
+    private static func jellyfinEndpoints(session: TopShelfSession) -> [@Sendable () async -> ServerRows] {
+        guard let userID = session.userID else {
+            logger.error("Jellyfin server without a user, skipped")
+            return []
+        }
         let fields = "Overview,UserData,SeriesName,ParentIndexNumber,IndexNumber,ProviderIds,DateCreated"
-        async let resume: JellyfinItemsResponse? = try? request(
-            path: "/UserItems/Resume",
-            queryItems: [
+        func query(_ types: String) -> [URLQueryItem] {
+            [
                 URLQueryItem(name: "UserId", value: userID),
-                URLQueryItem(name: "IncludeItemTypes", value: "Movie,Episode"),
+                URLQueryItem(name: "IncludeItemTypes", value: types),
                 URLQueryItem(name: "Limit", value: "20"),
                 URLQueryItem(name: "Fields", value: fields),
-            ],
-            session: session,
-        )
-        async let latestMovies: [JellyfinTopShelfItem]? = try? request(
-            path: "/Items/Latest",
-            queryItems: [
-                URLQueryItem(name: "UserId", value: userID),
-                URLQueryItem(name: "IncludeItemTypes", value: "Movie"),
-                URLQueryItem(name: "Limit", value: "20"),
-                URLQueryItem(name: "Fields", value: fields),
-            ],
-            session: session,
-        )
-        async let latestShows: [JellyfinTopShelfItem]? = try? request(
-            path: "/Items/Latest",
-            queryItems: [
-                URLQueryItem(name: "UserId", value: userID),
-                URLQueryItem(name: "IncludeItemTypes", value: "Series,Episode"),
-                URLQueryItem(name: "Limit", value: "20"),
-                URLQueryItem(name: "Fields", value: fields),
-            ],
-            session: session,
-        )
-        return await ServerRows(
-            continueWatching: (resume?.items ?? []).map { TopShelfDisplayItem($0, session: session) },
-            recentMovies: (latestMovies ?? []).map { TopShelfDisplayItem($0, session: session) },
-            recentShows: (latestShows ?? []).map { TopShelfDisplayItem($0, session: session) },
-        )
+            ]
+        }
+        let resumeQuery = query("Movie,Episode")
+        let moviesQuery = query("Movie")
+        let showsQuery = query("Series,Episode")
+        return [
+            endpoint("jellyfin.resume") {
+                let response: JellyfinItemsResponse = try await request(
+                    path: "/UserItems/Resume",
+                    queryItems: resumeQuery,
+                    session: session,
+                )
+                return ServerRows(continueWatching: response.items.map { TopShelfDisplayItem($0, session: session) })
+            },
+            endpoint("jellyfin.latestMovies") {
+                let items: [JellyfinTopShelfItem] = try await request(
+                    path: "/Items/Latest",
+                    queryItems: moviesQuery,
+                    session: session,
+                )
+                return ServerRows(recentMovies: items.map { TopShelfDisplayItem($0, session: session) })
+            },
+            endpoint("jellyfin.latestShows") {
+                let items: [JellyfinTopShelfItem] = try await request(
+                    path: "/Items/Latest",
+                    queryItems: showsQuery,
+                    session: session,
+                )
+                return ServerRows(recentShows: items.map { TopShelfDisplayItem($0, session: session) })
+            },
+        ]
     }
 
-    private func fetchPlexHub(path: String, session: TopShelfSession) async throws -> [PlexTopShelfItem] {
+    /// Logs how each request ended, without its address or token: the log is what explains a static image.
+    private static func endpoint(
+        _ label: String,
+        _ load: @escaping @Sendable () async throws -> ServerRows,
+    ) -> @Sendable () async -> ServerRows {
+        {
+            let start = ContinuousClock.now
+            do {
+                let rows = try await load()
+                logger.info(
+                    "\(label, privacy: .public): \(rows.count, privacy: .public) items in \(milliseconds(since: start), privacy: .public) ms",
+                )
+                return rows
+            } catch {
+                logger.error(
+                    "\(label, privacy: .public) failed after \(milliseconds(since: start), privacy: .public) ms: \(describe(error), privacy: .public)",
+                )
+                return ServerRows()
+            }
+        }
+    }
+
+    private static func milliseconds(since start: ContinuousClock.Instant) -> Int {
+        let elapsed = ContinuousClock.now - start
+        return Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+    }
+
+    /// Error kind only: no URL, host or response text.
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case let TopShelfError.requestFailed(status):
+            "HTTP \(status)"
+        case TopShelfError.invalidURL:
+            "invalid URL"
+        case let DecodingError.keyNotFound(key, context):
+            "decoding failed, missing \(codingPath(context.codingPath + [key]))"
+        case let DecodingError.typeMismatch(_, context),
+             let DecodingError.valueNotFound(_, context),
+             let DecodingError.dataCorrupted(context):
+            "decoding failed at \(codingPath(context.codingPath))"
+        case is CancellationError:
+            "cancelled"
+        case let error as URLError where error.code == .cancelled:
+            "cancelled"
+        case let error as URLError:
+            "network error \(error.code.rawValue)"
+        default:
+            "\(type(of: error))"
+        }
+    }
+
+    private static func codingPath(_ keys: [any CodingKey]) -> String {
+        keys.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+    }
+
+    private static func fetchPlexHub(path: String, session: TopShelfSession) async throws -> [PlexTopShelfItem] {
         let response: PlexHubContainer = try await request(
             path: path,
             queryItems: [URLQueryItem(name: "includeGuids", value: "1")],
@@ -116,7 +195,7 @@ final class ContentProvider: TVTopShelfContentProvider {
         return response.mediaContainer.hub?.first?.metadata ?? []
     }
 
-    private func fetchPlexHubs(path: String, session: TopShelfSession) async throws -> [PlexTopShelfHub] {
+    private static func fetchPlexHubs(path: String, session: TopShelfSession) async throws -> [PlexTopShelfHub] {
         let response: PlexHubContainer = try await request(
             path: path,
             queryItems: [
@@ -130,7 +209,7 @@ final class ContentProvider: TVTopShelfContentProvider {
         return response.mediaContainer.hub ?? []
     }
 
-    private func request<Response: Decodable>(
+    private static func request<Response: Decodable>(
         path: String,
         queryItems: [URLQueryItem] = [],
         session: TopShelfSession,
@@ -142,7 +221,7 @@ final class ContentProvider: TVTopShelfContentProvider {
         components.queryItems = queryItems.isEmpty ? nil : queryItems
         guard let url = components.url else { throw TopShelfError.invalidURL }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 10
+        request.timeoutInterval = requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         switch session.provider {
         case .plex:
@@ -158,8 +237,11 @@ final class ContentProvider: TVTopShelfContentProvider {
             request.setValue(session.token, forHTTPHeaderField: "X-Emby-Token")
         }
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let response = response as? HTTPURLResponse, 200 ..< 300 ~= response.statusCode else {
-            throw TopShelfError.requestFailed
+        guard let response = response as? HTTPURLResponse else {
+            throw TopShelfError.requestFailed(status: -1)
+        }
+        guard 200 ..< 300 ~= response.statusCode else {
+            throw TopShelfError.requestFailed(status: response.statusCode)
         }
         return try JSONDecoder().decode(Response.self, from: data)
     }
@@ -262,16 +344,28 @@ private struct TopShelfSession: Sendable {
     static func loadAll() -> [TopShelfSession] {
         guard let defaults = UserDefaults(suiteName: TopShelfSessions.appGroup),
               let accessGroup = Bundle.main.object(forInfoDictionaryKey: "TopShelfKeychainAccessGroup") as? String
-        else { return [] }
+        else {
+            logger.error("App group or Keychain access group unavailable")
+            return []
+        }
+        let v2 = defaults.data(forKey: TopShelfSessions.sessionsKey)
         let stored = TopShelfSessions.decode(
-            v2: defaults.data(forKey: TopShelfSessions.sessionsKey),
+            v2: v2,
             v1: defaults.data(forKey: TopShelfSessions.legacySessionKey),
         )
+        // The list of the current format is the whole truth, also when none of its servers can be used right now.
+        let hasList = v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) } != nil
         let sessions = stored.sessions.compactMap { session -> TopShelfSession? in
             let tokenKey = stored.legacyTokenKeys[session.tokenKey] ?? session.tokenKey
-            guard let provider = TopShelfProvider(rawValue: session.provider),
-                  let token = keychainString(key: tokenKey, accessGroup: accessGroup)
-            else { return nil }
+            guard let provider = TopShelfProvider(rawValue: session.provider) else {
+                logger.error("Unknown provider in the shared sessions")
+                return nil
+            }
+            guard let token = keychainString(key: tokenKey, accessGroup: accessGroup) else { return nil }
+            if let check = session.tokenCheck, check != TopShelfSessions.tokenCheck(token) {
+                logger.notice("Token does not match the stored server, skipped for this load")
+                return nil
+            }
             return TopShelfSession(
                 provider: provider,
                 serverURL: session.serverURL,
@@ -280,7 +374,10 @@ private struct TopShelfSession: Sendable {
                 token: token,
             )
         }
-        if !sessions.isEmpty {
+        logger.info(
+            "\(stored.sessions.count, privacy: .public) servers shared, \(sessions.count, privacy: .public) with a token",
+        )
+        if !sessions.isEmpty || hasList {
             return sessions
         }
         guard let value = defaults.string(forKey: TopShelfSessions.legacyPlexURLKey),
@@ -300,14 +397,20 @@ private struct TopShelfSession: Sendable {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess else {
+            logger.error("Keychain read failed: \(status, privacy: .public)")
+            return nil
+        }
+        guard let data = item as? Data, let token = String(data: data, encoding: .utf8) else {
+            logger.error("Keychain item is not a token")
+            return nil
+        }
+        return token
     }
 }
 
-private struct TopShelfDisplayItem {
+private struct TopShelfDisplayItem: Sendable {
     let id: String
     let type: String
     let title: String
@@ -505,4 +608,7 @@ private struct JellyfinTopShelfItem: Decodable {
     }
 }
 
-private enum TopShelfError: Error { case invalidURL, requestFailed }
+private enum TopShelfError: Error {
+    case invalidURL
+    case requestFailed(status: Int)
+}

@@ -667,19 +667,29 @@ final class SessionManager {
     }
 
     #if os(tvOS)
-        /// Shares the active profile's servers with the Top Shelf extension.
+        /// Shares the active profile's servers with the Top Shelf extension, then asks tvOS to reload it.
         func updateTopShelf() {
-            let sessions = registry.topShelfSessions()
+            let snapshot = registry.topShelfSessions()
             do {
-                if sessions.isEmpty {
+                if snapshot.isEmpty {
                     topShelfSessionStore.clear()
                 } else {
-                    try topShelfSessionStore.save(sessions)
+                    try topShelfSessionStore.save(snapshot)
                 }
             } catch {
                 ErrorReporter.capture(error)
+                return
             }
             TVTopShelfContentProvider.topShelfContentDidChange()
+        }
+
+        /// The Top Shelf is only visible while the app is not in front, and a ready server can change its address
+        /// or token in place (a refresh after returning to the foreground, a token recovery, a custom address)
+        /// without the set of ready servers changing. Leaving the app hands over the credentials in use and
+        /// reloads the shelf, which also picks up a changed Continue Watching.
+        func updateTopShelfOnLeave() {
+            guard status == .ready, !isChildProfileActive else { return }
+            updateTopShelf()
         }
     #endif
 }
