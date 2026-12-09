@@ -241,7 +241,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             }
         }
         let timer = Task { @MainActor in
-            try? await Task.sleep(for: Self.recentEpisodesTimeout)
+            do {
+                try await Task.sleep(for: Self.recentEpisodesTimeout)
+            } catch {
+                return
+            }
             result.deliver(received.pages)
             fetch.cancel()
         }

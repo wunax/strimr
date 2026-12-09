@@ -54,11 +54,16 @@ enum PlexRecentEpisodeBatch {
         guard addedDates.count == episodes.count, let newest = addedDates.max() else { return nil }
         let cutoff = newest - window
         guard isComplete(page, since: cutoff) else { return nil }
-        // An episode of the batch without its season or show could belong to the card.
+        // An episode of the batch without the key that ties it to the card could still belong to it. Without its
+        // season it can only belong to a season card of its own show, or of an unknown one.
         let hasOrphans = page.episodes.contains { episode in
-            let parent = card.type == .season ? episode.parentRatingKey : episode.grandparentRatingKey
-            return episode.type == .episode && parent == nil && episode.addedAt
-                .map { TimeInterval($0) >= cutoff } != false
+            guard episode.type == .episode, episode.addedAt.map({ TimeInterval($0) >= cutoff }) != false else {
+                return false
+            }
+            guard card.type == .season else { return episode.grandparentRatingKey == nil }
+            guard episode.parentRatingKey == nil else { return false }
+            guard let show = episode.grandparentRatingKey, let cardShow = card.parentRatingKey else { return true }
+            return show == cardShow
         }
         guard !hasOrphans else { return nil }
         let count = addedDates.count { $0 >= cutoff }

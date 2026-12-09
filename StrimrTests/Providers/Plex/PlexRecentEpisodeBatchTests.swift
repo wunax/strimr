@@ -145,6 +145,26 @@ struct PlexRecentEpisodeBatchTests {
         #expect(rows.first?.newEpisodeCounts == ["600": 2])
     }
 
+    @Test func `an episode without its season from another show does not hide the count`() throws {
+        let full = try page()
+        let other = try episode(parent: nil, grandparent: "999", addedAt: 1_799_999_000)
+        let page = PlexRecentEpisodeBatch.Page(episodes: full.episodes + [other], size: 8, totalSize: 8)
+
+        let rows = PlexRecentEpisodeBatch.applying(pages: ["2": page], to: [recentlyAddedRow()])
+
+        #expect(rows.first?.newEpisodeCounts == ["510": 2, "600": 2])
+    }
+
+    @Test func `an episode of the batch without its show hides the show count`() throws {
+        let full = try page()
+        let orphan = try episode(parent: "990", grandparent: nil, addedAt: 1_799_999_000)
+        let page = PlexRecentEpisodeBatch.Page(episodes: full.episodes + [orphan], size: 8, totalSize: 8)
+
+        let rows = PlexRecentEpisodeBatch.applying(pages: ["2": page], to: [recentlyAddedRow()])
+
+        #expect(rows.first?.newEpisodeCounts == ["510": 2])
+    }
+
     private func mergedRow(key: String, cards: [MediaItem]) -> HomeRow {
         HomeRow.providerHub(server: server, hub: Hub.make(
             id: "home.television.recent",
@@ -171,7 +191,14 @@ struct PlexRecentEpisodeBatchTests {
     }
 
     private func season(_ id: String, section: String?) -> MediaItem {
-        MediaItem.make(id: id, server: server, type: .season, librarySectionID: section)
+        // Seasons of the fixture belong to the show of the same hundred: 510 to 500.
+        MediaItem.make(
+            id: id,
+            server: server,
+            type: .season,
+            parentID: String(id.prefix(1)) + "00",
+            librarySectionID: section,
+        )
     }
 
     private func page() throws -> PlexRecentEpisodeBatch.Page {
@@ -183,11 +210,11 @@ struct PlexRecentEpisodeBatchTests {
         )
     }
 
-    private func episode(parent: String?, grandparent: String, addedAt: Int) throws -> PlexItem {
+    private func episode(parent: String?, grandparent: String?, addedAt: Int) throws -> PlexItem {
         let parentField = parent.map { #""parentRatingKey": "\#($0)", "# } ?? ""
+        let showField = grandparent.map { #""grandparentRatingKey": "\#($0)", "# } ?? ""
         let json = #"{"ratingKey": "e-\#(addedAt)", "key": "/library/metadata/e", "type": "episode", "#
-            + #""title": "Episode", \#(parentField)"grandparentRatingKey": "\#(grandparent)", "#
-            + #""addedAt": \#(addedAt)}"#
+            + #""title": "Episode", \#(parentField)\#(showField)"addedAt": \#(addedAt)}"#
         return try JSONDecoder().decode(PlexItem.self, from: Data(json.utf8))
     }
 }
