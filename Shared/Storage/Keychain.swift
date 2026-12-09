@@ -15,8 +15,9 @@ struct Keychain {
         self.accessGroup = accessGroup
     }
 
+    /// Updates an existing item in place, so a reader in another process (the Top Shelf extension) never finds it
+    /// missing while it changes, and adds it when there is none.
     func setString(_ value: String, forKey key: String) throws {
-        let data = Data(value.utf8)
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -25,14 +26,19 @@ struct Keychain {
         if let accessGroup {
             query[kSecAttrAccessGroup as String] = accessGroup
         }
-        SecItemDelete(query as CFDictionary)
-
-        var attributes = query
-        attributes[kSecValueData as String] = data
+        var attributes: [String: Any] = [kSecValueData as String: Data(value.utf8)]
         #if !os(macOS)
             attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         #endif
-        let status = SecItemAdd(attributes as CFDictionary, nil)
+
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+            if status == errSecDuplicateItem {
+                // Another writer added it in between.
+                status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            }
+        }
         guard status == errSecSuccess else {
             throw KeychainError.unexpectedStatus(status)
         }

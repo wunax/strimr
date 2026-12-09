@@ -18,17 +18,34 @@ import Foundation
             return Keychain(service: TopShelfSessions.keychainService, accessGroup: accessGroup)
         }
 
+        /// Writes only what differs from the stored state: tokens first, then the list, then the tokens of servers
+        /// that left it, so the extension never reads a listed server without its token.
         func save(_ credentials: [TopShelfServerCredentials]) throws {
             guard let keychain else { return }
-            let previous = storedSessions()
+            let v2 = defaults?.data(forKey: TopShelfSessions.sessionsKey)
+            let current = credentials.map { (session: $0.session, token: $0.token) }
+            var storedTokens: [String: String] = [:]
             for credential in credentials {
-                try keychain.setString(credential.token, forKey: credential.session.tokenKey)
+                let key = credential.session.tokenKey
+                if let token = try? keychain.string(forKey: key) {
+                    storedTokens[key] = token
+                }
             }
-            let kept = Set(credentials.map(\.session.tokenKey))
-            for session in previous where !kept.contains(session.tokenKey) {
-                try? keychain.deleteValue(forKey: session.tokenKey)
+            let changes = TopShelfSessions.changes(
+                current: current,
+                storedSessions: v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) } ?? [],
+                storedTokens: storedTokens,
+            )
+            guard !changes.isEmpty else { return }
+            for (key, token) in changes.tokensToWrite {
+                try keychain.setString(token, forKey: key)
             }
-            try defaults?.set(JSONEncoder().encode(credentials.map(\.session)), forKey: TopShelfSessions.sessionsKey)
+            if changes.writesSessions {
+                try defaults?.set(JSONEncoder().encode(current.map(\.session)), forKey: TopShelfSessions.sessionsKey)
+            }
+            for key in changes.tokenKeysToDelete {
+                try? keychain.deleteValue(forKey: key)
+            }
             removeLegacyEntries(keychain: keychain)
         }
 

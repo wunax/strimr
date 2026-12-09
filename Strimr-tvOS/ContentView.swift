@@ -63,6 +63,7 @@ struct ContentView: View {
                 registry.retryUnavailable()
             case .background:
                 sessionManager.sceneDidEnterBackground()
+                sessionManager.updateTopShelfOnLeave()
             case .inactive:
                 sessionManager.sceneWillReturnFromBackground()
             @unknown default:

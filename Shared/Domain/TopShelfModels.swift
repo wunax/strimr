@@ -19,6 +19,16 @@ nonisolated struct TopShelfStoredSession: Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct TopShelfSessionChanges {
+    let tokensToWrite: [(key: String, token: String)]
+    let writesSessions: Bool
+    let tokenKeysToDelete: [String]
+
+    var isEmpty: Bool {
+        tokensToWrite.isEmpty && !writesSessions && tokenKeysToDelete.isEmpty
+    }
+}
+
 nonisolated enum TopShelfSessions {
     static let appGroup = "group.com.github.wunax.strimr"
     static let keychainService = "com.github.wunax.strimr.top-shelf"
@@ -39,6 +49,22 @@ nonisolated enum TopShelfSessions {
             return ([], [:])
         }
         return ([session], [session.tokenKey: legacyTokenKey])
+    }
+
+    /// What the app has to write so the extension sees `current`: only the tokens that differ, the list when it
+    /// differs, and the tokens of servers that left the list.
+    static func changes(
+        current: [(session: TopShelfStoredSession, token: String)],
+        storedSessions: [TopShelfStoredSession],
+        storedTokens: [String: String],
+    ) -> TopShelfSessionChanges {
+        let currentKeys = Set(current.map(\.session.tokenKey))
+        return TopShelfSessionChanges(
+            tokensToWrite: current.filter { storedTokens[$0.session.tokenKey] != $0.token }
+                .map { (key: $0.session.tokenKey, token: $0.token) },
+            writesSessions: current.map(\.session) != storedSessions,
+            tokenKeysToDelete: storedSessions.map(\.tokenKey).filter { !currentKeys.contains($0) },
+        )
     }
 
     /// Fraction watched for the Top Shelf progress bar, or nil when the item has not been started.

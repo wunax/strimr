@@ -86,6 +86,71 @@ struct TopShelfModelsTests {
         #expect(TopShelfSessions.playbackProgress(position: 1800, duration: 0) == nil)
     }
 
+    @Test func `unchanged sessions and tokens need no write`() throws {
+        let session = try plexSession(url: "https://old.example.invalid")
+
+        let changes = TopShelfSessions.changes(
+            current: [(session, "token")],
+            storedSessions: [session],
+            storedTokens: [session.tokenKey: "token"],
+        )
+
+        #expect(changes.isEmpty)
+    }
+
+    @Test func `a new address for the same server rewrites the list`() throws {
+        let stored = try plexSession(url: "https://old.example.invalid")
+        let current = try plexSession(url: "https://new.example.invalid")
+
+        let changes = TopShelfSessions.changes(
+            current: [(current, "token")],
+            storedSessions: [stored],
+            storedTokens: [stored.tokenKey: "token"],
+        )
+
+        #expect(changes.writesSessions)
+        #expect(changes.tokensToWrite.isEmpty)
+        #expect(changes.tokenKeysToDelete.isEmpty)
+    }
+
+    @Test func `a new token for the same server rewrites only the token`() throws {
+        let session = try plexSession(url: "https://old.example.invalid")
+
+        let changes = TopShelfSessions.changes(
+            current: [(session, "new")],
+            storedSessions: [session],
+            storedTokens: [session.tokenKey: "old"],
+        )
+
+        #expect(!changes.writesSessions)
+        #expect(changes.tokensToWrite.map(\.key) == [session.tokenKey])
+        #expect(changes.tokensToWrite.map(\.token) == ["new"])
+    }
+
+    @Test func `a removed server loses its token and a missing token is written`() throws {
+        let kept = try plexSession(url: "https://kept.example.invalid", serverID: "kept")
+        let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed")
+
+        let changes = TopShelfSessions.changes(
+            current: [(kept, "token")],
+            storedSessions: [kept, removed],
+            storedTokens: [:],
+        )
+
+        #expect(changes.writesSessions)
+        #expect(changes.tokensToWrite.map(\.key) == [kept.tokenKey])
+        #expect(changes.tokenKeysToDelete == [removed.tokenKey])
+    }
+
+    private func plexSession(url: String, serverID: String = "a") throws -> TopShelfStoredSession {
+        try TopShelfStoredSession(
+            provider: "plex",
+            serverURL: #require(URL(string: url)),
+            serverID: serverID,
+            userID: nil,
+        )
+    }
+
     private var none: MediaMatchDescriptor {
         MediaMatchDescriptor(kind: .movie, guid: nil, externalIDs: ExternalIDs())
     }
