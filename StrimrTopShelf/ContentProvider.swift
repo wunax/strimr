@@ -348,10 +348,13 @@ private struct TopShelfSession: Sendable {
             logger.error("App group or Keychain access group unavailable")
             return []
         }
+        let v2 = defaults.data(forKey: TopShelfSessions.sessionsKey)
         let stored = TopShelfSessions.decode(
-            v2: defaults.data(forKey: TopShelfSessions.sessionsKey),
+            v2: v2,
             v1: defaults.data(forKey: TopShelfSessions.legacySessionKey),
         )
+        // The list of the current format is the whole truth, also when none of its servers can be used right now.
+        let hasList = v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) } != nil
         let sessions = stored.sessions.compactMap { session -> TopShelfSession? in
             let tokenKey = stored.legacyTokenKeys[session.tokenKey] ?? session.tokenKey
             guard let provider = TopShelfProvider(rawValue: session.provider) else {
@@ -374,7 +377,7 @@ private struct TopShelfSession: Sendable {
         logger.info(
             "\(stored.sessions.count, privacy: .public) servers shared, \(sessions.count, privacy: .public) with a token",
         )
-        if !sessions.isEmpty {
+        if !sessions.isEmpty || hasList {
             return sessions
         }
         guard let value = defaults.string(forKey: TopShelfSessions.legacyPlexURLKey),

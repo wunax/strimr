@@ -65,22 +65,42 @@ nonisolated enum TopShelfSessions {
     /// What the app has to write so the extension sees `current`: only the tokens that differ, the list when it
     /// differs, and the tokens of servers that left the list. Stored servers named in `keptTokenKeys` (ready, but
     /// their token cannot be read right now) stay as they are.
+    ///
+    /// `legacyTokens` is set when `storedSessions` comes from the single-session format of a previous version: it
+    /// holds the tokens still stored under that format's key. A kept server moves into the list with that token,
+    /// a kept server without one cannot be served and is dropped, and the list is always written.
     static func changes(
         current: [(session: TopShelfStoredSession, token: String)],
         storedSessions: [TopShelfStoredSession],
         storedTokens: [String: String],
         keptTokenKeys: Set<String> = [],
+        legacyTokens: [String: String]? = nil,
     ) -> TopShelfSessionChanges {
         let currentKeys = Set(current.map(\.session.tokenKey))
-        let kept = storedSessions.filter { keptTokenKeys.contains($0.tokenKey) && !currentKeys.contains($0.tokenKey) }
+        let keptStored = storedSessions.filter {
+            keptTokenKeys.contains($0.tokenKey) && !currentKeys.contains($0.tokenKey)
+        }
+        var tokensToWrite = current.filter { storedTokens[$0.session.tokenKey] != $0.token }
+            .map { (key: $0.session.tokenKey, token: $0.token) }
+        var kept = keptStored
+        if let legacyTokens {
+            kept = keptStored.compactMap { stored in
+                guard let token = legacyTokens[stored.tokenKey] else { return nil }
+                var session = stored
+                session.tokenCheck = tokenCheck(token)
+                tokensToWrite.append((key: session.tokenKey, token: token))
+                return session
+            }
+        }
         let sessions = current.map(\.session) + kept
         let listedKeys = Set(sessions.map(\.tokenKey))
         return TopShelfSessionChanges(
             sessions: sessions,
-            tokensToWrite: current.filter { storedTokens[$0.session.tokenKey] != $0.token }
-                .map { (key: $0.session.tokenKey, token: $0.token) },
-            writesSessions: sessions != storedSessions,
-            tokenKeysToDelete: storedSessions.map(\.tokenKey).filter { !listedKeys.contains($0) },
+            tokensToWrite: tokensToWrite,
+            writesSessions: legacyTokens != nil || sessions != storedSessions,
+            // Tokens of the older format live under its own key, which the store removes with the rest of it.
+            tokenKeysToDelete: legacyTokens != nil ? [] : storedSessions.map(\.tokenKey)
+                .filter { !listedKeys.contains($0) },
         )
     }
 

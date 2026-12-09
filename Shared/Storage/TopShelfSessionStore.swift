@@ -30,11 +30,15 @@ import Foundation
         }
 
         /// Writes only what differs from the stored state: tokens first, then the list, then the tokens of servers
-        /// that left it, so the extension never reads a listed server without its token.
+        /// that left it, so the extension never reads a listed server without its token. Entries of older formats
+        /// move into the list or are removed.
         func save(_ snapshot: TopShelfSnapshot) throws {
             guard let keychain else { return }
             let credentials = snapshot.credentials
-            let v2 = defaults?.data(forKey: TopShelfSessions.sessionsKey)
+            let stored = TopShelfSessions.decode(
+                v2: defaults?.data(forKey: TopShelfSessions.sessionsKey),
+                v1: defaults?.data(forKey: TopShelfSessions.legacySessionKey),
+            )
             let current = credentials.map { credential in
                 var session = credential.session
                 session.tokenCheck = TopShelfSessions.tokenCheck(credential.token)
@@ -47,11 +51,20 @@ import Foundation
                     storedTokens[key] = token
                 }
             }
+            var legacyTokens: [String: String]?
+            if !stored.legacyTokenKeys.isEmpty {
+                var tokens: [String: String] = [:]
+                for (key, legacyKey) in stored.legacyTokenKeys where snapshot.unreadableTokenKeys.contains(key) {
+                    tokens[key] = try? keychain.string(forKey: legacyKey)
+                }
+                legacyTokens = tokens
+            }
             let changes = TopShelfSessions.changes(
                 current: current,
-                storedSessions: v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) } ?? [],
+                storedSessions: stored.sessions,
                 storedTokens: storedTokens,
                 keptTokenKeys: snapshot.unreadableTokenKeys,
+                legacyTokens: legacyTokens,
             )
             guard !changes.isEmpty || hasLegacyEntries else { return }
             for (key, token) in changes.tokensToWrite {
@@ -63,10 +76,7 @@ import Foundation
             for key in changes.tokenKeysToDelete {
                 try? keychain.deleteValue(forKey: key)
             }
-            // A server without a readable token may still be served by an entry in an older format.
-            if snapshot.unreadableTokenKeys.isEmpty {
-                removeLegacyEntries(keychain: keychain)
-            }
+            removeLegacyEntries(keychain: keychain)
         }
 
         func clear() {

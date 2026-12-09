@@ -189,6 +189,43 @@ struct TopShelfModelsTests {
         #expect(changes.tokenKeysToDelete == [removed.tokenKey])
     }
 
+    @Test func `a server kept from the older format moves into the list with its token`() throws {
+        let readable = try plexSession(url: "https://readable.example.invalid", serverID: "readable")
+        let legacy = try plexSession(url: "https://legacy.example.invalid", serverID: "legacy")
+
+        let changes = TopShelfSessions.changes(
+            current: [(readable, "token")],
+            storedSessions: [legacy],
+            storedTokens: [:],
+            keptTokenKeys: [legacy.tokenKey],
+            legacyTokens: [legacy.tokenKey: "legacy-token"],
+        )
+
+        #expect(changes.sessions.map(\.serverID) == ["readable", "legacy"])
+        #expect(changes.sessions.last?.tokenCheck == TopShelfSessions.tokenCheck("legacy-token"))
+        #expect(changes.tokensToWrite.map(\.key) == [readable.tokenKey, legacy.tokenKey])
+        #expect(changes.tokensToWrite.last?.token == "legacy-token")
+        #expect(changes.writesSessions)
+        #expect(changes.tokenKeysToDelete.isEmpty)
+    }
+
+    @Test func `a removed server of the older format does not stay for an unreadable one`() throws {
+        let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed")
+        let unreadable = try plexSession(url: "https://unreadable.example.invalid", serverID: "unreadable")
+
+        let changes = TopShelfSessions.changes(
+            current: [],
+            storedSessions: [removed],
+            storedTokens: [:],
+            keptTokenKeys: [unreadable.tokenKey],
+            legacyTokens: [:],
+        )
+
+        #expect(changes.sessions.isEmpty)
+        #expect(changes.writesSessions)
+        #expect(changes.tokensToWrite.isEmpty)
+    }
+
     @Test func `the token check tells tokens apart without holding them`() {
         let check = TopShelfSessions.tokenCheck("token")
 
