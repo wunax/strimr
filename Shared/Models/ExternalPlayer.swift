@@ -93,9 +93,18 @@ nonisolated struct ExternalPlaybackTarget: Equatable, Sendable {
     let title: String
     let item: MediaIdentity
     let duration: TimeInterval?
+    /// In the time of the file sent, which is not the item's for a version split across files.
     var startPosition: TimeInterval = 0
     /// SRT files beside the video, best match first.
     var subtitles: [URL] = []
+    /// Set when the file sent is one part of a version split across files.
+    var part: ExternalPlaybackPart?
+}
+
+/// Where the file sent to the player sits on the item's timeline.
+nonisolated struct ExternalPlaybackPart: Equatable, Sendable {
+    let offset: TimeInterval
+    let duration: TimeInterval
 }
 
 extension ExternalPlaybackTarget {

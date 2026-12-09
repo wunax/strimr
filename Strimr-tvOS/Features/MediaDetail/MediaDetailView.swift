@@ -404,20 +404,22 @@ struct MediaDetailView: View {
                 }
             }
 
-            Button {
-                Task { await activateSharePlay() }
-            } label: {
-                if sharePlayCoordinator.isActivating {
-                    Label {
-                        Text("sharePlay.action")
-                    } icon: {
-                        ProgressView()
+            if viewModel.canSharePlay {
+                Button {
+                    Task { await activateSharePlay() }
+                } label: {
+                    if sharePlayCoordinator.isActivating {
+                        Label {
+                            Text("sharePlay.action")
+                        } icon: {
+                            ProgressView()
+                        }
+                    } else {
+                        Label("sharePlay.action", systemImage: "shareplay")
                     }
-                } else {
-                    Label("sharePlay.action", systemImage: "shareplay")
                 }
+                .disabled(sharePlayCoordinator.isActivating)
             }
-            .disabled(sharePlayCoordinator.isActivating)
 
             // The round button marks an in-progress item watched; clearing its progress only lives here.
             if viewModel.shouldShowBothWatchActions {

@@ -25,15 +25,8 @@ struct DownloadsView: View {
         .navigationTitle("downloads.title")
         .toolbar { queueToolbar }
         .fullScreenCover(item: $selectedDownload) { item in
-            if let localURL = downloadManager.localVideoURL(for: item) {
-                PlayerWrapper(
-                    viewModel: PlayerViewModel(
-                        localMedia: downloadManager.playbackMedia(for: item),
-                        localPlaybackURL: localURL,
-                        localExternalSubtitles: downloadManager.localExternalSubtitles(for: item),
-                        owner: downloadManager.owner(of: item),
-                    ),
-                )
+            if let request = downloadManager.localPlaybackRequest(for: item) {
+                PlayerWrapper(viewModel: PlayerViewModel(request: request))
             }
         }
         .confirmationDialog(

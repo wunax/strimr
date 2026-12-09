@@ -52,6 +52,9 @@ struct MediaDownloadPreparation {
     let subtitleTitle: String?
     let versionID: String?
     let versionLabel: String?
+    /// The durations of every file of a version split across files, empty for a single file. The preparation
+    /// itself describes the file at the requested part index.
+    var partDurations: [TimeInterval] = []
 }
 
 struct MediaTrackPreference: Codable, Hashable, Sendable {
@@ -388,12 +391,15 @@ protocol MediaPlaybackService: AnyObject {
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> PlaybackPlan
     func release(plan: PlaybackPlan) async
     /// Direct-play URL of the original file, carrying the token for players that cannot send headers.
+    /// `position` (item time) is where playback starts, which picks the file of a version split across files.
     func externalPlaybackTarget(
         for media: MediaItem,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> ExternalPlaybackTarget
     func reportStarted(
         plan: PlaybackPlan,
@@ -484,6 +490,7 @@ protocol MediaDownloadService: AnyObject {
         quality: TranscodeQualityPreset,
         tracks: MediaTrackPreference,
         version: MediaVersionRequest,
+        partIndex: Int,
     ) async throws -> MediaDownloadPreparation
     func refreshDownloadPreparation(
         _ reference: MediaDownloadRemoteReference,
@@ -494,6 +501,7 @@ protocol MediaDownloadService: AnyObject {
         tracks: MediaTrackPreference,
         versionID: String?,
         isTranscoded: Bool,
+        partIndex: Int,
     ) async throws -> [MediaDownloadSidecar]
     func cancelDownloadPreparation(_ reference: MediaDownloadRemoteReference) async
     func downloadableItems(itemID: String, kind: MediaKind) async throws -> [MediaItem]

@@ -16,6 +16,18 @@ nonisolated struct ScrubThumbnail: @unchecked Sendable {
 nonisolated enum ScrubThumbnailSource: @unchecked Sendable {
     case plex(PlexBIFSource)
     case jellyfin(JellyfinTrickplaySource)
+    /// One source per file of a version split across files, placed on the item's timeline.
+    case stacked(StackedScrubThumbnailSource)
+}
+
+nonisolated struct StackedScrubThumbnailSource: @unchecked Sendable {
+    struct Part {
+        let start: TimeInterval
+        let duration: TimeInterval
+        let source: ScrubThumbnailSource
+    }
+
+    let parts: [Part]
 }
 
 protocol ScrubThumbnailProviding: Actor {

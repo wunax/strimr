@@ -753,6 +753,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt _: TimeInterval?,
     ) async throws -> PlaybackPlan {
         let item = try await catalog.item(id: media.id)
         let sources = item.mediaSources ?? []
@@ -875,6 +876,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
     func externalPlaybackTarget(
         for media: MediaItem,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> ExternalPlaybackTarget {
         let item = try await catalog.item(id: media.id)
         let access = try context.externalMediaAccess()
@@ -891,6 +893,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
             baseURL: access.baseURL,
             token: access.token,
         )
+        target.startPosition = position ?? 0
         return target
     }
 
@@ -1308,6 +1311,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         quality: TranscodeQualityPreset,
         tracks: MediaTrackPreference,
         version: MediaVersionRequest,
+        partIndex _: Int,
     ) async throws -> MediaDownloadPreparation {
         let item = try await catalog.item(id: itemID)
         guard item.isPlayable, item.canDownload != false else {
@@ -1410,6 +1414,7 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         tracks: MediaTrackPreference,
         versionID: String?,
         isTranscoded: Bool,
+        partIndex _: Int,
     ) async throws -> [MediaDownloadSidecar] {
         let item = try await catalog.item(id: itemID)
         let sources = item.mediaSources ?? []

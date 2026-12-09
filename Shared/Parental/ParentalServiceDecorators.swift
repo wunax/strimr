@@ -667,6 +667,7 @@ class ParentalPlaybackService: MediaPlaybackService {
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> PlaybackPlan {
         try await check(media)
         return try await base.prepare(
@@ -675,6 +676,7 @@ class ParentalPlaybackService: MediaPlaybackService {
             quality: quality,
             trackPreference: trackPreference,
             version: version,
+            startingAt: position,
         )
     }
 
@@ -685,9 +687,10 @@ class ParentalPlaybackService: MediaPlaybackService {
     func externalPlaybackTarget(
         for media: MediaItem,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> ExternalPlaybackTarget {
         try await check(media)
-        return try await base.externalPlaybackTarget(for: media, version: version)
+        return try await base.externalPlaybackTarget(for: media, version: version, startingAt: position)
     }
 
     func reportStarted(
@@ -970,6 +973,7 @@ final class DisabledDownloadService: MediaDownloadService {
         quality _: TranscodeQualityPreset,
         tracks _: MediaTrackPreference,
         version _: MediaVersionRequest,
+        partIndex _: Int,
     ) async throws -> MediaDownloadPreparation {
         throw ParentalError.blocked
     }
@@ -985,6 +989,7 @@ final class DisabledDownloadService: MediaDownloadService {
         tracks _: MediaTrackPreference,
         versionID _: String?,
         isTranscoded _: Bool,
+        partIndex _: Int,
     ) async throws -> [MediaDownloadSidecar] {
         []
     }

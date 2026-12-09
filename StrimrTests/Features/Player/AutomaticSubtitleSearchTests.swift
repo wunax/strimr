@@ -205,6 +205,7 @@ struct PlayerViewModelAutomaticSubtitleSearchTests {
             quality: TranscodeQualityPreset,
             trackPreference _: MediaTrackPreference?,
             version _: MediaVersionRequest,
+            startingAt _: TimeInterval?,
         ) async throws -> PlaybackPlan {
             PlaybackPlan(
                 media: media,

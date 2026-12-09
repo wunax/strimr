@@ -70,4 +70,42 @@ struct DownloadModelsTests {
 
         #expect(DownloadedFileValidation.failureMessage(response: response, fileSize: 512) == nil)
     }
+
+    private func splitDownload(downloadedParts: Int) -> DownloadItem {
+        var item = DownloadItem.make(
+            id: "download-1",
+            itemID: "movie-1",
+            server: ServerIdentity(provider: .plex, id: "server-1"),
+            status: .downloading,
+        )
+        item.metadata.videoParts = (0 ..< 3).map { index in
+            index < downloadedParts
+                ? DownloadedVideoPart(duration: 100, fileName: "part\(index + 1).mp4", fileSize: 500)
+                : DownloadedVideoPart(duration: 100)
+        }
+        return item
+    }
+
+    @Test func `a split download goes on with its first missing part`() {
+        #expect(splitDownload(downloadedParts: 0).metadata.pendingPartIndex == 0)
+        #expect(splitDownload(downloadedParts: 2).metadata.pendingPartIndex == 2)
+        #expect(splitDownload(downloadedParts: 3).metadata.pendingPartIndex == nil)
+    }
+
+    @Test func `a single file has no part to download`() {
+        let item = DownloadItem.make(id: "download-1", itemID: "movie-1", server: ServerIdentity(
+            provider: .plex,
+            id: "server-1",
+        ))
+
+        #expect(item.metadata.pendingPartIndex == nil)
+        #expect(item.overallProgress(ofCurrentPart: 0.4) == 0.4)
+    }
+
+    @Test func `the progress of a split download counts the parts already downloaded`() {
+        let item = splitDownload(downloadedParts: 1)
+
+        #expect(item.overallProgress(ofCurrentPart: 0.5) == 0.5)
+        #expect(item.downloadedPartsBytes == 500)
+    }
 }
