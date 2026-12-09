@@ -54,7 +54,7 @@ final class CachedHomeService: MediaHomeService {
     }
 
     private func overlayingLocalProgress(_ row: HomeRow) -> HomeRow {
-        HomeRow(
+        var overlaid = HomeRow(
             id: row.id,
             kind: row.kind,
             style: row.style,
@@ -62,6 +62,9 @@ final class CachedHomeService: MediaHomeService {
             libraryName: row.libraryName,
             isExcludedFromServerHome: row.isExcludedFromServerHome,
         )
+        // Not part of the snapshot: an offline home shows no count rather than an old one.
+        overlaid.newEpisodeCounts = row.newEpisodeCounts
+        return overlaid
     }
 
     func homeRowCatalog(hiddenLibraryIDs: Set<String>) async throws -> [HomeRow] {

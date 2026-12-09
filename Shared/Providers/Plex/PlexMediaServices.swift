@@ -213,7 +213,72 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         })
         let shownRows = try await sectionHubRows(in: visibleSections.filter { missingSectionIDs.contains($0.key) })
         rows.append(contentsOf: shownRows.filter { missingRowIDs.contains($0.id) && rowIDs.insert($0.id).inserted })
-        return HomeContent(rows: rows)
+        let pages = await recentEpisodePages(sectionIDs: PlexRecentEpisodeBatch.sectionIDs(in: rows))
+        try Task.checkCancellation()
+        return HomeContent(rows: PlexRecentEpisodeBatch.applying(pages: pages, to: rows))
+    }
+
+    private enum RecentEpisodeResult {
+        case page(String, PlexRecentEpisodeBatch.Page)
+        case failed
+        case timedOut
+    }
+
+    /// The newest episodes of each library, for the counts on the recently added cards. They only decorate the home:
+    /// a library that fails or answers after `recentEpisodesTimeout` simply shows no count.
+    private func recentEpisodePages(sectionIDs: [String]) async -> [String: PlexRecentEpisodeBatch.Page] {
+        guard !sectionIDs.isEmpty else { return [:] }
+        return await withTaskGroup(of: RecentEpisodeResult.self) { group in
+            for sectionID in sectionIDs {
+                group.addTask { @MainActor [self] in
+                    await recentEpisodePage(sectionID: sectionID).map { .page(sectionID, $0) } ?? .failed
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: Self.recentEpisodesTimeout)
+                return .timedOut
+            }
+            var pages: [String: PlexRecentEpisodeBatch.Page] = [:]
+            var pending = sectionIDs.count
+            while pending > 0, let result = await group.next() {
+                switch result {
+                case let .page(sectionID, page):
+                    pages[sectionID] = page
+                    pending -= 1
+                case .failed:
+                    pending -= 1
+                case .timedOut:
+                    pending = 0
+                }
+            }
+            group.cancelAll()
+            return pages
+        }
+    }
+
+    private static let recentEpisodesTimeout = Duration.seconds(5)
+
+    private func recentEpisodePage(sectionID: String) async -> PlexRecentEpisodeBatch.Page? {
+        do {
+            let response = try await SectionRepository(context: context).getSectionItems(
+                path: "/library/sections/\(sectionID)/all",
+                queryItems: [
+                    URLQueryItem(name: "type", value: "4"),
+                    URLQueryItem(name: "sort", value: "addedAt:desc"),
+                ],
+                // Plex ignores the size without a start, and would list the whole library.
+                pagination: PlexPagination(start: 0, size: PlexRecentEpisodeBatch.pageSize),
+            )
+            return PlexRecentEpisodeBatch.Page(
+                episodes: response.mediaContainer.metadata ?? [],
+                totalSize: response.mediaContainer.totalSize,
+            )
+        } catch {
+            if !Task.isCancelled, !error.isCancellation {
+                ErrorReporter.capture(error)
+            }
+            return nil
+        }
     }
 
     func loadWatchingRows(hiddenLibraryIDs: Set<String>, mergesNextUp _: Bool) async throws -> [HomeRow] {

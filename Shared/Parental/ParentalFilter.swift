@@ -255,6 +255,7 @@ extension HomeRow {
             isExcludedFromServerHome: isExcludedFromServerHome,
         )
         row.copies = copies
+        row.newEpisodeCounts = newEpisodeCounts.filter { id, _ in items.contains { $0.id == id } }
         return row
     }
 }
