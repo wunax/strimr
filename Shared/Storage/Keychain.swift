@@ -15,8 +15,8 @@ struct Keychain {
         self.accessGroup = accessGroup
     }
 
-    /// Updates an existing item in place, so a reader in another process (the Top Shelf extension) never finds it
-    /// missing while it changes, and adds it when there is none.
+    /// On iOS and tvOS an existing item is updated in place, so a reader in another process (the Top Shelf
+    /// extension) never finds it missing while it changes. macOS keeps replacing the item as before.
     func setString(_ value: String, forKey key: String) throws {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -26,19 +26,25 @@ struct Keychain {
         if let accessGroup {
             query[kSecAttrAccessGroup as String] = accessGroup
         }
-        var attributes: [String: Any] = [kSecValueData as String: Data(value.utf8)]
-        #if !os(macOS)
-            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        #endif
+        let data = Data(value.utf8)
 
-        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
-            if status == errSecDuplicateItem {
-                // Another writer added it in between.
-                status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        #if os(macOS)
+            SecItemDelete(query as CFDictionary)
+            let status = SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+        #else
+            let attributes: [String: Any] = [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            ]
+            var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            if status == errSecItemNotFound {
+                status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+                if status == errSecDuplicateItem {
+                    // Another writer added it in between.
+                    status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+                }
             }
-        }
+        #endif
         guard status == errSecSuccess else {
             throw KeychainError.unexpectedStatus(status)
         }
