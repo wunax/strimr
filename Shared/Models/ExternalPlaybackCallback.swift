@@ -62,7 +62,9 @@ nonisolated extension ExternalPlaybackCallback {
                 // The player only had one file of a split version and reports in that file's time.
                 let partDuration = query["partDuration"].flatMap(TimeInterval.init)
                 let filePosition = position ?? progress.flatMap { progress in partDuration.map { progress * $0 } }
-                outcome = .finished(position: filePosition.map { partOffset + $0 }, progress: nil)
+                // Nothing played in the file is no progress, not the start of the part.
+                let itemPosition = filePosition.flatMap { $0 > 0 ? partOffset + $0 : nil }
+                outcome = .finished(position: itemPosition, progress: nil)
             } else {
                 outcome = .finished(position: position, progress: progress)
             }

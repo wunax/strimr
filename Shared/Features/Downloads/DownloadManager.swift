@@ -635,8 +635,8 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         if reference != nil {
             items[index].remoteReference = nil
             items[index].progress = items[index].overallProgress(ofCurrentPart: 0)
-            items[index].bytesWritten = 0
-            items[index].totalBytes = 0
+            items[index].bytesWritten = items[index].downloadedPartsBytes
+            items[index].totalBytes = items[index].downloadedPartsBytes
         }
         persistState()
 
@@ -734,8 +734,8 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         let staleReference = items[index].remoteReference
         items[index].status = .queued
         items[index].progress = items[index].overallProgress(ofCurrentPart: 0)
-        items[index].bytesWritten = 0
-        items[index].totalBytes = 0
+        items[index].bytesWritten = items[index].downloadedPartsBytes
+        items[index].totalBytes = items[index].downloadedPartsBytes
         items[index].taskIdentifier = nil
         items[index].remoteReference = nil
         persistState()

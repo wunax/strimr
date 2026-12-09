@@ -1572,7 +1572,12 @@ struct PlayerView: View {
                 pendingRecoverySubtitleProviderStreamID = nil
                 shouldRestoreTracksAfterLoad = false
             } else {
-                selectedAudioTrackID = audioTracks.first(where: \.isSelected)?.id
+                if let track = viewModel.localTrackPickedEarlier(in: audioTracks, type: .audio) {
+                    playerController.selectAudioTrack(id: track.id)
+                    selectedAudioTrackID = track.id
+                } else {
+                    selectedAudioTrackID = audioTracks.first(where: \.isSelected)?.id
+                }
 
                 if viewModel.preferredSubtitleSelectionIsOff {
                     selectedSubtitleTrackID = nil
@@ -1580,9 +1585,9 @@ struct PlayerView: View {
                         id: nil,
                         styledASSSubtitles: settingsManager.playback.styledASSSubtitles,
                     )
-                } else if let preferredSubtitle = viewModel.preferredSubtitleStreamID,
-                          let track = subtitleTracks.first(where: { $0.providerStreamID == preferredSubtitle })
-                {
+                } else if let track = viewModel.preferredSubtitleStreamID.flatMap({ streamID in
+                    subtitleTracks.first(where: { $0.providerStreamID == streamID })
+                }) ?? viewModel.localTrackPickedEarlier(in: subtitleTracks, type: .subtitle) {
                     selectedSubtitleTrackID = track.id
                     playerController.selectSubtitleTrack(
                         id: track.id,

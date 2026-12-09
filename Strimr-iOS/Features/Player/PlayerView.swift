@@ -2045,11 +2045,18 @@ struct PlayerView: View {
         {
             selectedAudioTrackID = track.id
             appliedPreferredAudio = true
+        } else if !appliedPreferredAudio,
+                  let track = viewModel.localTrackPickedEarlier(in: audioTracks, type: .audio)
+        {
+            selectedAudioTrackID = track.id
+            playerController.selectAudioTrack(id: track.id)
+            appliedPreferredAudio = true
         }
 
         if !appliedPreferredSubtitle,
-           let preferredSubtitleStreamID = viewModel.preferredSubtitleStreamID,
-           let track = subtitleTracks.first(where: { $0.providerStreamID == preferredSubtitleStreamID })
+           let track = viewModel.preferredSubtitleStreamID.flatMap({ streamID in
+               subtitleTracks.first(where: { $0.providerStreamID == streamID })
+           }) ?? viewModel.localTrackPickedEarlier(in: subtitleTracks, type: .subtitle)
         {
             selectedSubtitleTrackID = track.id
             playerController.selectSubtitleTrack(

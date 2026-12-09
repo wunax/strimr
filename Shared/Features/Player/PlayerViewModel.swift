@@ -270,6 +270,7 @@ final class PlayerViewModel {
     @ObservationIgnored private var playbackPlan: PlaybackPlan?
     @ObservationIgnored private var pendingPartTarget: TimeInterval?
     @ObservationIgnored private var isOpeningPart = false
+    @ObservationIgnored private var hasStopped = false
     @ObservationIgnored private var didReportPlaybackStarted = false
     @ObservationIgnored private let shouldResumeFromOffsetFlag: Bool
     /// A choice made in the player replaces the link's for the rest of the playback.
@@ -281,6 +282,10 @@ final class PlayerViewModel {
         @ObservationIgnored private var localParts: [LocalPlaybackPart] = []
     #endif
     @ObservationIgnored private var localPartTimeline: PlaybackPartTimeline?
+    /// Downloaded files have no server stream ids: the tracks picked by hand are found again by attributes in the
+    /// next file.
+    @ObservationIgnored private var localAudioSelection: PlayerTrack?
+    @ObservationIgnored private var localSubtitleSelection: PlayerTrack?
     @ObservationIgnored private var automaticSkipMarkerInFlight: SkipSegment?
     /// Bumped by each subtitle choice made by hand, which an automatic search in progress must not override.
     @ObservationIgnored private var manualSubtitleChanges = 0
@@ -575,7 +580,9 @@ final class PlayerViewModel {
                 quality: selectedQuality,
                 trackPreference: trackPreference,
                 version: mediaServices.versionRequest(for: media),
-                startingAt: shouldResumeFromOffset ? resumePosition : nil,
+                // Resuming from the server, the provider picks the file from its own fresh position, where the
+                // player then starts: the item's position can be stale.
+                startingAt: startOptions.offset,
             )
             apply(plan: plan)
         } catch {
@@ -734,6 +741,11 @@ final class PlayerViewModel {
             }
         }
         guard let prepared else { return nil }
+        // The player can close while the part is prepared: nothing may load it then.
+        guard !hasStopped else {
+            await playback.release(plan: prepared.plan)
+            return nil
+        }
         let previousPlan = playbackPlan
         apply(plan: prepared.plan)
         if let previousPlan {
@@ -745,6 +757,11 @@ final class PlayerViewModel {
 
     var partTimeline: PlaybackPartTimeline? {
         playbackPlan?.partTimeline ?? localPartTimeline
+    }
+
+    func localTrackPickedEarlier(in tracks: [PlayerTrack], type: PlayerTrack.TrackType) -> PlayerTrack? {
+        let picked = type == .audio ? localAudioSelection : localSubtitleSelection
+        return picked?.bestMatch(in: tracks)
     }
 
     #if !os(tvOS)
@@ -980,6 +997,7 @@ final class PlayerViewModel {
     }
 
     func handleStop() {
+        hasStopped = true
         trackerSession?.stopped(position: position, duration: duration ?? media?.duration)
         #if !os(tvOS)
             if let progressRecorder {
@@ -1100,6 +1118,9 @@ final class PlayerViewModel {
     func persistStreamSelection(for track: PlayerTrack) async {
         if track.type == .audio {
             startOptions.audioLanguage = nil
+            if isLocalPlayback {
+                localAudioSelection = track
+            }
         }
         guard let mediaServices,
               let itemID = media?.id,
@@ -1146,6 +1167,10 @@ final class PlayerViewModel {
     func persistSubtitleStreamSelection(for track: PlayerTrack?) async {
         manualSubtitleChanges += 1
         startOptions.subtitles = nil
+        if isLocalPlayback {
+            localSubtitleSelection = track
+            preferredSubtitleSelectionIsOff = track == nil
+        }
         guard let mediaServices, let itemID = media?.id else { return }
         let streamID = track?.providerStreamID
         do {

@@ -73,6 +73,12 @@ struct ExternalPlaybackCallbackTests {
         #expect(callback.progressUpdate == .position(3900, duration: 7800))
     }
 
+    @Test func `a player closed at once on a later part keeps the resume point`() throws {
+        let callback = try #require(ExternalPlaybackCallback(url: appending("position=0", to: partCallbackURL())))
+
+        #expect(callback.progressUpdate == nil)
+    }
+
     @Test func `the end of the last part of a split version marks the item watched`() throws {
         let callback = try #require(ExternalPlaybackCallback(url: appending("position=3890", to: partCallbackURL())))
 
