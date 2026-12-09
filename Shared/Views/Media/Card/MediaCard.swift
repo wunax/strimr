@@ -4,6 +4,7 @@ struct MediaCard: View {
     @Environment(ServerRegistry.self) private var registry
     @Environment(SettingsManager.self) private var settingsManager
     @Environment(MediaServices.self) private var scopedServices: MediaServices?
+    @Environment(\.mediaCardNewEpisodeCounts) private var newEpisodeCounts
     #if os(tvOS)
         @Environment(MediaFocusModel.self) private var focusModel
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,7 +63,7 @@ struct MediaCard: View {
         .frame(width: size.width, height: size.height)
         .mediaArtworkStyle()
         .overlay(alignment: .topTrailing) {
-            WatchStatusBadge(media: media)
+            WatchStatusBadge(media: media, newEpisodeCount: newEpisodeCounts[media.id])
         }
         .downloadStatusOverlay(media)
         .overlay(alignment: .bottomLeading) {

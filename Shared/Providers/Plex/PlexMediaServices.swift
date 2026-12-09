@@ -213,7 +213,82 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         })
         let shownRows = try await sectionHubRows(in: visibleSections.filter { missingSectionIDs.contains($0.key) })
         rows.append(contentsOf: shownRows.filter { missingRowIDs.contains($0.id) && rowIDs.insert($0.id).inserted })
-        return HomeContent(rows: rows)
+        let pages = await recentEpisodePages(sectionIDs: PlexRecentEpisodeBatch.sectionIDs(
+            in: rows,
+            tvSectionIDs: visibleSections.filter { $0.type == .show }.map(\.key),
+        ))
+        try Task.checkCancellation()
+        return HomeContent(rows: PlexRecentEpisodeBatch.applying(pages: pages, to: rows))
+    }
+
+    /// The newest episodes of each library, for the counts on the recently added cards. They only decorate the home:
+    /// a library that fails shows no count, and after `recentEpisodesTimeout` (or when the home load is cancelled) the
+    /// home goes on with the libraries that answered by then. The requests are cancelled but not waited for: one
+    /// waiting
+    /// for the server access to recover does not stop on cancellation.
+    private func recentEpisodePages(sectionIDs: [String]) async -> [String: PlexRecentEpisodeBatch.Page] {
+        guard !sectionIDs.isEmpty else { return [:] }
+        let received = RecentEpisodePages()
+        let result = FirstResult<[String: PlexRecentEpisodeBatch.Page]>()
+        let fetch = Task { @MainActor [self] in
+            await withTaskGroup(of: (String, PlexRecentEpisodeBatch.Page?).self) { group in
+                for sectionID in sectionIDs {
+                    group.addTask { @MainActor [self] in await (sectionID, recentEpisodePage(sectionID: sectionID)) }
+                }
+                for await (sectionID, page) in group {
+                    received.pages[sectionID] = page
+                }
+            }
+        }
+        let timer = Task { @MainActor in
+            do {
+                try await Task.sleep(for: Self.recentEpisodesTimeout)
+            } catch {
+                return
+            }
+            result.deliver(received.pages)
+            fetch.cancel()
+        }
+        Task { @MainActor in
+            await fetch.value
+            result.deliver(received.pages)
+            timer.cancel()
+        }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                result.wait(with: continuation)
+            }
+        } onCancel: {
+            result.deliver([:])
+            fetch.cancel()
+            timer.cancel()
+        }
+    }
+
+    private static let recentEpisodesTimeout = Duration.seconds(5)
+
+    private func recentEpisodePage(sectionID: String) async -> PlexRecentEpisodeBatch.Page? {
+        do {
+            let response = try await SectionRepository(context: context).getSectionItems(
+                path: "/library/sections/\(sectionID)/all",
+                queryItems: [
+                    URLQueryItem(name: "type", value: "4"),
+                    URLQueryItem(name: "sort", value: "addedAt:desc"),
+                ],
+                // Plex ignores the size without a start, and would list the whole library.
+                pagination: PlexPagination(start: 0, size: PlexRecentEpisodeBatch.pageSize),
+            )
+            return PlexRecentEpisodeBatch.Page(
+                episodes: response.mediaContainer.metadata ?? [],
+                size: response.mediaContainer.size,
+                totalSize: response.mediaContainer.totalSize,
+            )
+        } catch {
+            if !Task.isCancelled, !error.isCancellation {
+                ErrorReporter.capture(error)
+            }
+            return nil
+        }
     }
 
     func loadWatchingRows(hiddenLibraryIDs: Set<String>, mergesNextUp _: Bool) async throws -> [HomeRow] {
@@ -1732,4 +1807,10 @@ enum PlexMediaServicesFactory {
         Task { await adapter.loadDeletionSetting() }
         return services
     }
+}
+
+/// Pages of the newest episodes received so far, read when the time for them is up.
+@MainActor
+private final class RecentEpisodePages {
+    var pages: [String: PlexRecentEpisodeBatch.Page] = [:]
 }

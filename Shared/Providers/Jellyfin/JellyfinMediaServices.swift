@@ -165,10 +165,12 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
                 items: items,
             )
             guard latestHub.hasItems else { return nil }
-            return HomeRow.providerHub(
+            var row = HomeRow.providerHub(
                 server: server,
                 hub: latestHub,
             )
+            row.newEpisodeCounts = JellyfinLatestBatch.counts(items)
+            return row
         })
 
         return HomeContent(rows: rows)

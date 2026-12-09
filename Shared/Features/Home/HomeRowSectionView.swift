@@ -26,6 +26,7 @@ struct HomeRowSectionView: View {
             )
             .environment(\.mediaCardOffersDetails, playsOnSelect)
             .environment(\.mediaCardIsInContinueWatching, row.kind == .continueWatching)
+            .environment(\.mediaCardNewEpisodeCounts, row.newEpisodeCounts)
         }
         .taskPresentation(item: $copyChoice, style: .contextual) { choice in
             MediaSourceSelectionView(title: "media.copySelection.title", sources: choice.sources) { source in

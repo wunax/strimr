@@ -14,6 +14,8 @@ extension EnvironmentValues {
     @Entry var mediaCardOffersDetails = false
     /// Set on the cards of the home's Continue Watching row, which can take their item off the row.
     @Entry var mediaCardIsInContinueWatching = false
+    /// Episodes added together, by card id, set on the home's recently added rows.
+    @Entry var mediaCardNewEpisodeCounts: [String: Int] = [:]
     /// Set on the season chips of a series page, whose series is the page itself.
     @Entry var mediaCardHidesGoToSeries = false
     /// Reloads the rows or page holding the card once a menu action changed its item, which can move it out of

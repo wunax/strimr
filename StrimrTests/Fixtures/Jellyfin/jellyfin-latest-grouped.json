@@ -1,0 +1,6 @@
+[
+  {"Id": "series-a", "Name": "Grouped Show", "Type": "Series", "ChildCount": 3},
+  {"Id": "season-b", "Name": "Season 2", "Type": "Season", "SeriesId": "series-b", "SeriesName": "Other Show", "IndexNumber": 2, "ChildCount": 2},
+  {"Id": "episode-c", "Name": "Pilot", "Type": "Episode", "SeriesId": "series-c", "SeriesName": "Weekly Show", "ParentIndexNumber": 1, "IndexNumber": 1},
+  {"Id": "series-d", "Name": "Single Show", "Type": "Series", "ChildCount": 1}
+]

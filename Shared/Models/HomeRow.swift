@@ -25,6 +25,8 @@ struct HomeRow: Identifiable, Hashable {
     /// Continue Watching shows one copy of a title held by several libraries or servers; this lists all of them, the
     /// shown one included, keyed by the shown one.
     var copies: [MediaIdentity: [MediaItem]] = [:]
+    /// Episodes added together, by the id of the show or season card that stands for them; only counts of 2 or more.
+    var newEpisodeCounts: [String: Int] = [:]
 
     var title: String {
         hub.title

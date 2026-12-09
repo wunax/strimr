@@ -1,0 +1,15 @@
+{
+  "MediaContainer": {
+    "size": 7,
+    "totalSize": 7,
+    "Metadata": [
+      {"ratingKey": "511", "key": "/library/metadata/511", "type": "episode", "title": "Drop One", "parentRatingKey": "510", "grandparentRatingKey": "500", "parentIndex": 2, "index": 3, "addedAt": 1800000000},
+      {"ratingKey": "512", "key": "/library/metadata/512", "type": "episode", "title": "Drop Two", "parentRatingKey": "510", "grandparentRatingKey": "500", "parentIndex": 2, "index": 4, "addedAt": 1799999400},
+      {"ratingKey": "611", "key": "/library/metadata/611", "type": "episode", "title": "Finale", "parentRatingKey": "610", "grandparentRatingKey": "600", "parentIndex": 1, "index": 8, "addedAt": 1799996400},
+      {"ratingKey": "621", "key": "/library/metadata/621", "type": "episode", "title": "Premiere", "parentRatingKey": "620", "grandparentRatingKey": "600", "parentIndex": 2, "index": 1, "addedAt": 1799992800},
+      {"ratingKey": "711", "key": "/library/metadata/711", "type": "episode", "title": "Weekly", "parentRatingKey": "710", "grandparentRatingKey": "700", "parentIndex": 1, "index": 5, "addedAt": 1799990000},
+      {"ratingKey": "513", "key": "/library/metadata/513", "type": "episode", "title": "Earlier", "parentRatingKey": "510", "grandparentRatingKey": "500", "parentIndex": 2, "index": 2, "addedAt": 1799892000},
+      {"ratingKey": "712", "key": "/library/metadata/712", "type": "episode", "title": "Last Week", "parentRatingKey": "710", "grandparentRatingKey": "700", "parentIndex": 1, "index": 4, "addedAt": 1799308800}
+    ]
+  }
+}
