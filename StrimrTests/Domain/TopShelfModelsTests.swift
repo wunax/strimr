@@ -172,6 +172,23 @@ struct TopShelfModelsTests {
         #expect(!collected.timedOut)
     }
 
+    @Test func `a server with an unreadable token stays while a removed one goes`() throws {
+        let readable = try plexSession(url: "https://readable.example.invalid", serverID: "readable")
+        let unreadable = try plexSession(url: "https://unreadable.example.invalid", serverID: "unreadable")
+        let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed")
+
+        let changes = TopShelfSessions.changes(
+            current: [(readable, "token")],
+            storedSessions: [readable, unreadable, removed],
+            storedTokens: [readable.tokenKey: "token"],
+            keptTokenKeys: [unreadable.tokenKey],
+        )
+
+        #expect(changes.sessions.map(\.serverID) == ["readable", "unreadable"])
+        #expect(changes.tokensToWrite.isEmpty)
+        #expect(changes.tokenKeysToDelete == [removed.tokenKey])
+    }
+
     @Test func `the token check tells tokens apart without holding them`() {
         let check = TopShelfSessions.tokenCheck("token")
 

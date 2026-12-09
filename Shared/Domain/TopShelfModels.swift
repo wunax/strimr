@@ -24,6 +24,8 @@ nonisolated struct TopShelfStoredSession: Codable, Hashable, Sendable {
 }
 
 nonisolated struct TopShelfSessionChanges {
+    /// The list the extension should read.
+    let sessions: [TopShelfStoredSession]
     let tokensToWrite: [(key: String, token: String)]
     let writesSessions: Bool
     let tokenKeysToDelete: [String]
@@ -61,18 +63,24 @@ nonisolated enum TopShelfSessions {
     }
 
     /// What the app has to write so the extension sees `current`: only the tokens that differ, the list when it
-    /// differs, and the tokens of servers that left the list.
+    /// differs, and the tokens of servers that left the list. Stored servers named in `keptTokenKeys` (ready, but
+    /// their token cannot be read right now) stay as they are.
     static func changes(
         current: [(session: TopShelfStoredSession, token: String)],
         storedSessions: [TopShelfStoredSession],
         storedTokens: [String: String],
+        keptTokenKeys: Set<String> = [],
     ) -> TopShelfSessionChanges {
         let currentKeys = Set(current.map(\.session.tokenKey))
+        let kept = storedSessions.filter { keptTokenKeys.contains($0.tokenKey) && !currentKeys.contains($0.tokenKey) }
+        let sessions = current.map(\.session) + kept
+        let listedKeys = Set(sessions.map(\.tokenKey))
         return TopShelfSessionChanges(
+            sessions: sessions,
             tokensToWrite: current.filter { storedTokens[$0.session.tokenKey] != $0.token }
                 .map { (key: $0.session.tokenKey, token: $0.token) },
-            writesSessions: current.map(\.session) != storedSessions,
-            tokenKeysToDelete: storedSessions.map(\.tokenKey).filter { !currentKeys.contains($0) },
+            writesSessions: sessions != storedSessions,
+            tokenKeysToDelete: storedSessions.map(\.tokenKey).filter { !listedKeys.contains($0) },
         )
     }
 

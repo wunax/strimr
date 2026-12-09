@@ -811,18 +811,23 @@ final class ServerRegistry {
     }
 
     #if os(tvOS)
-        /// Ready servers with their address and token, for the Top Shelf extension, or nil when the credentials of
-        /// one of them cannot be read right now: the shelf then keeps what it has instead of losing that server.
+        /// Ready servers with their address and token, for the Top Shelf extension. A server whose credentials
+        /// cannot be read right now keeps what is stored for it instead of leaving the shelf.
         /// None for a child profile: the extension cannot apply its restrictions.
-        func topShelfSessions() -> [TopShelfServerCredentials]? {
-            guard profile?.isChild != true else { return [] }
-            var credentials: [TopShelfServerCredentials] = []
+        func topShelfSessions() -> TopShelfSnapshot {
+            guard profile?.isChild != true else { return TopShelfSnapshot() }
+            var snapshot = TopShelfSnapshot()
             for server in order {
                 guard let entry = entries[server], entry.session.isActive else { continue }
-                guard let credential = topShelfCredentials(server: server, entry: entry) else { return nil }
-                credentials.append(credential)
+                if let credential = topShelfCredentials(server: server, entry: entry) {
+                    snapshot.credentials.append(credential)
+                } else {
+                    snapshot.unreadableTokenKeys.insert(
+                        TopShelfStoredSession.tokenKey(provider: server.provider.rawValue, serverID: server.id),
+                    )
+                }
             }
-            return credentials
+            return snapshot
         }
 
         private func topShelfCredentials(server: ServerIdentity, entry: Entry) -> TopShelfServerCredentials? {

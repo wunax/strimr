@@ -6,6 +6,17 @@ import Foundation
         let token: String
     }
 
+    /// The ready servers of the active profile: those whose credentials could be read, and the token keys of those
+    /// whose credentials cannot be read right now, which keep what is stored for them.
+    struct TopShelfSnapshot {
+        var credentials: [TopShelfServerCredentials] = []
+        var unreadableTokenKeys: Set<String> = []
+
+        var isEmpty: Bool {
+            credentials.isEmpty && unreadableTokenKeys.isEmpty
+        }
+    }
+
     /// Shares the servers of the active profile with the Top Shelf extension: the list in the app group, one token per
     /// server in the shared Keychain.
     struct TopShelfSessionStore {
@@ -20,8 +31,9 @@ import Foundation
 
         /// Writes only what differs from the stored state: tokens first, then the list, then the tokens of servers
         /// that left it, so the extension never reads a listed server without its token.
-        func save(_ credentials: [TopShelfServerCredentials]) throws {
+        func save(_ snapshot: TopShelfSnapshot) throws {
             guard let keychain else { return }
+            let credentials = snapshot.credentials
             let v2 = defaults?.data(forKey: TopShelfSessions.sessionsKey)
             let current = credentials.map { credential in
                 var session = credential.session
@@ -39,13 +51,14 @@ import Foundation
                 current: current,
                 storedSessions: v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) } ?? [],
                 storedTokens: storedTokens,
+                keptTokenKeys: snapshot.unreadableTokenKeys,
             )
             guard !changes.isEmpty || hasLegacyEntries else { return }
             for (key, token) in changes.tokensToWrite {
                 try keychain.setString(token, forKey: key)
             }
             if changes.writesSessions {
-                try defaults?.set(JSONEncoder().encode(current.map(\.session)), forKey: TopShelfSessions.sessionsKey)
+                try defaults?.set(JSONEncoder().encode(changes.sessions), forKey: TopShelfSessions.sessionsKey)
             }
             for key in changes.tokenKeysToDelete {
                 try? keychain.deleteValue(forKey: key)

@@ -669,12 +669,12 @@ final class SessionManager {
     #if os(tvOS)
         /// Shares the active profile's servers with the Top Shelf extension, then asks tvOS to reload it.
         func updateTopShelf() {
-            guard let sessions = registry.topShelfSessions() else { return }
+            let snapshot = registry.topShelfSessions()
             do {
-                if sessions.isEmpty {
+                if snapshot.isEmpty {
                     topShelfSessionStore.clear()
                 } else {
-                    try topShelfSessionStore.save(sessions)
+                    try topShelfSessionStore.save(snapshot)
                 }
             } catch {
                 ErrorReporter.capture(error)
