@@ -63,7 +63,10 @@ import Foundation
             for key in changes.tokenKeysToDelete {
                 try? keychain.deleteValue(forKey: key)
             }
-            removeLegacyEntries(keychain: keychain)
+            // A server without a readable token may still be served by an entry in an older format.
+            if snapshot.unreadableTokenKeys.isEmpty {
+                removeLegacyEntries(keychain: keychain)
+            }
         }
 
         func clear() {
