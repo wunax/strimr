@@ -15,10 +15,14 @@ enum PlexRecentEpisodeBatch {
         let totalSize: Int?
     }
 
-    /// Libraries whose newest episodes are needed, in a stable order.
-    static func sectionIDs(in rows: [HomeRow]) -> [String] {
+    /// Libraries whose newest episodes are needed, in a stable order. A card whose library is unknown needs every
+    /// library its row names, or every TV library when the row names none.
+    static func sectionIDs(in rows: [HomeRow], tvSectionIDs: [String]) -> [String] {
         let ids = rows.filter(isRecentlyAddedTVRow).flatMap { row in
-            cards(in: row).compactMap { sectionID(of: $0, in: row) }
+            let rowIDs = sectionIDs(of: row)
+            return cards(in: row).flatMap { card in
+                sectionID(of: card, in: row).map { [$0] } ?? (rowIDs.isEmpty ? tvSectionIDs : rowIDs)
+            }
         }
         return Set(ids).filter { Int($0) != nil }.sorted()
     }
@@ -50,6 +54,13 @@ enum PlexRecentEpisodeBatch {
         guard addedDates.count == episodes.count, let newest = addedDates.max() else { return nil }
         let cutoff = newest - window
         guard isComplete(page, since: cutoff) else { return nil }
+        // An episode of the batch without its season or show could belong to the card.
+        let hasOrphans = page.episodes.contains { episode in
+            let parent = card.type == .season ? episode.parentRatingKey : episode.grandparentRatingKey
+            return episode.type == .episode && parent == nil && episode.addedAt
+                .map { TimeInterval($0) >= cutoff } != false
+        }
+        guard !hasOrphans else { return nil }
         let count = addedDates.count { $0 >= cutoff }
         return count >= 2 ? count : nil
     }
@@ -79,16 +90,31 @@ enum PlexRecentEpisodeBatch {
         row.items.compactMap(\.playableItem).filter { $0.type == .series || $0.type == .season }
     }
 
-    /// The card's own library, or the row's when the card does not carry one.
+    /// The card's own library, or the row's when it names exactly one.
     private static func sectionID(of card: MediaItem, in row: HomeRow) -> String? {
-        card.librarySectionID
-            ?? URLComponents(string: row.hub.key)?.queryItems?
-            .first { $0.name == "sectionID" || $0.name == "contentDirectoryID" }?.value
-            ?? HomeRow.plexSectionID(fromHubID: row.hub.id)
+        if let sectionID = card.librarySectionID {
+            return sectionID
+        }
+        let rowIDs = sectionIDs(of: row)
+        return rowIDs.count == 1 ? rowIDs.first : nil
+    }
+
+    /// Libraries a row names: `sectionID` or `contentDirectoryID` (a comma separated list on merged rows) in its key,
+    /// or the section in its hub id.
+    private static func sectionIDs(of row: HomeRow) -> [String] {
+        let query = URLComponents(string: row.hub.key)?.queryItems ?? []
+        let listed = query.filter { $0.name == "sectionID" || $0.name == "contentDirectoryID" }
+            .flatMap { ($0.value ?? "").split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) } }
+            .filter { !$0.isEmpty }
+        if !listed.isEmpty {
+            return Array(Set(listed)).sorted()
+        }
+        return HomeRow.plexSectionID(fromHubID: row.hub.id).map { [$0] } ?? []
     }
 }
 
-/// Hands a waiting caller the first value delivered, from whichever source comes first; later values are dropped.
+/// Hands a single waiting caller the first value delivered, from whichever source comes first; later values are
+/// dropped. A value delivered before the caller waits is handed over when it does.
 final nonisolated class FirstResult<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, Never>?
