@@ -55,7 +55,8 @@ import Foundation
             if !stored.legacyTokenKeys.isEmpty {
                 var tokens: [String: String] = [:]
                 for (key, legacyKey) in stored.legacyTokenKeys where snapshot.unreadableTokenKeys.contains(key) {
-                    tokens[key] = try? keychain.string(forKey: legacyKey)
+                    // A read error stops the save, so the entry is not dropped and the next save tries again.
+                    tokens[key] = try keychain.string(forKey: legacyKey)
                 }
                 legacyTokens = tokens
             }
