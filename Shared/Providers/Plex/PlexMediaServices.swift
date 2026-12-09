@@ -218,41 +218,40 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         return HomeContent(rows: PlexRecentEpisodeBatch.applying(pages: pages, to: rows))
     }
 
-    private enum RecentEpisodeResult {
-        case page(String, PlexRecentEpisodeBatch.Page)
-        case failed
-        case timedOut
-    }
-
     /// The newest episodes of each library, for the counts on the recently added cards. They only decorate the home:
-    /// a library that fails or answers after `recentEpisodesTimeout` simply shows no count.
+    /// a library that fails shows no count, and after `recentEpisodesTimeout` (or when the home load is cancelled) the
+    /// home goes on without any. The requests are cancelled but not waited for: one waiting for the server access to
+    /// recover does not stop on cancellation.
     private func recentEpisodePages(sectionIDs: [String]) async -> [String: PlexRecentEpisodeBatch.Page] {
         guard !sectionIDs.isEmpty else { return [:] }
-        return await withTaskGroup(of: RecentEpisodeResult.self) { group in
-            for sectionID in sectionIDs {
-                group.addTask { @MainActor [self] in
-                    await recentEpisodePage(sectionID: sectionID).map { .page(sectionID, $0) } ?? .failed
-                }
-            }
-            group.addTask {
-                try? await Task.sleep(for: Self.recentEpisodesTimeout)
-                return .timedOut
-            }
+        let fetch = Task { @MainActor [self] in
             var pages: [String: PlexRecentEpisodeBatch.Page] = [:]
-            var pending = sectionIDs.count
-            while pending > 0, let result = await group.next() {
-                switch result {
-                case let .page(sectionID, page):
+            await withTaskGroup(of: (String, PlexRecentEpisodeBatch.Page?).self) { group in
+                for sectionID in sectionIDs {
+                    group.addTask { @MainActor [self] in await (sectionID, recentEpisodePage(sectionID: sectionID)) }
+                }
+                for await (sectionID, page) in group {
                     pages[sectionID] = page
-                    pending -= 1
-                case .failed:
-                    pending -= 1
-                case .timedOut:
-                    pending = 0
                 }
             }
-            group.cancelAll()
             return pages
+        }
+        let result = FirstResult<[String: PlexRecentEpisodeBatch.Page]>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                result.wait(with: continuation)
+                Task { @MainActor in
+                    await result.deliver(fetch.value)
+                }
+                Task {
+                    try? await Task.sleep(for: Self.recentEpisodesTimeout)
+                    result.deliver([:])
+                    fetch.cancel()
+                }
+            }
+        } onCancel: {
+            result.deliver([:])
+            fetch.cancel()
         }
     }
 
@@ -271,6 +270,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             )
             return PlexRecentEpisodeBatch.Page(
                 episodes: response.mediaContainer.metadata ?? [],
+                size: response.mediaContainer.size,
                 totalSize: response.mediaContainer.totalSize,
             )
         } catch {

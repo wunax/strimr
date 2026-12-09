@@ -15,14 +15,63 @@ struct PlexRecentEpisodeBatchTests {
 
     @Test func `a page that may cut the batch off gives no count`() throws {
         let full = try page()
-        let cutOff = PlexRecentEpisodeBatch.Page(episodes: Array(full.episodes.prefix(4)), totalSize: 7)
-        let longEnough = PlexRecentEpisodeBatch.Page(episodes: Array(full.episodes.prefix(6)), totalSize: 7)
+        let cutOff = PlexRecentEpisodeBatch.Page(episodes: Array(full.episodes.prefix(4)), size: 4, totalSize: 7)
+        let longEnough = PlexRecentEpisodeBatch.Page(episodes: Array(full.episodes.prefix(6)), size: 6, totalSize: 7)
 
         let cutOffRows = PlexRecentEpisodeBatch.applying(pages: ["2": cutOff], to: [recentlyAddedRow()])
         let longEnoughRows = PlexRecentEpisodeBatch.applying(pages: ["2": longEnough], to: [recentlyAddedRow()])
 
         #expect(cutOffRows.first?.newEpisodeCounts == [:])
         #expect(longEnoughRows.first?.newEpisodeCounts == ["510": 2, "600": 2])
+    }
+
+    @Test func `an episode exactly at the cutoff does not prove the page complete`() throws {
+        let full = try page()
+        let atCutoff = try episode(parent: "990", grandparent: "999", addedAt: 1_800_000_000 - 86400)
+        let page = PlexRecentEpisodeBatch.Page(
+            episodes: Array(full.episodes.prefix(2)) + [atCutoff],
+            size: 3,
+            totalSize: 7,
+        )
+
+        let rows = PlexRecentEpisodeBatch.applying(pages: ["2": page], to: [recentlyAddedRow()])
+
+        #expect(rows.first?.newEpisodeCounts == [:])
+    }
+
+    @Test func `a page with entries that could not be read gives no count`() throws {
+        let full = try page()
+        let lossy = PlexRecentEpisodeBatch.Page(episodes: full.episodes, size: 8, totalSize: 8)
+
+        let rows = PlexRecentEpisodeBatch.applying(pages: ["2": lossy], to: [recentlyAddedRow()])
+
+        #expect(rows.first?.newEpisodeCounts == [:])
+    }
+
+    @Test func `an impossible date gives no count instead of failing`() throws {
+        let odd = try episode(parent: "510", grandparent: "500", addedAt: Int.min)
+        let page = PlexRecentEpisodeBatch.Page(episodes: [odd], size: 1, totalSize: 1)
+
+        let rows = PlexRecentEpisodeBatch.applying(pages: ["2": page], to: [recentlyAddedRow()])
+
+        #expect(rows.first?.newEpisodeCounts == [:])
+    }
+
+    @Test func `a merged card without a library is found in the pages of the others`() throws {
+        let merged = HomeRow.providerHub(server: server, hub: Hub.make(
+            id: "home.television.recent",
+            key: "/hubs/home/recentlyAdded?type=2",
+            title: "Recently Added TV",
+            items: [
+                season("510", section: nil),
+                MediaItem.make(id: "900", server: server, type: .series, librarySectionID: "2"),
+            ],
+            server: server,
+        ))
+
+        let rows = try PlexRecentEpisodeBatch.applying(pages: ["2": page()], to: [merged])
+
+        #expect(rows.first?.newEpisodeCounts == ["510": 2])
     }
 
     @Test func `a library without episodes leaves its cards without count`() {
@@ -82,6 +131,17 @@ struct PlexRecentEpisodeBatchTests {
 
     private func page() throws -> PlexRecentEpisodeBatch.Page {
         let container = try Fixtures.decode(PlexItemMediaContainer.self, from: "plex-recent-episodes").mediaContainer
-        return PlexRecentEpisodeBatch.Page(episodes: container.metadata ?? [], totalSize: container.totalSize)
+        return PlexRecentEpisodeBatch.Page(
+            episodes: container.metadata ?? [],
+            size: container.size,
+            totalSize: container.totalSize,
+        )
+    }
+
+    private func episode(parent: String, grandparent: String, addedAt: Int) throws -> PlexItem {
+        let json = #"{"ratingKey": "e-\#(parent)-\#(addedAt)", "key": "/library/metadata/e", "type": "episode", "#
+            + #""title": "Episode", "parentRatingKey": "\#(parent)", "grandparentRatingKey": "\#(grandparent)", "#
+            + #""addedAt": \#(addedAt)}"#
+        return try JSONDecoder().decode(PlexItem.self, from: Data(json.utf8))
     }
 }

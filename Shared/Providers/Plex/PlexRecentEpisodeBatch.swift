@@ -7,9 +7,11 @@ enum PlexRecentEpisodeBatch {
     static let window: TimeInterval = 24 * 3600
     static let pageSize = 100
 
-    /// Newest episodes of one library, newest first.
+    /// Newest episodes of one library, newest first, with the sizes Plex reported for them.
     struct Page {
         let episodes: [PlexItem]
+        /// Entries Plex sent; more than `episodes` when some could not be decoded.
+        let size: Int?
         let totalSize: Int?
     }
 
@@ -22,44 +24,45 @@ enum PlexRecentEpisodeBatch {
     }
 
     /// Rows with the counts of the libraries that answered; a library without a page leaves its cards without count.
+    /// A card whose library is unknown, in a row merging several libraries, is looked up in every page.
     static func applying(pages: [String: Page], to rows: [HomeRow]) -> [HomeRow] {
         rows.map { row in
             guard isRecentlyAddedTVRow(row) else { return row }
             var counted = row
             for card in cards(in: row) {
-                guard let sectionID = sectionID(of: card, in: row), let page = pages[sectionID],
-                      let count = count(for: card, in: page)
-                else { continue }
-                counted.newEpisodeCounts[card.id] = count
+                let candidates = sectionID(of: card, in: row).map { [pages[$0]].compactMap(\.self) }
+                    ?? pages.keys.sorted().compactMap { pages[$0] }
+                if let count = candidates.lazy.compactMap({ count(for: card, in: $0) }).first {
+                    counted.newEpisodeCounts[card.id] = count
+                }
             }
             return counted
         }
     }
 
-    /// Episodes of the card added within `window` of its newest one; `nil` below 2, or when the page may have cut the
-    /// batch off.
+    /// Episodes of the card added within `window` of its newest one; `nil` below 2, or when the page may miss some.
     static func count(for card: MediaItem, in page: Page) -> Int? {
-        let addedDates = page.episodes.compactMap { episode -> Int? in
-            guard episode.type == .episode, let addedAt = episode.addedAt else { return nil }
+        let episodes = page.episodes.filter { episode in
             let parent = card.type == .season ? episode.parentRatingKey : episode.grandparentRatingKey
-            return parent == card.id ? addedAt : nil
+            return episode.type == .episode && parent == card.id
         }
-        guard let newest = addedDates.max() else { return nil }
-        let cutoff = newest - Int(window)
+        let addedDates = episodes.compactMap { $0.addedAt.map(TimeInterval.init) }
+        guard addedDates.count == episodes.count, let newest = addedDates.max() else { return nil }
+        let cutoff = newest - window
         guard isComplete(page, since: cutoff) else { return nil }
         let count = addedDates.count { $0 >= cutoff }
         return count >= 2 ? count : nil
     }
 
-    /// The page holds every episode added since `cutoff`: either it lists the whole library, or its oldest episode is
-    /// older than the cutoff.
-    private static func isComplete(_ page: Page, since cutoff: Int) -> Bool {
-        let isWholeLibrary = page.totalSize.map { $0 <= page.episodes.count } ?? (page.episodes.count < pageSize)
-        if isWholeLibrary {
+    /// The page holds every episode added since `cutoff`: nothing was lost in decoding, and either it lists the whole
+    /// library or its oldest episode is older than the cutoff.
+    private static func isComplete(_ page: Page, since cutoff: TimeInterval) -> Bool {
+        guard page.size == page.episodes.count else { return false }
+        if let totalSize = page.totalSize, totalSize <= page.episodes.count {
             return true
         }
         guard let oldest = page.episodes.compactMap(\.addedAt).min() else { return false }
-        return oldest < cutoff
+        return TimeInterval(oldest) < cutoff
     }
 
     /// Recently added TV rows, per library or merged across libraries, whether promoted or turned on by the user.
@@ -79,7 +82,38 @@ enum PlexRecentEpisodeBatch {
     /// The card's own library, or the row's when the card does not carry one.
     private static func sectionID(of card: MediaItem, in row: HomeRow) -> String? {
         card.librarySectionID
-            ?? URLComponents(string: row.hub.key)?.queryItems?.first { $0.name == "sectionID" }?.value
+            ?? URLComponents(string: row.hub.key)?.queryItems?
+            .first { $0.name == "sectionID" || $0.name == "contentDirectoryID" }?.value
             ?? HomeRow.plexSectionID(fromHubID: row.hub.id)
+    }
+}
+
+/// Hands a waiting caller the first value delivered, from whichever source comes first; later values are dropped.
+final nonisolated class FirstResult<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, Never>?
+    private var delivered: Value?
+    private var isDone = false
+
+    func wait(with continuation: CheckedContinuation<Value, Never>) {
+        let value: Value? = lock.withLock {
+            guard !isDone else { return delivered }
+            self.continuation = continuation
+            return nil
+        }
+        if let value {
+            continuation.resume(returning: value)
+        }
+    }
+
+    func deliver(_ value: Value) {
+        let continuation: CheckedContinuation<Value, Never>? = lock.withLock {
+            guard !isDone else { return nil }
+            isDone = true
+            delivered = value
+            defer { self.continuation = nil }
+            return self.continuation
+        }
+        continuation?.resume(returning: value)
     }
 }

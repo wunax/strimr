@@ -119,6 +119,8 @@ final class ParentalFilter {
             filtered.copies = filtered.copies.filter { identity, _ in
                 items.contains { $0.playableItem?.identity == identity }
             }
+            // The count of new episodes is not checked against the profile's rules, so it is not shown.
+            filtered.newEpisodeCounts = [:]
             result.append(filtered)
         }
         return result
@@ -255,7 +257,6 @@ extension HomeRow {
             isExcludedFromServerHome: isExcludedFromServerHome,
         )
         row.copies = copies
-        row.newEpisodeCounts = newEpisodeCounts.filter { id, _ in items.contains { $0.id == id } }
         return row
     }
 }
