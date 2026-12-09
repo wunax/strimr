@@ -360,7 +360,7 @@ private struct TopShelfSession: Sendable {
             }
             guard let token = keychainString(key: tokenKey, accessGroup: accessGroup) else { return nil }
             if let check = session.tokenCheck, check != TopShelfSessions.tokenCheck(token) {
-                logger.notice("Token saved after the list was read, server skipped for this load")
+                logger.notice("Token does not match the stored server, skipped for this load")
                 return nil
             }
             return TopShelfSession(

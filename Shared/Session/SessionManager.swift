@@ -669,10 +669,7 @@ final class SessionManager {
     #if os(tvOS)
         /// Shares the active profile's servers with the Top Shelf extension, then asks tvOS to reload it.
         func updateTopShelf() {
-            publishTopShelf(registry.topShelfSessions())
-        }
-
-        private func publishTopShelf(_ sessions: [TopShelfServerCredentials]) {
+            guard let sessions = registry.topShelfSessions() else { return }
             do {
                 if sessions.isEmpty {
                     topShelfSessionStore.clear()
@@ -692,10 +689,7 @@ final class SessionManager {
         /// reloads the shelf, which also picks up a changed Continue Watching.
         func updateTopShelfOnLeave() {
             guard status == .ready, !isChildProfileActive else { return }
-            let sessions = registry.topShelfSessions()
-            // A server whose token could not be read is left as stored instead of being removed from the shelf.
-            guard sessions.count == registry.readyServers.count else { return }
-            publishTopShelf(sessions)
+            updateTopShelf()
         }
     #endif
 }
