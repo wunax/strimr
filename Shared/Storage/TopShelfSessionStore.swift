@@ -23,7 +23,11 @@ import Foundation
         func save(_ credentials: [TopShelfServerCredentials]) throws {
             guard let keychain else { return }
             let v2 = defaults?.data(forKey: TopShelfSessions.sessionsKey)
-            let current = credentials.map { (session: $0.session, token: $0.token) }
+            let current = credentials.map { credential in
+                var session = credential.session
+                session.tokenCheck = TopShelfSessions.tokenCheck(credential.token)
+                return (session: session, token: credential.token)
+            }
             var storedTokens: [String: String] = [:]
             for credential in credentials {
                 let key = credential.session.tokenKey
@@ -36,7 +40,7 @@ import Foundation
                 storedSessions: v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) } ?? [],
                 storedTokens: storedTokens,
             )
-            guard !changes.isEmpty else { return }
+            guard !changes.isEmpty || hasLegacyEntries else { return }
             for (key, token) in changes.tokensToWrite {
                 try keychain.setString(token, forKey: key)
             }
@@ -64,6 +68,12 @@ import Foundation
                 v2: defaults?.data(forKey: TopShelfSessions.sessionsKey),
                 v1: defaults?.data(forKey: TopShelfSessions.legacySessionKey),
             ).sessions
+        }
+
+        /// An upgrade that stopped before its cleanup finished leaves these behind; the next save finishes it.
+        private var hasLegacyEntries: Bool {
+            defaults?.object(forKey: TopShelfSessions.legacySessionKey) != nil
+                || defaults?.object(forKey: TopShelfSessions.legacyPlexURLKey) != nil
         }
 
         private func removeLegacyEntries(keychain: Keychain) {

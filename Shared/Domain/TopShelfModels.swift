@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // Shared with the Top Shelf extension: keep this file free of app-only types.
@@ -9,6 +10,9 @@ nonisolated struct TopShelfStoredSession: Codable, Hashable, Sendable {
     let serverURL: URL
     let serverID: String
     let userID: String?
+    /// `TopShelfSessions.tokenCheck` of the token saved with this entry. The token and the list are two writes, so
+    /// a reader between them can see the old address with the new token; it skips the server for that load.
+    var tokenCheck: String? = nil
 
     var tokenKey: String {
         Self.tokenKey(provider: provider, serverID: serverID)
@@ -51,6 +55,11 @@ nonisolated enum TopShelfSessions {
         return ([session], [session.tokenKey: legacyTokenKey])
     }
 
+    /// The first 8 bytes of the token's SHA-256, enough to tell two tokens apart without storing the token.
+    static func tokenCheck(_ token: String) -> String {
+        SHA256.hash(data: Data(token.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// What the app has to write so the extension sees `current`: only the tokens that differ, the list when it
     /// differs, and the tokens of servers that left the list.
     static func changes(
@@ -68,7 +77,8 @@ nonisolated enum TopShelfSessions {
     }
 
     /// Runs `operations` at the same time and returns the results that arrive within `deadline`, in the order they
-    /// finish. The operations still running at the deadline are cancelled.
+    /// finish. The operations still running at the deadline are cancelled, and the group waits for them to stop: a
+    /// request stops at once, a response being decoded finishes first.
     static func collect<Result: Sendable>(
         _ operations: [@Sendable () async -> Result],
         deadline: Duration,

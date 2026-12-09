@@ -359,6 +359,10 @@ private struct TopShelfSession: Sendable {
                 return nil
             }
             guard let token = keychainString(key: tokenKey, accessGroup: accessGroup) else { return nil }
+            if let check = session.tokenCheck, check != TopShelfSessions.tokenCheck(token) {
+                logger.notice("Token saved after the list was read, server skipped for this load")
+                return nil
+            }
             return TopShelfSession(
                 provider: provider,
                 serverURL: session.serverURL,
@@ -391,11 +395,15 @@ private struct TopShelfSession: Sendable {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else {
+        guard status == errSecSuccess else {
             logger.error("Keychain read failed: \(status, privacy: .public)")
             return nil
         }
-        return String(data: data, encoding: .utf8)
+        guard let data = item as? Data, let token = String(data: data, encoding: .utf8) else {
+            logger.error("Keychain item is not a token")
+            return nil
+        }
+        return token
     }
 }
 

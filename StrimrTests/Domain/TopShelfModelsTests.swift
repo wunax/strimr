@@ -172,6 +172,24 @@ struct TopShelfModelsTests {
         #expect(!collected.timedOut)
     }
 
+    @Test func `the token check tells tokens apart without holding them`() {
+        let check = TopShelfSessions.tokenCheck("token")
+
+        #expect(check == TopShelfSessions.tokenCheck("token"))
+        #expect(check != TopShelfSessions.tokenCheck("other"))
+        #expect(check.count == 16)
+        #expect(!check.contains("token"))
+    }
+
+    @Test func `a list saved before the token check still decodes`() {
+        let v2 = Data(#"[{"provider":"plex","serverURL":"https://plex.example.invalid","serverID":"a"}]"#.utf8)
+
+        let sessions = TopShelfSessions.decode(v2: v2, v1: nil).sessions
+
+        #expect(sessions.map(\.serverID) == ["a"])
+        #expect(sessions.first?.tokenCheck == nil)
+    }
+
     private func plexSession(url: String, serverID: String = "a") throws -> TopShelfStoredSession {
         try TopShelfStoredSession(
             provider: "plex",
