@@ -315,9 +315,9 @@ struct HomeView: View {
         )
     }
 
-    /// False under another tab or a pushed page; `onDisappear` is not called for a tab switch.
+    /// False under another tab, a pushed page or the player; `onDisappear` is only called for a pushed page.
     private var isVisible: Bool {
-        isOnScreen && coordinator.tab == .home
+        isOnScreen && coordinator.tab == .home && !coordinator.isPresentingPlayer
     }
 
     private func autoAdvance() async {
