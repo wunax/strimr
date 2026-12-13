@@ -9,7 +9,6 @@ struct HeroBackdropView<Key: Equatable>: View {
     let key: Key
     let load: () async -> HeroBackdrop
 
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var layers: [Layer] = []
     @State private var nextLayerID = 0
@@ -17,9 +16,6 @@ struct HeroBackdropView<Key: Equatable>: View {
 
     private let settleDelay: Duration = .milliseconds(100)
     private let fadeDuration: TimeInterval = 0.5
-    private static var artworkShare: CGFloat {
-        0.66
-    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -39,31 +35,39 @@ struct HeroBackdropView<Key: Equatable>: View {
 
                 ForEach(layers) { layer in
                     layerView(layer, screenSize: screenSize)
+                        // Faded as one image: on its own, a half faded cover lets the artwork's edges through.
+                        .compositingGroup()
                         .transition(.opacity)
                 }
             }
-            // Not keyed by the size: a scale effect on the hero changes the reported safe area on every frame.
-            .task(id: key) {
-                await update(screenSize: screenSize)
-            }
+        }
+        .task(id: key) {
+            await update()
         }
     }
 
     private func layerView(_ layer: Layer, screenSize: CGSize) -> some View {
         ZStack {
-            if let gradient = layer.gradient {
-                Image(uiImage: gradient)
-                    .resizable()
-                    .ignoresSafeArea()
-            } else {
-                Color("Background")
-                    .ignoresSafeArea()
+            // The frame is taller while the home showcases a slide: filling it zooms the artwork between the two.
+            Group {
+                if let artwork = layer.artwork {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Color.surfaceSubtle
+                }
             }
+            .frame(
+                width: screenSize.width * HeroBackdropRenderer.artworkShare,
+                height: screenSize.height * HeroBackdropRenderer.artworkShare,
+            )
+            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .ignoresSafeArea()
 
-            Image(uiImage: layer.artwork)
+            Image(uiImage: layer.cover)
                 .resizable()
-                .frame(width: screenSize.width * Self.artworkShare, height: screenSize.height * Self.artworkShare)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .ignoresSafeArea()
         }
         .accessibilityHidden(true)
@@ -72,8 +76,7 @@ struct HeroBackdropView<Key: Equatable>: View {
     /// The new backdrop is only committed once its artwork and colors are ready, then fades in over the
     /// previous one, which stays opaque underneath so the crossfade never dips to the plain background.
     /// The settle delay skips loading every item crossed during a fast focus scroll.
-    private func update(screenSize: CGSize) async {
-        guard screenSize.width > 0, screenSize.height > 0 else { return }
+    private func update() async {
         if !layers.isEmpty {
             try? await Task.sleep(for: settleDelay)
             guard !Task.isCancelled else { return }
@@ -82,7 +85,7 @@ struct HeroBackdropView<Key: Equatable>: View {
         let backdrop = await load()
         guard !Task.isCancelled else { return }
 
-        let layer = await render(backdrop, screenSize: screenSize)
+        let layer = await render(backdrop)
         guard !Task.isCancelled else { return }
         nextLayerID += 1
         withAnimation(.easeInOut(duration: fadeDuration)) {
@@ -94,39 +97,24 @@ struct HeroBackdropView<Key: Equatable>: View {
         layers.removeAll { $0.id != layer.id }
     }
 
-    private func render(_ backdrop: HeroBackdrop, screenSize: CGSize) async -> Layer {
-        let glowColors = backdrop.colors.count == 4 ? backdrop.colors.map { UIColor($0) } : nil
-        async let gradient: UIImage? = if let glowColors {
-            HeroBackdropRenderer.gradient(
-                colors: glowColors,
-                background: UIColor(Color("Background")),
-                aspectRatio: fullAspectRatio,
-            )
-        } else {
-            nil
-        }
-
-        let source: UIImage? = if let resource = backdrop.resource {
+    private func render(_ backdrop: HeroBackdrop) async -> Layer {
+        async let cover = HeroBackdropRenderer.cover(
+            glowColors: backdrop.colors.count == 4 ? backdrop.colors.map { UIColor($0) } : nil,
+            background: UIColor(Color("Background")),
+            aspectRatio: fullAspectRatio,
+            isRightToLeft: layoutDirection == .rightToLeft,
+        )
+        let artwork: UIImage? = if let resource = backdrop.resource {
             await ArtworkResourceView.uiImage(for: resource)
         } else {
             nil
         }
-        let artwork = await HeroBackdropRenderer.artwork(
-            source,
-            placeholder: UIColor(Color.surfaceSubtle),
-            size: CGSize(
-                width: screenSize.width * Self.artworkShare,
-                height: screenSize.height * Self.artworkShare,
-            ),
-            scale: displayScale,
-            isRightToLeft: layoutDirection == .rightToLeft,
-        )
-        return await Layer(id: nextLayerID, gradient: gradient, artwork: artwork)
+        return await Layer(id: nextLayerID, artwork: artwork, cover: cover)
     }
 
     private struct Layer: Identifiable {
         let id: Int
-        let gradient: UIImage?
-        let artwork: UIImage
+        let artwork: UIImage?
+        let cover: UIImage
     }
 }

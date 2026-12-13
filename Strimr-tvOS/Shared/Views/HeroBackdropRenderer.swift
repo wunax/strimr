@@ -2,79 +2,81 @@ import UIKit
 
 /// Blending the backdrop's gradients, artwork, overlay and masks live on every frame dropped frames on an Apple TV 4K.
 nonisolated enum HeroBackdropRenderer {
-    /// The corner glows are smooth enough to be drawn small and stretched over the screen.
-    private static let gradientWidth: CGFloat = 480
+    /// Share of the screen the artwork takes, from the top trailing corner.
+    static let artworkShare: CGFloat = 0.66
+    private static let artworkDimming: CGFloat = 0.2
+    /// The glows and fades are smooth enough to be drawn small and stretched over the screen.
+    private static let coverWidth: CGFloat = 480
 
+    /// Everything drawn over the artwork as one full-screen image: the corner glows, with a soft hole over the
+    /// artwork that carries its fades and its dimming. The artwork below can then change size on its own.
     @concurrent
-    static func artwork(
-        _ image: UIImage?,
-        placeholder: UIColor,
-        size: CGSize,
-        scale: CGFloat,
+    static func cover(
+        glowColors: [UIColor]?,
+        background: UIColor,
+        aspectRatio: CGFloat,
         isRightToLeft: Bool,
     ) async -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        format.opaque = false
-        format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            let rect = CGRect(origin: .zero, size: size)
-            if let image, image.size.width > 0, image.size.height > 0 {
-                let fill = max(size.width / image.size.width, size.height / image.size.height)
-                let drawSize = CGSize(width: image.size.width * fill, height: image.size.height * fill)
-                image.draw(in: CGRect(
-                    x: (size.width - drawSize.width) / 2,
-                    y: (size.height - drawSize.height) / 2,
-                    width: drawSize.width,
-                    height: drawSize.height,
-                ))
-            } else {
-                placeholder.setFill()
-                context.fill(rect)
+        let size = CGSize(width: coverWidth, height: (coverWidth / max(aspectRatio, 0.1)).rounded())
+        let rect = CGRect(origin: .zero, size: size)
+        let visibility = artworkVisibility(size: size, isRightToLeft: isRightToLeft)
+        return UIGraphicsImageRenderer(size: size, format: format(opaque: false)).image { context in
+            background.setFill()
+            context.fill(rect)
+            if let glowColors {
+                drawGlows(glowColors, in: context.cgContext, size: size)
             }
-            UIColor.black.withAlphaComponent(0.2).setFill()
-            // The plain `fill` replaces the pixels instead of blending over them.
-            context.fill(rect, blendMode: .normal)
+            visibility.draw(in: rect, blendMode: .destinationOut, alpha: 1)
+            // Adds opacity without color where the artwork shows, which dims it.
+            visibility.draw(in: rect, blendMode: .plusLighter, alpha: artworkDimming)
+        }
+    }
+
+    /// Black where the artwork is fully visible, fading out towards its leading and bottom edges.
+    private static func artworkVisibility(size: CGSize, isRightToLeft: Bool) -> UIImage {
+        UIGraphicsImageRenderer(size: size, format: format(opaque: false)).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
 
             let cgContext = context.cgContext
             cgContext.setBlendMode(.destinationIn)
-            fade(in: cgContext, from: .zero, to: CGPoint(x: 0, y: size.height))
+            fade(in: cgContext, from: .zero, to: CGPoint(x: 0, y: size.height * artworkShare))
             let trailing = CGPoint(x: isRightToLeft ? 0 : size.width, y: 0)
-            let leading = CGPoint(x: isRightToLeft ? size.width : 0, y: 0)
+            let leading = CGPoint(
+                x: isRightToLeft ? size.width * artworkShare : size.width * (1 - artworkShare),
+                y: 0,
+            )
             fade(in: cgContext, from: trailing, to: leading)
         }
     }
 
-    @concurrent
-    static func gradient(colors: [UIColor], background: UIColor, aspectRatio: CGFloat) async -> UIImage {
-        let size = CGSize(width: gradientWidth, height: (gradientWidth / max(aspectRatio, 0.1)).rounded())
+    private static func format(opaque: Bool) -> UIGraphicsImageRendererFormat {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        format.opaque = true
+        format.opaque = opaque
         format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            background.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
+        return format
+    }
 
-            let corners = [
-                CGPoint.zero,
-                CGPoint(x: size.width, y: 0),
-                CGPoint(x: size.width, y: size.height),
-                CGPoint(x: 0, y: size.height),
-            ]
-            let radius = max(size.width, size.height) * 0.75
-            for (color, corner) in zip(colors, corners) {
-                let stops = [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray
-                guard let glow = CGGradient(colorsSpace: nil, colors: stops, locations: [0, 1]) else { continue }
-                context.cgContext.drawRadialGradient(
-                    glow,
-                    startCenter: corner,
-                    startRadius: 0,
-                    endCenter: corner,
-                    endRadius: radius,
-                    options: [],
-                )
-            }
+    private static func drawGlows(_ colors: [UIColor], in context: CGContext, size: CGSize) {
+        let corners = [
+            CGPoint.zero,
+            CGPoint(x: size.width, y: 0),
+            CGPoint(x: size.width, y: size.height),
+            CGPoint(x: 0, y: size.height),
+        ]
+        let radius = max(size.width, size.height) * 0.75
+        for (color, corner) in zip(colors, corners) {
+            let stops = [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+            guard let glow = CGGradient(colorsSpace: nil, colors: stops, locations: [0, 1]) else { continue }
+            context.drawRadialGradient(
+                glow,
+                startCenter: corner,
+                startRadius: 0,
+                endCenter: corner,
+                endRadius: radius,
+                options: [],
+            )
         }
     }
 
