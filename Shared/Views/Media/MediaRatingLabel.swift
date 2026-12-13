@@ -43,6 +43,8 @@ struct UserRatingLabel: View {
             }
         }
         .font(.system(size: iconHeight))
+        // A star's visual centre is below the centre of its bounds, so it looks low beside the logos.
+        .offset(y: -iconHeight / 18)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("media.rating.mine"))
         .accessibilityValue(Text(verbatim: UserRating.accessibilityValue(rating.value)))
