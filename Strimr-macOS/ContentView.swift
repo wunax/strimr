@@ -67,6 +67,7 @@ struct ContentView: View {
         }
         .appliesDeepLinkProfiles()
         .continuesUserActivities()
+        .listensToServerEvents()
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
 
