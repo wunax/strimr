@@ -99,8 +99,11 @@ final class MediaDetailViewModel {
     @ObservationIgnored private var hasAppliedDetails = false
     @ObservationIgnored private var extrasTask: Task<Void, Never>?
     @ObservationIgnored private var extrasLoadedFor: MediaIdentity?
+    @ObservationIgnored private var mediaChangeRefresh: Task<Void, Never>?
+    @ObservationIgnored private var favoriteIDsToRecheck: Set<String> = []
 
     deinit {
+        mediaChangeRefresh?.cancel()
         extrasTask?.cancel()
         copiesTask?.cancel()
         editionsTask?.cancel()
@@ -143,15 +146,34 @@ final class MediaDetailViewModel {
         return deleted.contains(media.id) || parentSeries.map { deleted.contains($0.id) } == true
     }
 
-    /// Reloads when a media this page shows was changed on the server from the app.
-    func refreshAfterMediaChange(itemID: String?) async {
-        guard let itemID, shownMediaIDs.contains(itemID), !wasDeleted else { return }
-        // A regular reload keeps the tracks, file info and extras of an unchanged item, which an analysis or a
-        // refresh may have changed.
-        fileInfoMediaID = nil
-        extrasLoadedFor = nil
-        await loadDetails(preservingExistingContent: true)
-        await refreshTrackSelectionAfterSubtitleAttachment()
+    /// Reloads when a media this page shows was changed on the server. Nil when the changed media are unknown.
+    func refreshAfterMediaChange(itemIDs: Set<String>?) async {
+        guard itemIDs.map({ !shownMediaIDs.isDisjoint(with: $0) }) ?? true, !wasDeleted else { return }
+        favoriteIDsToRecheck.formUnion(itemIDs ?? Set(favoriteStatusByID.keys))
+        // An older reload still waiting for the server would otherwise apply its details over the newer ones.
+        mediaChangeRefresh?.cancel()
+        let refresh = Task {
+            // A regular reload keeps the tracks, file info and extras of an unchanged item, which an analysis or a
+            // refresh may have changed.
+            fileInfoMediaID = nil
+            extrasLoadedFor = nil
+            await loadDetails(preservingExistingContent: true)
+            await refreshTrackSelectionAfterSubtitleAttachment()
+            guard !Task.isCancelled else { return }
+            await recheckFavoriteOverrides()
+        }
+        mediaChangeRefresh = refresh
+        await refresh.value
+    }
+
+    /// A favorite loaded or set for an episode hides the one its reloaded details carry.
+    private func recheckFavoriteOverrides() async {
+        favoriteIDsToRecheck = favoriteIDsToRecheck.filter {
+            $0 != media.mediaItem.id && favoriteStatusByID[$0] != nil && !updatingFavoriteStatusIDs.contains($0)
+        }
+        for item in episodes + [onDeckItem].compactMap(\.self) where favoriteIDsToRecheck.contains(item.id) {
+            await loadFavoriteStatus(for: item)
+        }
     }
 
     /// The episode offered for playback can belong to a season other than the one listed.
@@ -525,10 +547,24 @@ final class MediaDetailViewModel {
         defer { loadingFavoriteStatusIDs.remove(item.id) }
 
         do {
-            favoriteStatusByID[item.id] = try await services.favorites.isFavorite(item)
+            let isFavorite = try await freshFavoriteStatus(of: item)
+            guard !updatingFavoriteStatusIDs.contains(item.id) else { return }
+            favoriteStatusByID[item.id] = isFavorite
         } catch {
+            favoriteIDsToRecheck.insert(item.id)
             guard !Task.isCancelled, !error.isCancellation else { return }
             ErrorReporter.capture(error)
+        }
+    }
+
+    /// A server change that arrives during the read can make its answer stale.
+    private func freshFavoriteStatus(of item: MediaItem) async throws -> Bool {
+        while true {
+            favoriteIDsToRecheck.remove(item.id)
+            let isFavorite = try await services.favorites.isFavorite(item)
+            if !favoriteIDsToRecheck.contains(item.id) {
+                return isFavorite
+            }
         }
     }
 

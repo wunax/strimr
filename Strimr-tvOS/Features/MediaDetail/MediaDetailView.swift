@@ -102,13 +102,13 @@ struct MediaDetailView: View {
         .task {
             await bindableViewModel.loadDetailsIfNeeded()
         }
-        .onChange(of: mediaServices.mediaRevision) {
+        .onChange(of: mediaServices.mediaRevision) { seenRevision, _ in
             guard !bindableViewModel.wasDeleted else {
                 dismiss()
                 return
             }
-            let changedMediaID = mediaServices.lastChangedMediaID
-            Task { await bindableViewModel.refreshAfterMediaChange(itemID: changedMediaID) }
+            let changedMediaIDs = mediaServices.changedMediaIDs(after: seenRevision)
+            Task { await bindableViewModel.refreshAfterMediaChange(itemIDs: changedMediaIDs) }
         }
         .themeMusic(for: bindableViewModel.media.mediaItem)
         .taskPresentation(isPresented: $isShowingSubtitleSearch) {

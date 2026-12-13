@@ -77,13 +77,13 @@ struct MediaDetailView: View {
         }
         .navigationTitle(viewModel.detailPrimaryLabel(spoilerProtection: settingsManager.interface.spoilerProtection))
         .task { await viewModel.loadDetailsIfNeeded() }
-        .onChange(of: mediaServices.mediaRevision) {
+        .onChange(of: mediaServices.mediaRevision) { seenRevision, _ in
             guard !viewModel.wasDeleted else {
                 dismiss()
                 return
             }
-            let changedMediaID = mediaServices.lastChangedMediaID
-            Task { await viewModel.refreshAfterMediaChange(itemID: changedMediaID) }
+            let changedMediaIDs = mediaServices.changedMediaIDs(after: seenRevision)
+            Task { await viewModel.refreshAfterMediaChange(itemIDs: changedMediaIDs) }
         }
         .themeMusic(for: viewModel.media.mediaItem)
         .handoffMedia(viewModel.media.mediaItem)

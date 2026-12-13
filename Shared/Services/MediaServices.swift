@@ -73,15 +73,18 @@ final class MediaServices {
     /// URL of an unauthenticated endpoint used to probe the server's reachability.
     @ObservationIgnored var availabilityProbeURL: (() -> URL?)?
     @ObservationIgnored var accountPreferences: (any AccountPreferencesService)?
+    @ObservationIgnored var serverEvents: (any MediaServerEventService)?
 
     /// Bumped after any playlist change, so screens listing playlists reload.
     private(set) var playlistsRevision = 0
     /// Bumped after a watched, progress, favorite or rating change made from the app, so the home reloads this server.
     private(set) var watchStateRevision = 0
-    /// Bumped after a media was changed on the server from the app (refreshed, analyzed), so screens showing it reload.
+    /// Bumped after a media was changed on the server (refreshed, analyzed, added), so screens showing it reload.
     private(set) var mediaRevision = 0
-    private(set) var lastChangedMediaID: String?
-    /// Media deleted from the server from the app, so pages still showing them close.
+    /// Several changes can land before a screen observes the revision, so it reads all since the one it saw.
+    @ObservationIgnored private var changedMediaIDsByRevision: [(revision: Int, itemIDs: Set<String>)] = []
+    private static let changedMediaHistoryLimit = 64
+    /// Media deleted from the server, so pages still showing them close.
     private(set) var deletedMediaIDs: Set<String> = []
 
     var authorization: MediaAuthorization {
@@ -97,16 +100,49 @@ final class MediaServices {
     }
 
     func noteMediaChanged(itemID: String) {
-        lastChangedMediaID = itemID
+        noteMediaChanged(itemIDs: [itemID])
+    }
+
+    func noteMediaChanged(itemIDs: Set<String>) {
         mediaRevision += 1
+        changedMediaIDsByRevision.append((mediaRevision, itemIDs))
+        if changedMediaIDsByRevision.count > Self.changedMediaHistoryLimit {
+            changedMediaIDsByRevision.removeFirst()
+        }
+    }
+
+    /// Nil when some changes after `revision` are no longer known, so the caller reloads anyway.
+    func changedMediaIDs(after revision: Int) -> Set<String>? {
+        guard revision < mediaRevision else { return [] }
+        guard let oldest = changedMediaIDsByRevision.first, oldest.revision <= revision + 1 else { return nil }
+        return changedMediaIDsByRevision
+            .filter { $0.revision > revision }
+            .reduce(into: []) { $0.formUnion($1.itemIDs) }
+    }
+
+    func apply(_ event: MediaServerEvent) {
+        switch event {
+        case let .mediaChanged(itemIDs):
+            noteMediaChanged(itemIDs: itemIDs)
+        case let .mediaDeleted(itemIDs):
+            noteMediaDeleted(itemIDs: itemIDs)
+        case .watchStateChanged:
+            noteWatchStateChanged()
+        }
     }
 
     func noteMediaDeleted(itemID: String) {
-        deletedMediaIDs.insert(itemID)
+        noteMediaDeleted(itemIDs: [itemID])
+    }
+
+    func noteMediaDeleted(itemIDs: Set<String>) {
+        deletedMediaIDs.formUnion(itemIDs)
         #if !os(tvOS)
-            (detail as? CachedDetailService)?.forgetDeletedMedia(itemID: itemID)
+            for itemID in itemIDs {
+                (detail as? CachedDetailService)?.forgetDeletedMedia(itemID: itemID)
+            }
         #endif
-        noteMediaChanged(itemID: itemID)
+        noteMediaChanged(itemIDs: itemIDs)
     }
 
     /// Time the server is given to apply a refresh or an analysis before screens reload the media.
