@@ -159,8 +159,11 @@ private struct MediaImageContent: View {
                     resource: viewModel.resource,
                     pixelSize: displaySize.flatMap { ArtworkPixelSize(displaySize: $0, scale: displayScale) },
                 )
-            } else {
+                .background(.surfaceSubtle)
+            } else if viewModel.hasLoaded {
                 placeholder
+            } else {
+                Color.surfaceSubtle
             }
         }
         .overlay(alignment: .topLeading) {
