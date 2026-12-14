@@ -511,7 +511,7 @@ struct MediaDetailView: View {
                     .disabled(option.isUpdating)
                 }
 
-                if viewModel.primaryActionRatingKey != nil {
+                if viewModel.canSharePlay {
                     Button {
                         startSharePlay()
                     } label: {

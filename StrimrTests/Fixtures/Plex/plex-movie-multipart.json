@@ -1,0 +1,55 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "ratingKey": "111",
+        "key": "/library/metadata/111",
+        "guid": "plex://movie/5d7768000000000000000011",
+        "type": "movie",
+        "title": "Example Split Movie",
+        "year": 1950,
+        "duration": 7838420,
+        "viewOffset": 3901105,
+        "Media": [
+          {
+            "id": 211,
+            "duration": 7838420,
+            "container": "mp4",
+            "videoResolution": "1080",
+            "width": 1440,
+            "height": 1072,
+            "Part": [
+              {
+                "id": 311,
+                "key": "/library/parts/311/1700000010/file.mp4",
+                "file": "/media/movies/Example Split Movie (1950)/Example Split Movie (1950) - part1.mp4",
+                "duration": 3900105,
+                "container": "mp4",
+                "exists": true,
+                "accessible": true,
+                "Stream": [
+                  { "id": 411, "streamType": 1, "codec": "h264", "index": 0, "displayTitle": "1080p" },
+                  { "id": 412, "streamType": 2, "codec": "aac", "index": 1, "selected": true, "displayTitle": "Unknown (AAC Stereo)" }
+                ]
+              },
+              {
+                "id": 312,
+                "key": "/library/parts/312/1700000011/file.mp4",
+                "file": "/media/movies/Example Split Movie (1950)/Example Split Movie (1950) - part2.mp4",
+                "duration": 3938315,
+                "container": "mp4",
+                "exists": true,
+                "accessible": true,
+                "Stream": [
+                  { "id": 413, "streamType": 1, "codec": "h264", "index": 0, "displayTitle": "1080p" },
+                  { "id": 414, "streamType": 2, "codec": "aac", "index": 1, "selected": true, "displayTitle": "Unknown (AAC Stereo)" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

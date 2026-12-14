@@ -268,13 +268,24 @@ final class PlayerViewModel {
     @ObservationIgnored private let mediaServices: MediaServices?
     @ObservationIgnored private var mediaQueue: PlaybackQueue?
     @ObservationIgnored private var playbackPlan: PlaybackPlan?
+    @ObservationIgnored private var pendingPartTarget: TimeInterval?
+    @ObservationIgnored private var isOpeningPart = false
+    @ObservationIgnored private var hasStopped = false
     @ObservationIgnored private var didReportPlaybackStarted = false
     @ObservationIgnored private let shouldResumeFromOffsetFlag: Bool
     /// A choice made in the player replaces the link's for the rest of the playback.
     @ObservationIgnored private var startOptions: PlaybackStartOptions = .none
     @ObservationIgnored private let localMedia: MediaItem?
-    @ObservationIgnored private let localPlaybackURL: URL?
-    @ObservationIgnored private let localExternalSubtitles: [ExternalSubtitleTrack]
+    @ObservationIgnored private var localPlaybackURL: URL?
+    @ObservationIgnored private var localExternalSubtitles: [ExternalSubtitleTrack]
+    #if !os(tvOS)
+        @ObservationIgnored private var localParts: [LocalPlaybackPart] = []
+    #endif
+    @ObservationIgnored private var localPartTimeline: PlaybackPartTimeline?
+    /// Downloaded files have no server stream ids: the tracks picked by hand are found again by attributes in the
+    /// next file.
+    @ObservationIgnored private var localAudioSelection: PlayerTrack?
+    @ObservationIgnored private var localSubtitleSelection: PlayerTrack?
     @ObservationIgnored private var automaticSkipMarkerInFlight: SkipSegment?
     /// Bumped by each subtitle choice made by hand, which an automatic search in progress must not override.
     @ObservationIgnored private var manualSubtitleChanges = 0
@@ -320,6 +331,7 @@ final class PlayerViewModel {
             localMedia: MediaItem,
             localPlaybackURL: URL,
             localExternalSubtitles: [ExternalSubtitleTrack] = [],
+            localParts: [LocalPlaybackPart] = [],
             owner: MediaOwner? = nil,
             resumes: Bool = true,
         ) {
@@ -341,10 +353,22 @@ final class PlayerViewModel {
             mediaQueue = nil
             shouldResumeFromOffsetFlag = resumePosition != nil
             self.localMedia = media
-            self.localPlaybackURL = localPlaybackURL
-            self.localExternalSubtitles = localExternalSubtitles
+            let timeline = PlaybackPartTimeline(
+                durations: localParts.enumerated().map { (String($0.offset), $0.element.duration) },
+                currentIndex: 0,
+            )
+            if let timeline {
+                let part = timeline.index(at: resumePosition ?? 0)
+                self.localParts = localParts
+                localPartTimeline = timeline.opening(part)
+                self.localPlaybackURL = localParts[part].url
+                self.localExternalSubtitles = localParts[part].externalSubtitles
+            } else {
+                self.localPlaybackURL = localPlaybackURL
+                self.localExternalSubtitles = localExternalSubtitles
+            }
             self.media = media
-            playbackURL = localPlaybackURL
+            playbackURL = self.localPlaybackURL
             selectedQuality = .original
             progressRecorder = recorder
             localOwner = owner
@@ -355,6 +379,7 @@ final class PlayerViewModel {
                 localMedia: request.media,
                 localPlaybackURL: request.url,
                 localExternalSubtitles: request.externalSubtitles,
+                localParts: request.parts,
                 owner: request.owner,
                 resumes: request.resumes,
             )
@@ -555,6 +580,9 @@ final class PlayerViewModel {
                 quality: selectedQuality,
                 trackPreference: trackPreference,
                 version: mediaServices.versionRequest(for: media),
+                // Resuming from the server, the provider picks the file from its own fresh position, where the
+                // player then starts: the item's position can be stale.
+                startingAt: startOptions.offset,
             )
             apply(plan: plan)
         } catch {
@@ -594,6 +622,7 @@ final class PlayerViewModel {
                 quality: selectedQuality,
                 trackPreference: trackPreference,
                 version: currentVersionRequest(services: mediaServices, media: media),
+                startingAt: position,
             )
             apply(plan: plan)
             if let previousPlan {
@@ -619,6 +648,7 @@ final class PlayerViewModel {
             quality: quality,
             trackPreference: trackPreference,
             version: currentVersionRequest(services: mediaServices, media: media),
+            startingAt: position,
         )
         selectedQuality = quality
         apply(plan: plan)
@@ -637,24 +667,13 @@ final class PlayerViewModel {
               let media else { throw PlayerPlaybackError.missingPlaybackURL }
 
         let previousPlan = playbackPlan
-        // Track ids are specific to each file: carry the preference by language, not the old stream index.
-        // Without remembered tracks, keep what is playing now so switching files never changes the language.
-        let currentPreference = rememberedTrackPreference?.matchingAcrossItems
-            ?? previousPlan.map { plan in
-                Self.sessionTrackPreference(
-                    tracks: plan.tracks,
-                    audioSourceIndex: preferredAudioStreamFFIndex,
-                    subtitleStreamID: preferredSubtitleStreamID,
-                    subtitleIsOff: preferredSubtitleSelectionIsOff,
-                )
-            }
-        let trackPreference = startOptions.trackPreference(over: currentPreference)
         let plan = try await mediaServices.playback.prepare(
             media: media,
             resume: false,
             quality: selectedQuality,
-            trackPreference: trackPreference,
+            trackPreference: crossFileTrackPreference(),
             version: .explicit(versionID: versionID),
+            startingAt: position,
         )
         apply(plan: plan)
         if let previousPlan {
@@ -670,6 +689,107 @@ final class PlayerViewModel {
         let duration = selectedVersion?.duration ?? plan.media.duration
         let resumePosition = duration.map { min(position, max(0, $0 - 5)) } ?? position
         return (plan.url, resumePosition)
+    }
+
+    /// Opens the file of the current version that holds `position` (item time) and returns where to resume.
+    ///
+    /// Part changes are serialized: a request made while a part opens replaces the target, and opens another file
+    /// only when the one just prepared does not hold it. Nil when an earlier call will start the playback.
+    func openPart(containing position: TimeInterval) async throws -> (url: URL, position: TimeInterval)? {
+        #if !os(tvOS)
+            if isLocalPlayback {
+                return try openLocalPart(containing: position)
+            }
+        #endif
+        guard !isLivePlayback, let mediaServices,
+              let media else { throw PlayerPlaybackError.missingPlaybackURL }
+        pendingPartTarget = position
+        guard !isOpeningPart else { return nil }
+        isOpeningPart = true
+        defer {
+            isOpeningPart = false
+            pendingPartTarget = nil
+        }
+
+        let playback = mediaServices.playback
+        let version = currentVersionRequest(services: mediaServices, media: media)
+        var prepared: (plan: PlaybackPlan, position: TimeInterval)?
+        while let target = pendingPartTarget {
+            pendingPartTarget = nil
+            if let current = prepared, current.plan.partTimeline?.covers(target) == true {
+                prepared = (current.plan, target)
+                continue
+            }
+            do {
+                let plan = try await playback.prepare(
+                    media: media,
+                    resume: false,
+                    quality: selectedQuality,
+                    trackPreference: crossFileTrackPreference(),
+                    version: version,
+                    startingAt: target,
+                )
+                if let superseded = prepared?.plan {
+                    await playback.release(plan: superseded)
+                }
+                prepared = (plan, target)
+            } catch {
+                if let superseded = prepared?.plan {
+                    await playback.release(plan: superseded)
+                }
+                throw error
+            }
+        }
+        guard let prepared else { return nil }
+        // The player can close while the part is prepared: nothing may load it then.
+        guard !hasStopped else {
+            await playback.release(plan: prepared.plan)
+            return nil
+        }
+        let previousPlan = playbackPlan
+        apply(plan: prepared.plan)
+        if let previousPlan {
+            // Not awaited: the caller has to load the new URL before anything reacts to it.
+            Task { await playback.release(plan: previousPlan) }
+        }
+        return (prepared.plan.url, prepared.position)
+    }
+
+    var partTimeline: PlaybackPartTimeline? {
+        playbackPlan?.partTimeline ?? localPartTimeline
+    }
+
+    func localTrackPickedEarlier(in tracks: [PlayerTrack], type: PlayerTrack.TrackType) -> PlayerTrack? {
+        let picked = type == .audio ? localAudioSelection : localSubtitleSelection
+        return picked?.bestMatch(in: tracks)
+    }
+
+    #if !os(tvOS)
+        private func openLocalPart(containing position: TimeInterval) throws -> (url: URL, position: TimeInterval) {
+            guard let timeline = localPartTimeline else { throw PlayerPlaybackError.missingPlaybackURL }
+            let index = timeline.index(at: position)
+            let part = localParts[index]
+            localPartTimeline = timeline.opening(index)
+            localPlaybackURL = part.url
+            localExternalSubtitles = part.externalSubtitles
+            playbackURL = part.url
+            return (part.url, position)
+        }
+    #endif
+
+    /// Track ids are specific to each file: carry the preference by language, not the old stream index.
+    /// Without remembered tracks, keep what is playing now so switching files never changes the language.
+    private func crossFileTrackPreference() -> MediaTrackPreference? {
+        let currentPreference = rememberedTrackPreference?.matchingAcrossItems
+            ?? playbackPlan.map { plan in
+                Self.sessionTrackPreference(
+                    tracks: plan.tracks,
+                    audioSourceIndex: preferredAudioStreamFFIndex,
+                    subtitleStreamID: preferredSubtitleStreamID,
+                    subtitleIsOff: preferredSubtitleSelectionIsOff,
+                )
+            }
+        return startOptions.trackPreference(over: currentPreference)
     }
 
     /// Describes the playing tracks by attributes only, for matching in another file. Never stored.
@@ -877,6 +997,7 @@ final class PlayerViewModel {
     }
 
     func handleStop() {
+        hasStopped = true
         trackerSession?.stopped(position: position, duration: duration ?? media?.duration)
         #if !os(tvOS)
             if let progressRecorder {
@@ -997,6 +1118,9 @@ final class PlayerViewModel {
     func persistStreamSelection(for track: PlayerTrack) async {
         if track.type == .audio {
             startOptions.audioLanguage = nil
+            if isLocalPlayback {
+                localAudioSelection = track
+            }
         }
         guard let mediaServices,
               let itemID = media?.id,
@@ -1043,6 +1167,10 @@ final class PlayerViewModel {
     func persistSubtitleStreamSelection(for track: PlayerTrack?) async {
         manualSubtitleChanges += 1
         startOptions.subtitles = nil
+        if isLocalPlayback {
+            localSubtitleSelection = track
+            preferredSubtitleSelectionIsOff = track == nil
+        }
         guard let mediaServices, let itemID = media?.id else { return }
         let streamID = track?.providerStreamID
         do {
