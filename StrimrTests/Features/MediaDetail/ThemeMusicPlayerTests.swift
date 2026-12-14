@@ -74,6 +74,7 @@ struct ThemeMusicPlayerTests {
         let player = ThemeMusicPlayer(makePlayer: outputs.make)
         let owner = UUID()
         let playback = UUID()
+        player.request(nil, owner: owner, volume: 0.5)
         player.beginPlayback(playback)
         let generation = player.generation
         player.request(nil, owner: owner, volume: 0.5)
@@ -123,6 +124,36 @@ struct ThemeMusicPlayerTests {
 
         player.endPlayback(second)
         player.request(theme(show: 100), owner: UUID(), volume: 0.5)
+        #expect(outputs.playing.count == 1)
+    }
+
+    @Test func `after a player closes the silenced theme stays off and a new one plays`() {
+        let outputs = FakeThemeOutputs()
+        let player = ThemeMusicPlayer(makePlayer: outputs.make)
+        let playback = UUID()
+        player.request(theme(show: 100), owner: UUID(), volume: 0.5)
+        player.beginPlayback(playback)
+        player.endPlayback(playback)
+
+        player.request(theme(show: 100), owner: UUID(), volume: 0.5)
+        #expect(outputs.playing.isEmpty)
+
+        player.request(theme(show: 200), owner: UUID(), volume: 0.5)
+        #expect(outputs.playing.count == 1)
+    }
+
+    @Test func `turning theme music off while a player is open plays the theme again once turned back on`() {
+        let outputs = FakeThemeOutputs()
+        let player = ThemeMusicPlayer(makePlayer: outputs.make)
+        let owner = UUID()
+        let playback = UUID()
+        player.request(theme(show: 100), owner: owner, volume: 0.5)
+        player.beginPlayback(playback)
+
+        player.request(theme(show: 100), owner: owner, volume: 0)
+        player.endPlayback(playback)
+        player.request(theme(show: 100), owner: owner, volume: 0.5)
+
         #expect(outputs.playing.count == 1)
     }
 
