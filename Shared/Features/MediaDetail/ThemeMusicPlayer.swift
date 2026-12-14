@@ -22,8 +22,18 @@ struct ThemeMusic: Equatable {
     }
 }
 
+/// The audio the theme music plays through, an `AVPlayer` outside of tests.
+@MainActor
+protocol ThemeMusicOutput: AnyObject {
+    var volume: Float { get set }
+    func play()
+    func pause()
+}
+
+extension AVPlayer: ThemeMusicOutput {}
+
 /// Plays the theme music of the media detail on screen, once, and keeps it going while navigating between
-/// pages sharing the same theme (a show, its seasons and episodes).
+/// pages sharing the same theme (a show, its seasons and episodes). Stays quiet while a video player is open.
 @MainActor
 final class ThemeMusicPlayer {
     static let shared = ThemeMusicPlayer()
@@ -31,13 +41,30 @@ final class ThemeMusicPlayer {
     private static let releaseDelay: Duration = .milliseconds(600)
     private static let missingThemeDelay: Duration = .seconds(2)
 
-    private var player: AVPlayer?
+    private let makePlayer: (URL) -> any ThemeMusicOutput
+    private var player: (any ThemeMusicOutput)?
     private var currentKey: String?
     private var ownerID: UUID?
     private var fadeTask: Task<Void, Never>?
     private var pendingStopTask: Task<Void, Never>?
+    private var fadingOut: [ObjectIdentifier: (player: any ThemeMusicOutput, task: Task<Void, Never>)] = [:]
+    private var openPlayers: Set<UUID> = []
+
+    /// Changes whenever the theme is silenced or a video player opens or closes, so a theme looked up before
+    /// that is not played after it.
+    private(set) var generation = 0
+
+    init(makePlayer: @escaping (URL) -> any ThemeMusicOutput = { AVPlayer(url: $0) }) {
+        self.makePlayer = makePlayer
+    }
+
+    var isPlaybackOpen: Bool {
+        !openPlayers.isEmpty
+    }
 
     func request(_ theme: ThemeMusic?, owner: UUID, volume: Float) {
+        // The detail page stays on screen under the player, and can reload or reappear there.
+        guard openPlayers.isEmpty else { return }
         ownerID = owner
         pendingStopTask?.cancel()
 
@@ -59,12 +86,19 @@ final class ThemeMusicPlayer {
         }
 
         fadeOutCurrent()
-        let player = AVPlayer(url: theme.url)
+        let player = makePlayer(theme.url)
         player.volume = 0
         player.play()
         self.player = player
         currentKey = theme.key
         fade(player, to: volume)
+    }
+
+    /// Requests a theme looked up since `generation` was read, unless the theme was silenced, a player opened or
+    /// another page took over meanwhile.
+    func requestLookup(_ theme: ThemeMusic?, owner: UUID, volume: Float, generation: Int) {
+        guard generation == self.generation, owner == ownerID else { return }
+        request(theme, owner: owner, volume: volume)
     }
 
     func release(owner: UUID) {
@@ -74,8 +108,20 @@ final class ThemeMusicPlayer {
 
     /// Stops right away but remembers the theme, so the page that played it does not start it over.
     func silence() {
+        generation += 1
         pendingStopTask?.cancel()
         stopNow()
+    }
+
+    /// Keeps theme music off until every player that began has ended.
+    func beginPlayback(_ id: UUID) {
+        openPlayers.insert(id)
+        silence()
+    }
+
+    func endPlayback(_ id: UUID) {
+        guard openPlayers.remove(id) != nil else { return }
+        generation += 1
     }
 
     private func scheduleStop(after delay: Duration) {
@@ -99,19 +145,28 @@ final class ThemeMusicPlayer {
         fadeTask?.cancel()
         player?.pause()
         player = nil
+        for (_, fading) in fadingOut {
+            fading.task.cancel()
+            fading.player.pause()
+        }
+        fadingOut = [:]
     }
 
     private func fadeOutCurrent() {
         fadeTask?.cancel()
         guard let player else { return }
         self.player = nil
-        Task {
+        let id = ObjectIdentifier(player)
+        let task = Task { [weak self] in
             await Self.ramp(player, to: 0, duration: 0.8)
+            guard !Task.isCancelled else { return }
             player.pause()
+            self?.fadingOut[id] = nil
         }
+        fadingOut[id] = (player, task)
     }
 
-    private func fade(_ player: AVPlayer, to volume: Float, completion: (() -> Void)? = nil) {
+    private func fade(_ player: any ThemeMusicOutput, to volume: Float, completion: (() -> Void)? = nil) {
         fadeTask?.cancel()
         fadeTask = Task {
             await Self.ramp(player, to: volume, duration: 1.2)
@@ -120,7 +175,7 @@ final class ThemeMusicPlayer {
         }
     }
 
-    private static func ramp(_ player: AVPlayer, to target: Float, duration: Double) async {
+    private static func ramp(_ player: any ThemeMusicOutput, to target: Float, duration: Double) async {
         let steps = 24
         let start = player.volume
         for step in 1 ... steps {
@@ -166,13 +221,20 @@ private struct ThemeMusicModifier: ViewModifier {
 
     private func requestTheme() async {
         let volume = settingsManager.interface.themeMusicVolume.level
+        let generation = ThemeMusicPlayer.shared.generation
         // Requesting right away takes over from the previous page, so its theme keeps playing during the lookup.
         ThemeMusicPlayer.shared.request(theme(path: media.themePath), owner: ownerID, volume: volume)
         // Some providers fetch the theme separately, so nothing is requested while theme music is off.
         guard volume > 0 else { return }
         let path = await mediaServices.artwork.themePath(for: media)
         guard !Task.isCancelled, path != media.themePath else { return }
-        ThemeMusicPlayer.shared.request(theme(path: path), owner: ownerID, volume: volume)
+        // Playback may have started during the lookup.
+        ThemeMusicPlayer.shared.requestLookup(
+            theme(path: path),
+            owner: ownerID,
+            volume: volume,
+            generation: generation,
+        )
     }
 
     private func theme(path: String?) -> ThemeMusic? {
@@ -184,8 +246,23 @@ private struct ThemeMusicModifier: ViewModifier {
     }
 }
 
+private struct ThemeMusicSuppressionModifier: ViewModifier {
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { ThemeMusicPlayer.shared.beginPlayback(id) }
+            .onDisappear { ThemeMusicPlayer.shared.endPlayback(id) }
+    }
+}
+
 extension View {
     func themeMusic(for media: MediaItem) -> some View {
         modifier(ThemeMusicModifier(media: media))
+    }
+
+    /// Keeps theme music off while this video player is on screen.
+    func suppressesThemeMusic() -> some View {
+        modifier(ThemeMusicSuppressionModifier())
     }
 }

@@ -9,5 +9,6 @@ struct PlayerWrapper: View {
             viewModel: viewModel,
             onExit: onExit,
         )
+        .suppressesThemeMusic()
     }
 }

@@ -16,6 +16,7 @@ struct PlayerWindowView: View {
             .environment(presentation.mediaServices)
             .id(presentation.id)
             .handoffPlayback(sharePlayCoordinator.isInSession ? nil : viewModel.handoffMedia)
+            .suppressesThemeMusic()
         } else {
             ContentUnavailableView("player.window.title", systemImage: "play.rectangle")
         }
