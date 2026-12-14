@@ -24,7 +24,7 @@ struct HeroBackdropView<Key: Equatable>: View {
                 height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom,
             )
             ZStack {
-                Color("Background")
+                Color(.background)
                     .ignoresSafeArea()
                     // Rounded, so the hero's slow zoom does not report a new value on every frame.
                     .onGeometryChange(for: CGFloat.self) {
@@ -100,7 +100,7 @@ struct HeroBackdropView<Key: Equatable>: View {
     private func render(_ backdrop: HeroBackdrop) async -> Layer {
         async let cover = HeroBackdropRenderer.cover(
             glowColors: backdrop.colors.count == 4 ? backdrop.colors.map { UIColor($0) } : nil,
-            background: UIColor(Color("Background")),
+            background: UIColor(resource: .background),
             aspectRatio: fullAspectRatio,
             isRightToLeft: layoutDirection == .rightToLeft,
         )
