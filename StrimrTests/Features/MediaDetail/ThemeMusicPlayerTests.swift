@@ -127,6 +127,19 @@ struct ThemeMusicPlayerTests {
         #expect(outputs.playing.count == 1)
     }
 
+    @Test func `a theme looked up before theme music was turned off does not play`() {
+        let outputs = FakeThemeOutputs()
+        let player = ThemeMusicPlayer(makePlayer: outputs.make)
+        let owner = UUID()
+        let generation = player.generation
+        player.request(nil, owner: owner, volume: 0.5)
+
+        player.request(nil, owner: UUID(), volume: 0)
+        player.requestLookup(theme(show: 100), owner: owner, volume: 0.5, generation: generation)
+
+        #expect(outputs.created.isEmpty)
+    }
+
     @Test func `after a player closes the silenced theme stays off and a new one plays`() {
         let outputs = FakeThemeOutputs()
         let player = ThemeMusicPlayer(makePlayer: outputs.make)

@@ -35,29 +35,24 @@ extension AVPlayer: ThemeMusicOutput {}
 /// Plays the theme music of the media detail on screen, once, and keeps it going while navigating between
 /// pages sharing the same theme (a show, its seasons and episodes). Stays quiet while a video player is open.
 @MainActor
-@Observable
 final class ThemeMusicPlayer {
     static let shared = ThemeMusicPlayer()
 
     private static let releaseDelay: Duration = .milliseconds(600)
     private static let missingThemeDelay: Duration = .seconds(2)
 
-    @ObservationIgnored private let makePlayer: (URL) -> any ThemeMusicOutput
-    @ObservationIgnored private var player: (any ThemeMusicOutput)?
-    @ObservationIgnored private var currentKey: String?
-    @ObservationIgnored private var ownerID: UUID?
-    @ObservationIgnored private var fadeTask: Task<Void, Never>?
-    @ObservationIgnored private var pendingStopTask: Task<Void, Never>?
-    @ObservationIgnored private var fadingOut: [ObjectIdentifier: (
-        player: any ThemeMusicOutput,
-        task: Task<Void, Never>,
-    )] = [:]
-    /// Observed by the detail pages, which request their theme again once the last player closes.
+    private let makePlayer: (URL) -> any ThemeMusicOutput
+    private var player: (any ThemeMusicOutput)?
+    private var currentKey: String?
+    private var ownerID: UUID?
+    private var fadeTask: Task<Void, Never>?
+    private var pendingStopTask: Task<Void, Never>?
+    private var fadingOut: [ObjectIdentifier: (player: any ThemeMusicOutput, task: Task<Void, Never>)] = [:]
     private var openPlayers: Set<UUID> = []
 
-    /// Changes whenever the theme is silenced or a video player opens or closes, so a theme looked up before
-    /// that is not played after it.
-    @ObservationIgnored private(set) var generation = 0
+    /// Changes whenever the theme is silenced or turned off, or a video player opens or closes, so a theme looked
+    /// up before that is not played after it.
+    private(set) var generation = 0
 
     init(makePlayer: @escaping (URL) -> any ThemeMusicOutput = { AVPlayer(url: $0) }) {
         self.makePlayer = makePlayer
@@ -70,6 +65,7 @@ final class ThemeMusicPlayer {
     func request(_ theme: ThemeMusic?, owner: UUID, volume: Float) {
         guard volume > 0 else {
             // Forgets the theme too, so turning theme music back on plays it again.
+            generation += 1
             pendingStopTask?.cancel()
             stopNow()
             currentKey = nil
@@ -204,9 +200,6 @@ private struct ThemeMusicModifier: ViewModifier {
         let mediaID: String
         let themePath: String?
         let volume: ThemeMusicVolume
-        /// A page opened while a player was open gets its theme once the player closes. A theme that playback
-        /// silenced is still remembered, so it does not start over.
-        let isPlaybackOpen: Bool
     }
 
     func body(content: Content) -> some View {
@@ -215,7 +208,6 @@ private struct ThemeMusicModifier: ViewModifier {
                 mediaID: media.id,
                 themePath: media.themePath,
                 volume: settingsManager.interface.themeMusicVolume,
-                isPlaybackOpen: ThemeMusicPlayer.shared.isPlaybackOpen,
             )) {
                 await requestTheme()
             }
@@ -235,8 +227,9 @@ private struct ThemeMusicModifier: ViewModifier {
         let generation = ThemeMusicPlayer.shared.generation
         // Requesting right away takes over from the previous page, so its theme keeps playing during the lookup.
         ThemeMusicPlayer.shared.request(theme(path: media.themePath), owner: ownerID, volume: volume)
-        // Some providers fetch the theme separately, so nothing is requested while theme music is off.
-        guard volume > 0 else { return }
+        // Some providers fetch the theme separately, so nothing is looked up while theme music is off or a player
+        // is open.
+        guard volume > 0, !ThemeMusicPlayer.shared.isPlaybackOpen else { return }
         let path = await mediaServices.artwork.themePath(for: media)
         guard !Task.isCancelled, path != media.themePath else { return }
         // Playback may have started during the lookup.
