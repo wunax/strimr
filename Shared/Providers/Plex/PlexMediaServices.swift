@@ -896,6 +896,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         quality: TranscodeQualityPreset,
         trackPreference: MediaTrackPreference?,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> PlaybackPlan {
         let response = try await MetadataRepository(context: context).getMetadata(
             ratingKey: media.id,
@@ -904,7 +905,13 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         guard let item = response.mediaContainer.metadata?.first else { throw PlexAPIError.invalidURL }
         let plexMedia = item.media ?? []
         let versions = plexMedia.map(Self.mapFileInfoVersion)
-        guard let selected = Self.selection(in: plexMedia, versions: versions, request: version),
+        let initialPosition = resume ? item.viewOffset.map { TimeInterval($0) / 1000 } : nil
+        guard let selected = Self.selection(
+                  in: plexMedia,
+                  versions: versions,
+                  request: version,
+                  position: position ?? initialPosition,
+              ),
               let directURL = try MediaRepository(context: context).mediaURL(path: selected.part.key)
         else { throw PlexAPIError.invalidURL }
         let selectedMedia = selected.media
@@ -985,7 +992,6 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         let subtitles = Self.externalSubtitles(in: streams) {
             try? MediaRepository(context: context).mediaURL(path: $0)
         }
-        let initialPosition = resume ? item.viewOffset.map { TimeInterval($0) / 1000 } : nil
         let selectedAudioIndex = selectedAudioStream?.index
         let selectedSubtitleIndex = selectedSubtitleStream?.id
         let selectedAudioStreamID = selectedAudioStream?.id
@@ -1059,12 +1065,24 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             externalSubtitles: subtitles,
             chapters: chapters,
             skipSegments: (item.markers ?? []).compactMap(\.skipSegment),
-            scrubThumbnailSource: PlexBIFSource(partID: part.id, context: context)
-                .map(ScrubThumbnailSource.plex),
+            scrubThumbnailSource: scrubThumbnailSource(for: selected),
             versions: versions,
             versionID: String(selectedMedia.id),
             burnsSubtitles: playbackMethod == .transcode && selectedSubtitleStream != nil && burnsSubtitles,
+            partTimeline: selected.partTimeline,
         )
+    }
+
+    private func scrubThumbnailSource(for selected: VersionSelection) -> ScrubThumbnailSource? {
+        guard let timeline = selected.partTimeline else {
+            return PlexBIFSource(partID: selected.part.id, context: context).map(ScrubThumbnailSource.plex)
+        }
+        let parts = zip(selected.media.parts, timeline.spans).compactMap { part, span in
+            PlexBIFSource(partID: part.id, context: context).map {
+                StackedScrubThumbnailSource.Part(start: span.start, duration: span.duration, source: .plex($0))
+            }
+        }
+        return parts.isEmpty ? nil : .stacked(StackedScrubThumbnailSource(parts: parts))
     }
 
     func release(plan: PlaybackPlan) async {
@@ -1119,12 +1137,14 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             quality: .original,
             trackPreference: nil,
             version: services?.versionRequest(for: media) ?? .automatic,
+            startingAt: nil,
         ).externalSubtitles
     }
 
     func externalPlaybackTarget(
         for media: MediaItem,
         version: MediaVersionRequest,
+        startingAt position: TimeInterval?,
     ) async throws -> ExternalPlaybackTarget {
         let response = try await MetadataRepository(context: context).getMetadata(
             ratingKey: media.id,
@@ -1136,6 +1156,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         guard let url = Self.externalPlaybackURL(
             in: plexMedia,
             version: version,
+            position: position,
             baseURL: snapshot.baseURL,
             token: snapshot.authToken,
         ) else { throw ExternalPlaybackError.noPlayableSource }
@@ -1143,19 +1164,44 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         target.subtitles = Self.externalSubtitleURLs(
             in: plexMedia,
             version: version,
+            position: position,
             baseURL: snapshot.baseURL,
             token: snapshot.authToken,
         )
+        target.part = Self.externalPlaybackPart(in: plexMedia, version: version, position: position)
+        target.startPosition = max(0, (position ?? 0) - (target.part?.offset ?? 0))
         return target
+    }
+
+    /// The part holding `position` when the version is split across files: players only get that file.
+    static func externalPlaybackPart(
+        in plexMedia: [PlexMedia],
+        version: MediaVersionRequest,
+        position: TimeInterval?,
+    ) -> ExternalPlaybackPart? {
+        let selected = selection(
+            in: plexMedia,
+            versions: plexMedia.map(mapFileInfoVersion),
+            request: version,
+            position: position,
+        )
+        return selected?.partTimeline
+            .map { ExternalPlaybackPart(offset: $0.current.start, duration: $0.current.duration) }
     }
 
     static func externalPlaybackURL(
         in plexMedia: [PlexMedia],
         version: MediaVersionRequest,
+        position: TimeInterval? = nil,
         baseURL: URL,
         token: String,
     ) -> URL? {
-        guard let selected = selection(in: plexMedia, versions: plexMedia.map(mapFileInfoVersion), request: version),
+        guard let selected = selection(
+                  in: plexMedia,
+                  versions: plexMedia.map(mapFileInfoVersion),
+                  request: version,
+                  position: position,
+              ),
               selected.part.isAvailable
         else { return nil }
         return MediaRepository.mediaURL(path: selected.part.key, baseURL: baseURL, token: token)
@@ -1190,11 +1236,16 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
     static func externalSubtitleURLs(
         in plexMedia: [PlexMedia],
         version: MediaVersionRequest,
+        position: TimeInterval? = nil,
         baseURL: URL,
         token: String,
     ) -> [URL] {
-        guard let selected = selection(in: plexMedia, versions: plexMedia.map(mapFileInfoVersion), request: version)
-        else { return [] }
+        guard let selected = selection(
+            in: plexMedia,
+            versions: plexMedia.map(mapFileInfoVersion),
+            request: version,
+            position: position,
+        ) else { return [] }
         let sidecars = (selected.part.stream ?? []).filter { stream in
             stream.streamType == .subtitle && stream.key != nil && stream.codec.lowercased() == "srt"
         }
@@ -1209,6 +1260,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         quality: TranscodeQualityPreset,
         tracks _: MediaTrackPreference,
         version: MediaVersionRequest,
+        partIndex: Int,
     ) async throws -> MediaDownloadPreparation {
         let response = try await MetadataRepository(context: context).getMetadata(
             ratingKey: itemID,
@@ -1218,9 +1270,15 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         let plexMedia = item.media ?? []
         let versions = plexMedia.map(Self.mapFileInfoVersion)
         let mediaRepository = try MediaRepository(context: context)
-        guard let selected = Self.selection(in: plexMedia, versions: versions, request: version),
+        guard let selected = Self.partSelection(
+                  in: plexMedia,
+                  versions: versions,
+                  request: version,
+                  partIndex: partIndex,
+              ),
               let url = mediaRepository.mediaURL(path: selected.part.key)
         else { throw PlexAPIError.invalidURL }
+        let partDurations = selected.partTimeline?.spans.map(\.duration) ?? []
         let selectedMedia = selected.media
         let media = MediaItem(plexItem: item, server: server)
         let selectedVersion = versions[selected.mediaIndex]
@@ -1237,6 +1295,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
                 subtitleTitle: nil,
                 versionID: selectedVersion.id,
                 versionLabel: versionLabel,
+                partDurations: partDurations,
             )
         }
         let repository = try DownloadQueueRepository(context: context)
@@ -1265,6 +1324,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             subtitleTitle: nil,
             versionID: selectedVersion.id,
             versionLabel: versionLabel,
+            partDurations: partDurations,
         )
     }
 
@@ -1294,15 +1354,17 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         tracks _: MediaTrackPreference,
         versionID: String?,
         isTranscoded: Bool,
+        partIndex: Int,
     ) async throws -> [MediaDownloadSidecar] {
         // The transcoder muxes every subtitle, external ones included, into the file.
         guard !isTranscoded else { return [] }
         let response = try await MetadataRepository(context: context).getMetadata(ratingKey: itemID)
         let plexMedia = response.mediaContainer.metadata?.first?.media ?? []
-        guard let selected = Self.selection(
+        guard let selected = Self.partSelection(
             in: plexMedia,
             versions: plexMedia.map(Self.mapFileInfoVersion),
             request: versionID.map { .explicit(versionID: $0) } ?? .automatic,
+            partIndex: partIndex,
         ) else { return [] }
         let mediaRepository = try MediaRepository(context: context)
         return Self.downloadSidecars(in: selected.part.stream ?? [], url: mediaRepository.mediaURL)
@@ -1523,11 +1585,12 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         return selected.part.id
     }
 
-    private struct VersionSelection {
+    struct VersionSelection {
         let mediaIndex: Int
         let media: PlexMedia
         let partIndex: Int
         let part: PlexPart
+        let partTimeline: PlaybackPartTimeline?
     }
 
     private static func defaultVersion(_ versions: [MediaFileVersion]) -> MediaFileVersion? {
@@ -1535,30 +1598,57 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
     }
 
     /// Positions in `Media` and `Part` are what the transcoder expects as `mediaIndex` and `partIndex`.
-    private static func selection(
+    /// `position`, in item time, picks the part of a version split across files.
+    static func selection(
         in plexMedia: [PlexMedia],
         versions: [MediaFileVersion],
         request: MediaVersionRequest,
+        position: TimeInterval? = nil,
     ) -> VersionSelection? {
         guard let version = MediaVersionResolver.resolve(request, in: versions, default: defaultVersion),
               let mediaIndex = versions.firstIndex(of: version)
         else {
             // Every version is unavailable: keep the historical behavior and let playback surface the error.
             guard let media = plexMedia.first, let part = media.parts.first else { return nil }
-            return VersionSelection(mediaIndex: 0, media: media, partIndex: 0, part: part)
+            return VersionSelection(mediaIndex: 0, media: media, partIndex: 0, part: part, partTimeline: nil)
         }
         let media = plexMedia[mediaIndex]
-        let partIndex = media.parts.firstIndex(where: \.isAvailable) ?? 0
+        let timeline = partTimeline(for: media)
+        let partIndex = timeline.map { $0.index(at: position ?? 0) }
+            ?? media.parts.firstIndex(where: \.isAvailable)
+            ?? 0
         guard media.parts.indices.contains(partIndex) else { return nil }
         return VersionSelection(
             mediaIndex: mediaIndex,
             media: media,
             partIndex: partIndex,
             part: media.parts[partIndex],
+            partTimeline: timeline?.opening(partIndex),
         )
     }
 
-    private static func mapFileInfoVersion(_ media: PlexMedia) -> MediaFileVersion {
+    /// The file at `partIndex` of a version split across files, or the version's only file.
+    static func partSelection(
+        in plexMedia: [PlexMedia],
+        versions: [MediaFileVersion],
+        request: MediaVersionRequest,
+        partIndex: Int,
+    ) -> VersionSelection? {
+        let first = selection(in: plexMedia, versions: versions, request: request)
+        guard let timeline = first?.partTimeline, timeline.spans.indices.contains(partIndex) else { return first }
+        return selection(in: plexMedia, versions: versions, request: request, position: timeline.spans[partIndex].start)
+    }
+
+    static func partTimeline(for media: PlexMedia) -> PlaybackPartTimeline? {
+        PlaybackPartTimeline(
+            durations: media.parts.map { part in
+                (String(part.id), part.duration.map { TimeInterval($0) / 1000 })
+            },
+            currentIndex: 0,
+        )
+    }
+
+    static func mapFileInfoVersion(_ media: PlexMedia) -> MediaFileVersion {
         MediaFileVersion(
             id: String(media.id),
             title: media.title,

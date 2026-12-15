@@ -14,6 +14,29 @@ enum RatingStarsLayout {
         return index * 2 + (offset < starSize / 2 ? 1 : 2)
     }
 
+    enum Fill {
+        case empty
+        case half
+        case full
+
+        var systemImage: String {
+            switch self {
+            case .empty: "star"
+            case .half: "star.leadinghalf.filled"
+            case .full: "star.fill"
+            }
+        }
+    }
+
+    /// How much of the star at `index` a rating of `value` half stars fills.
+    static func fill(ofStar index: Int, value: Int) -> Fill {
+        switch value - index * 2 {
+        case ...0: .empty
+        case 1: .half
+        default: .full
+        }
+    }
+
     static func width(starSize: CGFloat, spacing: CGFloat) -> CGFloat {
         CGFloat(starCount) * starSize + CGFloat(starCount - 1) * spacing
     }
@@ -36,7 +59,7 @@ struct RatingStarsView: View {
     var body: some View {
         HStack(spacing: spacing) {
             ForEach(0 ..< RatingStarsLayout.starCount, id: \.self) { index in
-                star(filling: value - index * 2)
+                star(RatingStarsLayout.fill(ofStar: index, value: value))
                     .font(.system(size: starSize * 0.9, weight: .semibold))
                     .frame(width: starSize, height: starSize)
             }
@@ -45,17 +68,15 @@ struct RatingStarsView: View {
     }
 
     @ViewBuilder
-    private func star(filling halves: Int) -> some View {
-        switch halves {
-        case ...0:
-            Image(systemName: "star")
-                .foregroundStyle(.textTertiary)
-        case 1:
-            Image(systemName: "star.leadinghalf.filled")
-                .foregroundStyle(.selectionAccent, .textTertiary)
-        default:
-            Image(systemName: "star.fill")
-                .foregroundStyle(.selectionAccent)
+    private func star(_ fill: RatingStarsLayout.Fill) -> some View {
+        let image = Image(systemName: fill.systemImage)
+        switch fill {
+        case .empty:
+            image.foregroundStyle(.textTertiary)
+        case .half:
+            image.foregroundStyle(.selectionAccent, .textTertiary)
+        case .full:
+            image.foregroundStyle(.selectionAccent)
         }
     }
 }

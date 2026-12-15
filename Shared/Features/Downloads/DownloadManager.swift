@@ -184,9 +184,30 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
 
     func localVideoURL(for item: DownloadItem) -> URL? {
         guard item.status == .completed else { return nil }
+        if item.metadata.isMultipart {
+            return localVideoParts(for: item)?.first?.url
+        }
         let folderURL = downloadsDirectory.appendingPathComponent(item.id, isDirectory: true)
         let fileURL = folderURL.appendingPathComponent(item.metadata.videoFileName, isDirectory: false)
         return FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : nil
+    }
+
+    /// Every file of a downloaded version split across files, nil when one is missing or for a single file.
+    func localVideoParts(for item: DownloadItem) -> [LocalPlaybackPart]? {
+        guard item.status == .completed, item.metadata.isMultipart else { return nil }
+        let folderURL = downloadsDirectory.appendingPathComponent(item.id, isDirectory: true)
+        var parts: [LocalPlaybackPart] = []
+        for part in item.metadata.videoParts {
+            guard let fileName = part.fileName else { return nil }
+            let url = folderURL.appendingPathComponent(fileName, isDirectory: false)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            parts.append(LocalPlaybackPart(
+                url: url,
+                duration: part.duration,
+                externalSubtitles: localExternalSubtitles(part.subtitleFiles, in: folderURL),
+            ))
+        }
+        return parts
     }
 
     func localPosterURL(for item: DownloadItem) -> URL? {
@@ -198,7 +219,15 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
 
     func localExternalSubtitles(for item: DownloadItem) -> [ExternalSubtitleTrack] {
         let folderURL = downloadsDirectory.appendingPathComponent(item.id, isDirectory: true)
-        return item.metadata.subtitleFiles.compactMap { file in
+        let files = item.metadata.videoParts.first?.subtitleFiles ?? item.metadata.subtitleFiles
+        return localExternalSubtitles(files, in: folderURL)
+    }
+
+    private func localExternalSubtitles(
+        _ files: [DownloadedSubtitleFile],
+        in folderURL: URL,
+    ) -> [ExternalSubtitleTrack] {
+        files.compactMap { file in
             let url = folderURL.appendingPathComponent(file.fileName, isDirectory: false)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             return ExternalSubtitleTrack(
@@ -378,6 +407,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                 quality: effectiveQuality,
                 tracks: tracks,
                 version: version,
+                partIndex: 0,
             )
             try await enqueue(preparation, tracks: tracks, services: services)
         } catch {
@@ -430,7 +460,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
             services: services,
             destinationFolder: folderURL,
         )
-        let metadata = DownloadedMediaMetadata(
+        var metadata = DownloadedMediaMetadata(
             identity: mediaItem.identity,
             guid: mediaItem.guid,
             type: mediaItem.type,
@@ -460,6 +490,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
             versionLabel: preparation.versionLabel,
             createdAt: Date(),
         )
+        if preparation.partDurations.count > 1 {
+            metadata.videoParts = preparation.partDurations.map { DownloadedVideoPart(duration: $0) }
+        }
         let shouldQueue = preparation.remoteReference != nil && hasActiveTranscode(on: mediaItem.identity.server)
         let initialStatus: DownloadStatus = if shouldQueue {
             .queued
@@ -601,9 +634,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         items[index].errorMessage = nil
         if reference != nil {
             items[index].remoteReference = nil
-            items[index].progress = 0
-            items[index].bytesWritten = 0
-            items[index].totalBytes = 0
+            items[index].progress = items[index].overallProgress(ofCurrentPart: 0)
+            items[index].bytesWritten = items[index].downloadedPartsBytes
+            items[index].totalBytes = items[index].downloadedPartsBytes
         }
         persistState()
 
@@ -700,9 +733,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
 
         let staleReference = items[index].remoteReference
         items[index].status = .queued
-        items[index].progress = 0
-        items[index].bytesWritten = 0
-        items[index].totalBytes = 0
+        items[index].progress = items[index].overallProgress(ofCurrentPart: 0)
+        items[index].bytesWritten = items[index].downloadedPartsBytes
+        items[index].totalBytes = items[index].downloadedPartsBytes
         items[index].taskIdentifier = nil
         items[index].remoteReference = nil
         persistState()
@@ -1045,7 +1078,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                     switch try await services.downloads.refreshDownloadPreparation(reference) {
                     case let .preparing(progress):
                         if let progress {
-                            items[index].progress = progress
+                            items[index].progress = items[index].overallProgress(ofCurrentPart: progress)
                         }
                         persistState()
                     case let .ready(request):
@@ -1114,6 +1147,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                 quality: item.metadata.requestedQuality,
                 tracks: item.trackPreference ?? .serverDefault,
                 version: item.metadata.versionID.map { .explicit(versionID: $0) } ?? .automatic,
+                partIndex: item.metadata.pendingPartIndex ?? 0,
             )
             guard !Task.isCancelled,
                   let index = items.firstIndex(where: { $0.id == item.id }),
@@ -1166,12 +1200,15 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
     private func resolveDownloadDestination(
         for item: DownloadItem,
         response: URLResponse?,
+        partIndex: Int?,
     ) -> URL {
         let folderURL = downloadsDirectory.appendingPathComponent(item.id, isDirectory: true)
         let suggestedName = (response?.suggestedFilename).flatMap { sanitizeFileName($0) }
         let fallback = sanitizeFileName(item.metadata.title) + ".mp4"
         let fileName = suggestedName?.isEmpty == false ? suggestedName! : fallback
-        return folderURL.appendingPathComponent(fileName, isDirectory: false)
+        // Every part of a split version can carry the same server file name.
+        let partPrefix = partIndex.map { "part\($0 + 1)-" } ?? ""
+        return folderURL.appendingPathComponent(partPrefix + fileName, isDirectory: false)
     }
 
     private func completeDownload(task: URLSessionDownloadTask, stagedLocation: URL) async {
@@ -1195,7 +1232,8 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         }
 
         let item = items[index]
-        let destination = resolveDownloadDestination(for: item, response: task.response)
+        let partIndex = item.metadata.pendingPartIndex
+        let destination = resolveDownloadDestination(for: item, response: task.response, partIndex: partIndex)
 
         do {
             try createDirectoryIfNeeded(at: destination.deletingLastPathComponent())
@@ -1210,17 +1248,36 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
             let fileAttributes = try FileManager.default.attributesOfItem(atPath: destination.path)
             let fileSize = (fileAttributes[.size] as? NSNumber)?.int64Value ?? 0
 
-            items[index].status = .completed
-            items[index].progress = 1
-            items[index].bytesWritten = fileSize
-            items[index].totalBytes = fileSize
             items[index].taskIdentifier = nil
             items[index].errorMessage = nil
-            items[index].metadata.videoFileName = destination.lastPathComponent
-            items[index].metadata.fileSize = fileSize
+            if let partIndex {
+                items[index].metadata.videoParts[partIndex].fileName = destination.lastPathComponent
+                items[index].metadata.videoParts[partIndex].fileSize = fileSize
+                if partIndex == 0 {
+                    items[index].metadata.videoFileName = destination.lastPathComponent
+                }
+            } else {
+                items[index].metadata.videoFileName = destination.lastPathComponent
+                items[index].metadata.fileSize = fileSize
+            }
+            let hasPendingPart = items[index].metadata.pendingPartIndex != nil
+            if hasPendingPart {
+                items[index].progress = items[index].overallProgress(ofCurrentPart: 0)
+            } else {
+                items[index].status = .completed
+                items[index].progress = 1
+                items[index].bytesWritten = items[index].metadata.isMultipart
+                    ? items[index].downloadedPartsBytes
+                    : fileSize
+                items[index].totalBytes = items[index].bytesWritten
+            }
             try? FileManager.default.removeItem(at: resumeDataURL(for: item.id))
 
-            await persistSidecars(forItemID: item.id, folderURL: destination.deletingLastPathComponent())
+            await persistSidecars(
+                forItemID: item.id,
+                folderURL: destination.deletingLastPathComponent(),
+                partIndex: partIndex,
+            )
 
             // The download can be deleted while its sidecars or the server cleanup are awaited.
             guard var index = items.firstIndex(where: { $0.id == item.id }) else { return }
@@ -1234,6 +1291,13 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                 items[index].remoteReference = nil
             }
 
+            if items[index].metadata.isMultipart, !hasPendingPart {
+                items[index].metadata.fileSize = items[index].downloadedPartsBytes
+            }
+            // The next part goes through the queue like a new download, so it is prepared (or transcoded) in turn.
+            if hasPendingPart, items[index].status == .downloading {
+                items[index].status = .queued
+            }
             persistMetadataFile(for: items[index])
             persistState()
             refreshStorageSummary()
@@ -1251,7 +1315,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    private func persistSidecars(forItemID itemID: String, folderURL: URL) async {
+    private func persistSidecars(forItemID itemID: String, folderURL: URL, partIndex: Int?) async {
         defer { sidecarsByItemID[itemID] = nil }
         guard let item = items.first(where: { $0.id == itemID }) else { return }
         if sidecarsByItemID[itemID] == nil,
@@ -1264,6 +1328,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                     tracks: item.trackPreference ?? .serverDefault,
                     versionID: item.metadata.versionID,
                     isTranscoded: item.remoteReference != nil,
+                    partIndex: partIndex ?? 0,
                 )
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
@@ -1286,7 +1351,8 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                       200 ..< 300 ~= httpResponse.statusCode,
                       !data.isEmpty
                 else { continue }
-                let fileName = "subtitle-\(offset).\(sanitizeFileName(sidecar.fileExtension))"
+                let partPrefix = partIndex.map { "p\($0 + 1)-" } ?? ""
+                let fileName = "subtitle-\(partPrefix)\(offset).\(sanitizeFileName(sidecar.fileExtension))"
                 let url = folderURL.appendingPathComponent(fileName, isDirectory: false)
                 try data.write(to: url, options: .atomic)
                 try setExcludedFromBackup(at: url)
@@ -1305,8 +1371,14 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
             }
         }
         guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
-        items[index].metadata.subtitleFiles = files
-        items[index].metadata.fileSize = (items[index].metadata.fileSize ?? 0) + totalSize
+        if let partIndex, items[index].metadata.videoParts.indices.contains(partIndex) {
+            items[index].metadata.videoParts[partIndex].subtitleFiles = files
+            items[index].metadata.videoParts[partIndex].fileSize =
+                (items[index].metadata.videoParts[partIndex].fileSize ?? 0) + totalSize
+        } else {
+            items[index].metadata.subtitleFiles = files
+            items[index].metadata.fileSize = (items[index].metadata.fileSize ?? 0) + totalSize
+        }
     }
 
     private nonisolated static func stageDownloadFile(at location: URL) throws -> URL {
@@ -1377,9 +1449,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
                 }
                 unknownLengthReportTimes[downloadTask.taskIdentifier] = now
                 items[index].status = .downloading
-                items[index].progress = 0
+                items[index].progress = items[index].overallProgress(ofCurrentPart: 0)
                 items[index].totalBytes = 0
-                items[index].bytesWritten = totalBytesWritten
+                items[index].bytesWritten = items[index].downloadedPartsBytes + totalBytesWritten
                 persistState()
                 return
             }
@@ -1404,9 +1476,9 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
 
             updateItem({ item in
                 item.status = .downloading
-                item.progress = progress
-                item.bytesWritten = totalBytesWritten
-                item.totalBytes = totalBytesExpectedToWrite
+                item.progress = item.overallProgress(ofCurrentPart: progress)
+                item.bytesWritten = item.downloadedPartsBytes + totalBytesWritten
+                item.totalBytes = item.downloadedPartsBytes + totalBytesExpectedToWrite
             }, matchingTask: downloadTask)
             persistState()
         }

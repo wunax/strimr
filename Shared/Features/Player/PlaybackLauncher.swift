@@ -111,11 +111,12 @@ struct PlaybackLauncher {
             ? queue.items[queue.currentIndex].media
             : queue.items[0].media
         let fallbackNotice = String(localized: "player.external.launchFailed \(player.displayName)")
-        var target: ExternalPlaybackTarget
+        let target: ExternalPlaybackTarget
         do {
             target = try await services.playback.externalPlaybackTarget(
                 for: media,
                 version: services.versionRequest(for: media),
+                startingAt: shouldResumeFromOffset ? media.viewOffset : nil,
             )
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
@@ -127,9 +128,6 @@ struct PlaybackLauncher {
                 notice: fallbackNotice,
             )
             return
-        }
-        if shouldResumeFromOffset {
-            target.startPosition = media.viewOffset ?? 0
         }
         if let request = player.launchRequest(for: target, platform: .current),
            await coordinator.openExternalPlayer(request)
