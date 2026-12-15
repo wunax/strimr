@@ -100,6 +100,8 @@ struct PlayerSystemLevelsHost: UIViewRepresentable {
         let view = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         view.isUserInteractionEnabled = false
         view.alpha = 0.01
+        // The slider is larger than its host, and its thumb stays faintly visible over dark video.
+        view.clipsToBounds = true
         view.accessibilityElementsHidden = true
         view.addSubview(MPVolumeView(frame: view.bounds))
         levels.hostView = view
