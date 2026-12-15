@@ -6,13 +6,18 @@ private struct ServerEventListening: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
 
     private struct Key: Equatable {
+        let services: [ObjectIdentifier]
         let servers: Set<ServerIdentity>
         let isInBackground: Bool
     }
 
     func body(content: Content) -> some View {
         // An inactive scene keeps listening: a Mac window that is not in front is still visible.
-        content.task(id: Key(servers: registry.readyServers, isInBackground: scenePhase == .background)) {
+        content.task(id: Key(
+            services: registry.connectedServices.map(ObjectIdentifier.init),
+            servers: registry.readyServers,
+            isInBackground: scenePhase == .background,
+        )) {
             guard scenePhase != .background else { return }
             let ready = registry.readyServers
             await withTaskGroup(of: Void.self) { group in
