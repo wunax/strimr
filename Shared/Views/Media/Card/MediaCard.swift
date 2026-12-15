@@ -58,6 +58,7 @@ struct MediaCard: View {
             services: registry.services(for: media, scoped: scopedServices),
             kind: artworkKind,
             media: media,
+            displaySize: size,
         )
         .frame(width: size.width, height: size.height)
         .mediaArtworkStyle()
@@ -169,10 +170,14 @@ struct ItemArtworkView: View {
     let services: MediaServices?
     let kind: MediaImageViewModel.ArtworkKind
     let media: MediaDisplayItem
+    var displaySize: CGSize?
 
     var body: some View {
         if let services {
-            MediaImageView(viewModel: MediaImageViewModel(services: services, artworkKind: kind, media: media))
+            MediaImageView(
+                viewModel: MediaImageViewModel(services: services, artworkKind: kind, media: media),
+                displaySize: displaySize,
+            )
         } else {
             Rectangle()
                 .fill(.gray.opacity(0.15))
