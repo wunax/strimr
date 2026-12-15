@@ -53,8 +53,11 @@ enum ServerEventSocket {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                logger.debug("Socket closed: \(error.localizedDescription, privacy: .public)")
-                await connection.onClose((connection.socket.response as? HTTPURLResponse)?.statusCode)
+                let handshakeStatus = (connection.socket.response as? HTTPURLResponse)?.statusCode
+                logger.debug(
+                    "Socket closed with status \(handshakeStatus ?? 0): \(error.localizedDescription, privacy: .public)",
+                )
+                await connection.onClose(handshakeStatus)
             }
             do {
                 try await Task.sleep(for: retryDelay)

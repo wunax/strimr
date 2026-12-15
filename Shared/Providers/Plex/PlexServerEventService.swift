@@ -8,12 +8,17 @@ final class PlexServerEventService: MediaServerEventService {
     }
 
     func events() -> AsyncStream<MediaServerEvent> {
-        ServerEventSocket.events { [weak context] in
-            guard let context, let snapshot = try? context.serverAccessSnapshot() else { return nil }
+        // A server can refuse the socket of a shared or managed user while it accepts its other requests. Each retry
+        // would then go through a full access recovery, so the socket gives up once a recovery did not help.
+        var hasRecoveredAccess = false
+        var isRefused = false
+        return ServerEventSocket.events { [weak context] in
+            guard !isRefused, let context, let snapshot = try? context.serverAccessSnapshot() else { return nil }
             var settledSessions: Set<String> = []
             return ServerEventConnection(
                 socket: context.session.webSocketTask(with: Self.request(snapshot: snapshot)),
                 events: { data in
+                    hasRecoveredAccess = false
                     guard let envelope = try? JSONDecoder().decode(PlexNotificationEnvelope.self, from: data) else {
                         return []
                     }
@@ -24,7 +29,13 @@ final class PlexServerEventService: MediaServerEventService {
                 },
                 onClose: { [weak context] handshakeStatus in
                     guard handshakeStatus == 401 else { return }
-                    try? await context?.recoverServerAccess(afterUnauthorizedSnapshot: snapshot)
+                    guard !hasRecoveredAccess else {
+                        isRefused = true
+                        return
+                    }
+                    guard let context else { return }
+                    hasRecoveredAccess = await (try? context.recoverServerAccess(afterUnauthorizedSnapshot: snapshot))
+                        != nil
                 },
             )
         }
