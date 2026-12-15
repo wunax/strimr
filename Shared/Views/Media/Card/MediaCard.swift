@@ -58,7 +58,7 @@ struct MediaCard: View {
             services: registry.services(for: media, scoped: scopedServices),
             kind: artworkKind,
             media: media,
-            displaySize: size,
+            displaySize: largestArtworkSize,
         )
         .frame(width: size.width, height: size.height)
         .mediaArtworkStyle()
@@ -73,6 +73,18 @@ struct MediaCard: View {
                     .padding(.bottom, 10)
             }
         }
+    }
+
+    /// Includes the focus lift, which scales the decoded image up and would soften it.
+    private var largestArtworkSize: CGSize {
+        #if os(tvOS) || os(macOS)
+            CGSize(
+                width: size.width * CardFocusStyle.focusedScale,
+                height: size.height * CardFocusStyle.focusedScale,
+            )
+        #else
+            size
+        #endif
     }
 
     private var labels: some View {
