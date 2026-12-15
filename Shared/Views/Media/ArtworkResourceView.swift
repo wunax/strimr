@@ -19,12 +19,8 @@ struct ArtworkResourceView: View {
         case let .data(data):
             DataArtworkImage(data: data, contentMode: contentMode, pixelSize: pixelSize)
         case nil:
-            placeholder
+            Color.clear
         }
-    }
-
-    private var placeholder: some View {
-        Color.surfaceSubtle
     }
 
     /// Warms the image caches so a view created afterwards renders the artwork on its first frame.
@@ -75,7 +71,6 @@ private struct DataArtworkImage: View {
     let contentMode: ContentMode
     let pixelSize: ArtworkPixelSize?
     @State private var loaded: (key: ArtworkCacheKey, image: PlatformImage)?
-    @State private var failed = false
 
     private var key: ArtworkCacheKey {
         ArtworkCacheKey(source: data as NSData, pixelSize: pixelSize)
@@ -85,8 +80,6 @@ private struct DataArtworkImage: View {
         Group {
             if let image = currentImage {
                 platformImage(image).resizable().aspectRatio(contentMode: contentMode)
-            } else if failed {
-                Color.surfaceSubtle
             } else {
                 Color.clear
             }
@@ -106,15 +99,11 @@ private struct DataArtworkImage: View {
     /// trigger a render, and the card stayed blank.
     private func load() async {
         let key = key
-        guard loaded?.key != key else { return }
-        failed = false
-        guard let image = await Self.image(for: data, pixelSize: pixelSize) else {
-            guard !Task.isCancelled else { return }
-            failed = true
-            return
-        }
         // A load cancelled by a resize can finish after the one for the new size.
-        guard !Task.isCancelled || loaded == nil else { return }
+        guard loaded?.key != key,
+              let image = await Self.image(for: data, pixelSize: pixelSize),
+              !Task.isCancelled || loaded == nil
+        else { return }
         loaded = (key, image)
     }
 
@@ -150,7 +139,6 @@ private struct RemoteArtworkImage: View {
     let contentMode: ContentMode
     let pixelSize: ArtworkPixelSize?
     @State private var loaded: (key: ArtworkCacheKey, image: PlatformImage)?
-    @State private var failedURL: URL?
 
     private var key: ArtworkCacheKey {
         ArtworkCacheKey(source: url as NSURL, pixelSize: pixelSize)
@@ -160,8 +148,6 @@ private struct RemoteArtworkImage: View {
         Group {
             if let image = currentImage {
                 platformImage(image).resizable().aspectRatio(contentMode: contentMode)
-            } else if failedURL == url {
-                Color.surfaceSubtle
             } else {
                 Color.clear
             }
@@ -180,17 +166,11 @@ private struct RemoteArtworkImage: View {
     /// Like `DataArtworkImage`, stores a cached image in the state so the view renders it.
     private func load() async {
         let key = key
-        guard loaded?.key != key else { return }
-        do {
-            let image = try await Self.image(for: url, pixelSize: pixelSize)
-            guard !Task.isCancelled || loaded == nil else { return }
-            loaded = (key, image)
-            failedURL = nil
-        } catch {
-            // Left untouched on cancellation so the next appearance retries.
-            guard !Task.isCancelled, !error.isCancellation else { return }
-            failedURL = url
-        }
+        guard loaded?.key != key,
+              let image = try? await Self.image(for: url, pixelSize: pixelSize),
+              !Task.isCancelled || loaded == nil
+        else { return }
+        loaded = (key, image)
     }
 
     static func image(for url: URL, pixelSize: ArtworkPixelSize? = nil) async throws -> PlatformImage {

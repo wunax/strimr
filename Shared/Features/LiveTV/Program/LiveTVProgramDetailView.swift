@@ -117,6 +117,7 @@ struct LiveTVProgramDetailView: View {
                 ArtworkPathView(path: path, width: 1280, height: 720)
                     .aspectRatio(16 / 9, contentMode: .fill)
                     .frame(maxWidth: 640)
+                    .background(.surfaceSubtle)
                     .clipped()
                     .mediaArtworkStyle()
                     .accessibilityHidden(true)
