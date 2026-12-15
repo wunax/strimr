@@ -14,6 +14,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
     private(set) var storageSummary: DownloadStorageSummary = .empty
     private(set) var lastErrorMessage: String?
     private(set) var activeOwnerIDs: Set<String> = []
+    private var speedByTaskIdentifier: [Int: Int64] = [:]
 
     @ObservationIgnored private let settingsManager: SettingsManager
     @ObservationIgnored private let monitor = NWPathMonitor()
@@ -22,6 +23,8 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var progressByTaskIdentifier: [Int: Double] = [:]
     @ObservationIgnored private var freshTaskIdentifiers: Set<Int> = []
     @ObservationIgnored private var unknownLengthReportTimes: [Int: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var speedMeters: [Int: DownloadSpeedMeter] = [:]
+    @ObservationIgnored private var speedExpirations: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored private var isLoadingPersistedState = false
     @ObservationIgnored private var ignoredCompletionIDs: Set<String> = []
     @ObservationIgnored private var servicesByServer: [ServerIdentity: MediaServices] = [:]
@@ -137,6 +140,32 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         latestItem(for: identity)?.progress
     }
 
+    /// Bytes per second, nil until it is measured or when the transfer stalls.
+    func speed(for item: DownloadItem) -> Int64? {
+        guard item.status == .downloading, let taskIdentifier = item.taskIdentifier else { return nil }
+        return speedByTaskIdentifier[taskIdentifier]
+    }
+
+    private func measureSpeed(ofTask taskIdentifier: Int, totalBytes: Int64, at instant: ContinuousClock.Instant) {
+        guard let speed = speedMeters[taskIdentifier, default: DownloadSpeedMeter()]
+            .record(totalBytes: totalBytes, at: instant)
+        else { return }
+        speedByTaskIdentifier[taskIdentifier] = speed
+        // URLSession reports nothing while a transfer stalls, so the last speed has to expire on its own.
+        speedExpirations[taskIdentifier]?.cancel()
+        speedExpirations[taskIdentifier] = Task { [weak self] in
+            try? await Task.sleep(for: DownloadSpeedMeter.window)
+            guard !Task.isCancelled else { return }
+            self?.stopMeasuringSpeed(ofTask: taskIdentifier)
+        }
+    }
+
+    private func stopMeasuringSpeed(ofTask taskIdentifier: Int) {
+        speedMeters[taskIdentifier] = nil
+        speedByTaskIdentifier[taskIdentifier] = nil
+        speedExpirations.removeValue(forKey: taskIdentifier)?.cancel()
+    }
+
     func useCellularData(for item: DownloadItem) async {
         guard let initialIndex = items.firstIndex(where: { $0.id == item.id }),
               items[initialIndex].status == .downloading,
@@ -168,6 +197,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         replacementTask.taskDescription = item.id
         freshTaskIdentifiers.remove(currentTaskIdentifier)
         unknownLengthReportTimes.removeValue(forKey: currentTaskIdentifier)
+        stopMeasuringSpeed(ofTask: currentTaskIdentifier)
         freshTaskIdentifiers.insert(replacementTask.taskIdentifier)
         items[index].allowsCellularAccess = true
         items[index].progress = 0
@@ -556,6 +586,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         progressByTaskIdentifier.removeValue(forKey: item.taskIdentifier ?? -1)
         freshTaskIdentifiers.remove(item.taskIdentifier ?? -1)
         unknownLengthReportTimes.removeValue(forKey: item.taskIdentifier ?? -1)
+        stopMeasuringSpeed(ofTask: item.taskIdentifier ?? -1)
         sidecarsByItemID[item.id] = nil
         pendingRequestsByItemID[item.id] = nil
         persistState()
@@ -660,6 +691,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
             progressByTaskIdentifier.removeValue(forKey: taskIdentifier)
             freshTaskIdentifiers.remove(taskIdentifier)
             unknownLengthReportTimes.removeValue(forKey: taskIdentifier)
+            stopMeasuringSpeed(ofTask: taskIdentifier)
             let task = await allTasks().first { $0.taskIdentifier == taskIdentifier }
             if reference == nil, let downloadTask = task as? URLSessionDownloadTask {
                 let resumeData = await downloadTask.cancelByProducingResumeData()
@@ -1214,6 +1246,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
     private func completeDownload(task: URLSessionDownloadTask, stagedLocation: URL) async {
         freshTaskIdentifiers.remove(task.taskIdentifier)
         unknownLengthReportTimes.removeValue(forKey: task.taskIdentifier)
+        stopMeasuringSpeed(ofTask: task.taskIdentifier)
         guard let index = itemIndex(for: task) ?? pausedItemIndex(finishedBy: task) else {
             try? FileManager.default.removeItem(at: stagedLocation)
             return
@@ -1400,6 +1433,7 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
     private func failDownload(task: URLSessionTask, error: Error) {
         freshTaskIdentifiers.remove(task.taskIdentifier)
         unknownLengthReportTimes.removeValue(forKey: task.taskIdentifier)
+        stopMeasuringSpeed(ofTask: task.taskIdentifier)
         guard let index = itemIndex(for: task) else { return }
         let itemID = items[index].id
         guard !ignoredCompletionIDs.contains(itemID) else {
@@ -1436,8 +1470,10 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64,
     ) {
+        let receivedAt = ContinuousClock.now
         Task { @MainActor in
             guard let index = itemIndex(for: downloadTask) else { return }
+            measureSpeed(ofTask: downloadTask.taskIdentifier, totalBytes: totalBytesWritten, at: receivedAt)
             // Live transcodes send no length: publish the first bytes, then update at most once per second.
             guard totalBytesExpectedToWrite > 0 else {
                 guard totalBytesWritten > 0 else { return }
