@@ -7,7 +7,8 @@ struct AutoAdvanceProgressCapsule: View {
     let interval: Duration
 
     var body: some View {
-        TimelineView(.animation(paused: startedAt == nil)) { context in
+        // The fill moves a few pixels per second, so more updates would draw the same frame again.
+        TimelineView(.animation(minimumInterval: 1 / 15, paused: startedAt == nil)) { context in
             Capsule()
                 .fill(.textTertiary)
                 .overlay(alignment: .leading) {

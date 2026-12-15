@@ -32,13 +32,22 @@ struct ArtworkResourceView: View {
 
     /// The decoded artwork, for callers that lay it out themselves; nil when it cannot be loaded.
     static func image(for resource: ArtworkResource) async -> Image? {
-        let image: PlatformImage? = switch resource {
+        await platformImage(for: resource).map(Image.init(platformImage:))
+    }
+
+    #if !os(macOS)
+        static func uiImage(for resource: ArtworkResource) async -> UIImage? {
+            await platformImage(for: resource)
+        }
+    #endif
+
+    private static func platformImage(for resource: ArtworkResource) async -> PlatformImage? {
+        switch resource {
         case let .url(url):
             try? await RemoteArtworkImage.image(for: url)
         case let .data(data):
             await DataArtworkImage.image(for: data)
         }
-        return image.map(Image.init(platformImage:))
     }
 }
 

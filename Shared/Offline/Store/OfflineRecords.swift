@@ -39,6 +39,8 @@ nonisolated struct DownloadRecord: Codable, FetchableRecord, PersistableRecord {
     var audioTitle: String?
     var versionID: String?
     var versionLabel: String?
+    /// The files of a version split across files, nil for a single file.
+    var videoParts: Data?
     var metadata: Data
     var enrichmentState: String
     var createdAt: Date
