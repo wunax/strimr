@@ -32,6 +32,11 @@ final class PlayerSystemLevels {
         volumeSlider.map { _ in Double(AVAudioSession.sharedInstance().outputVolume) }
     }
 
+    /// An AirPlay receiver keeps its own volume, which ignores the slider's value when an app sets it.
+    var canSetVolume: Bool {
+        !AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+
     func setBrightness(_ level: Double) {
         guard let screen else { return }
         if originalBrightness == nil {

@@ -792,11 +792,15 @@ struct PlayerView: View {
     @ViewBuilder
     private var levelIndicatorOverlay: some View {
         if let levelIndicator {
-            PlayerLevelIndicatorView(adjustment: levelIndicator.adjustment, level: levelIndicator.level)
-                .padding(.top, areControlsShown ? 84 : 24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .transition(.opacity)
-                .allowsHitTesting(false)
+            PlayerLevelIndicatorView(
+                adjustment: levelIndicator.adjustment,
+                level: levelIndicator.level,
+                isAdjustable: levelIndicator.isAdjustable,
+            )
+            .padding(.top, areControlsShown ? 84 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+            .allowsHitTesting(false)
         }
     }
 
@@ -1655,6 +1659,9 @@ struct PlayerView: View {
         if dragIntent == nil {
             dragIntent = beginDrag(value)
         }
+        if dragIntent == .lockedVolume, let volume = systemLevels.volume {
+            showLevelIndicator(.volume, level: volume, isAdjustable: false)
+        }
         guard case let .adjust(adjustment, startLevel) = dragIntent else { return }
         let level = VerticalSwipeAdjustment.level(
             from: startLevel,
@@ -1689,6 +1696,9 @@ struct PlayerView: View {
         guard let (adjustment, startLevel) = swipeAdjustment(for: value) else { return .other }
         doubleTapSeek.cancel()
         pauseScreen.registerInteraction()
+        if adjustment == .volume, !systemLevels.canSetVolume {
+            return .lockedVolume
+        }
         return .adjust(adjustment, startLevel: startLevel)
     }
 
@@ -1709,14 +1719,23 @@ struct PlayerView: View {
         }
     }
 
-    private func showLevelIndicator(_ adjustment: VerticalSwipeAdjustment, level: Double) {
+    private func showLevelIndicator(
+        _ adjustment: VerticalSwipeAdjustment,
+        level: Double,
+        isAdjustable: Bool = true,
+    ) {
         levelIndicatorWorkItem?.cancel()
         if levelIndicator?.adjustment != adjustment {
             withAnimation(Motion.animation(Motion.crossfade, reduceMotion: reduceMotion)) {
-                levelIndicator = PlayerLevelIndicator(adjustment: adjustment, level: level)
+                levelIndicator = PlayerLevelIndicator(
+                    adjustment: adjustment,
+                    level: level,
+                    isAdjustable: isAdjustable,
+                )
             }
         } else {
             levelIndicator?.level = level
+            levelIndicator?.isAdjustable = isAdjustable
         }
 
         let workItem = DispatchWorkItem {
@@ -2370,10 +2389,12 @@ private enum PlayerSheet: String, Identifiable {
 
 private enum PlayerDragIntent: Equatable {
     case adjust(VerticalSwipeAdjustment, startLevel: Double)
+    case lockedVolume
     case other
 }
 
 private struct PlayerLevelIndicator {
     let adjustment: VerticalSwipeAdjustment
     var level: Double
+    var isAdjustable: Bool
 }
