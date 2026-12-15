@@ -4,8 +4,8 @@ import Foundation
 enum MediaServerEvent: Equatable, Sendable {
     case mediaChanged(itemIDs: Set<String>)
     case mediaDeleted(itemIDs: Set<String>)
-    /// Progress or watched state moved on another device.
-    case watchStateChanged
+    /// Progress, watched or favorite state moved, possibly on another device. Empty when the items are unknown.
+    case watchStateChanged(itemIDs: Set<String>)
 }
 
 @MainActor

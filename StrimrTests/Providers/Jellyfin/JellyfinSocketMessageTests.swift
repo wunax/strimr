@@ -8,7 +8,7 @@ struct JellyfinSocketMessageTests {
         try JSONDecoder().decode(JellyfinSocketMessage.self, from: Data(json.utf8)).events
     }
 
-    @Test func `a user data change reloads its items and the watch state`() throws {
+    @Test func `a user data change changes the watch state of its items`() throws {
         let json = """
         {"MessageId":"a","Data":{"UserId":"user-1","UserDataList":[
         {"PlaybackPositionTicks":0,"PlayCount":1,"IsFavorite":false,"Played":true,"Key":"1","ItemId":"movie"},
@@ -16,7 +16,7 @@ struct JellyfinSocketMessageTests {
         ]},"MessageType":"UserDataChanged"}
         """
 
-        #expect(try events(json) == [.mediaChanged(itemIDs: ["movie", "library"]), .watchStateChanged])
+        #expect(try events(json) == [.watchStateChanged(itemIDs: ["movie", "library"])])
     }
 
     @Test func `a library change maps removals to deletions, additions, updates and their parents to changes`() throws {

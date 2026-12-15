@@ -80,11 +80,8 @@ nonisolated extension PlexNotificationContainer {
                 }
             }
         }
-        if !settledItemIDs.isEmpty {
-            events.append(.mediaChanged(itemIDs: settledItemIDs))
-        }
         if hasNewlySettledSession {
-            events.append(.watchStateChanged)
+            events.append(.watchStateChanged(itemIDs: settledItemIDs))
         }
         return events
     }

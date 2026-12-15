@@ -34,9 +34,9 @@ struct PlexNotificationTests {
         #expect(try events(json) == [.mediaDeleted(itemIDs: ["13"]), .mediaChanged(itemIDs: ["10", "11"])])
     }
 
-    private let settled: [MediaServerEvent] = [.mediaChanged(itemIDs: ["10"]), .watchStateChanged]
+    private let settled: [MediaServerEvent] = [.watchStateChanged(itemIDs: ["10"])]
 
-    @Test func `playback of another client changes its item and the watch state once it pauses or stops`() throws {
+    @Test func `playback of another client changes the watch state of its item once it pauses or stops`() throws {
         #expect(try events(playing(state: "stopped")) == settled)
         #expect(try events(playing(state: "paused")) == settled)
         #expect(try events(playing(state: "playing")).isEmpty)

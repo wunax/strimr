@@ -32,7 +32,7 @@ nonisolated enum JellyfinSocketMessage: Decodable, Sendable {
         case let .userDataChanged(itemIDs):
             // The server sends it when a playback starts or ends and for a watched or favorite change, not for
             // every progress report.
-            return itemIDs.isEmpty ? [] : [.mediaChanged(itemIDs: itemIDs), .watchStateChanged]
+            return itemIDs.isEmpty ? [] : [.watchStateChanged(itemIDs: itemIDs)]
         case let .libraryChanged(change):
             var events: [MediaServerEvent] = []
             if !change.itemsRemoved.isEmpty {

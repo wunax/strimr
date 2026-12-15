@@ -9,8 +9,9 @@ final class PlexServerEventService: MediaServerEventService {
 
     func events() -> AsyncStream<MediaServerEvent> {
         // A server can refuse the socket of a shared or managed user while it accepts its other requests. Each retry
-        // would then go through a full access recovery, so the socket gives up once a recovery did not help.
-        var hasRecoveredAccess = false
+        // would then go through a full access recovery, so the socket gives up when it is refused again after one,
+        // whether that recovery succeeded or failed for good. It tries again when the app returns to the foreground.
+        var hasTriedRecovery = false
         var isRefused = false
         return ServerEventSocket.events { [weak context] in
             guard !isRefused, let context, let snapshot = try? context.serverAccessSnapshot() else { return nil }
@@ -18,7 +19,7 @@ final class PlexServerEventService: MediaServerEventService {
             return ServerEventConnection(
                 socket: context.session.webSocketTask(with: Self.request(snapshot: snapshot)),
                 events: { data in
-                    hasRecoveredAccess = false
+                    hasTriedRecovery = false
                     guard let envelope = try? JSONDecoder().decode(PlexNotificationEnvelope.self, from: data) else {
                         return []
                     }
@@ -29,13 +30,12 @@ final class PlexServerEventService: MediaServerEventService {
                 },
                 onClose: { [weak context] handshakeStatus in
                     guard handshakeStatus == 401 else { return }
-                    guard !hasRecoveredAccess else {
+                    guard !hasTriedRecovery else {
                         isRefused = true
                         return
                     }
-                    guard let context else { return }
-                    hasRecoveredAccess = await (try? context.recoverServerAccess(afterUnauthorizedSnapshot: snapshot))
-                        != nil
+                    hasTriedRecovery = true
+                    try? await context?.recoverServerAccess(afterUnauthorizedSnapshot: snapshot)
                 },
             )
         }
