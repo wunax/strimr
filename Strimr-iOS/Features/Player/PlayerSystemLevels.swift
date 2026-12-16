@@ -32,6 +32,11 @@ final class PlayerSystemLevels {
         volumeSlider.map { _ in Double(AVAudioSession.sharedInstance().outputVolume) }
     }
 
+    /// An AirPlay receiver keeps its own volume, which ignores the slider's value when an app sets it.
+    var canSetVolume: Bool {
+        !AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+
     func setBrightness(_ level: Double) {
         guard let screen else { return }
         if originalBrightness == nil {
@@ -100,6 +105,8 @@ struct PlayerSystemLevelsHost: UIViewRepresentable {
         let view = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         view.isUserInteractionEnabled = false
         view.alpha = 0.01
+        // The slider is larger than its host, and its thumb stays faintly visible over dark video.
+        view.clipsToBounds = true
         view.accessibilityElementsHidden = true
         view.addSubview(MPVolumeView(frame: view.bounds))
         levels.hostView = view

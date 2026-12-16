@@ -3724,6 +3724,28 @@
         }
       }
     },
+    "downloads.status.downloading %lld %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading • %1$lld%% • %2$@/s"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement • %1$lld%% • %2$@/s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载中 • %1$lld%% • %2$@/s"
+          }
+        }
+      }
+    },
     "downloads.status.downloadingBytes %@" : {
       "localizations" : {
         "en" : {
@@ -3742,6 +3764,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载中 • %@"
+          }
+        }
+      }
+    },
+    "downloads.status.downloadingBytes %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading • %1$@ • %2$@/s"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement • %1$@ • %2$@/s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载中 • %1$@ • %2$@/s"
           }
         }
       }

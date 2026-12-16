@@ -110,21 +110,26 @@ struct MediaArtworkPlaceholder: View {
 
 struct MediaImageView: View {
     let viewModel: MediaImageViewModel
+    /// Size in points the artwork is shown at, when the caller knows it.
+    var displaySize: CGSize?
 
     var body: some View {
         // The content keeps its first model in `@State`. Lists keyed by position reuse a cell for another item
         // when they reorder, which would leave the previous item's artwork next to the new title.
-        MediaImageContent(viewModel: viewModel)
+        MediaImageContent(viewModel: viewModel, displaySize: displaySize)
             .id(viewModel.media.id)
     }
 }
 
 private struct MediaImageContent: View {
     @Environment(SettingsManager.self) private var settingsManager
+    @Environment(\.displayScale) private var displayScale
     @State private var viewModel: MediaImageViewModel
+    private let displaySize: CGSize?
 
-    init(viewModel: MediaImageViewModel) {
+    init(viewModel: MediaImageViewModel, displaySize: CGSize?) {
         _viewModel = State(initialValue: viewModel)
+        self.displaySize = displaySize
     }
 
     private var spoilerProtection: SpoilerProtectionLevel {
@@ -150,7 +155,10 @@ private struct MediaImageContent: View {
     var body: some View {
         Group {
             if viewModel.resource != nil {
-                ArtworkResourceView(resource: viewModel.resource)
+                ArtworkResourceView(
+                    resource: viewModel.resource,
+                    pixelSize: displaySize.flatMap { ArtworkPixelSize(displaySize: $0, scale: displayScale) },
+                )
             } else {
                 placeholder
             }

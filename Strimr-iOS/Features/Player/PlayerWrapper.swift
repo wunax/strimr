@@ -8,5 +8,6 @@ struct PlayerWrapper: View {
         PlayerView(viewModel: viewModel)
             .transition(.opacity)
             .handoffPlayback(sharePlayCoordinator.isInSession ? nil : viewModel.handoffMedia)
+            .suppressesThemeMusic()
     }
 }

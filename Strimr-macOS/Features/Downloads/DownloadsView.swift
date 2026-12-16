@@ -132,13 +132,8 @@ struct DownloadsView: View {
     }
 
     private func play(_ item: DownloadItem) {
-        guard item.isPlayable, let url = downloadManager.localVideoURL(for: item) else { return }
-        appModel.showDownloadedPlayer(
-            media: downloadManager.playbackMedia(for: item),
-            url: url,
-            externalSubtitles: downloadManager.localExternalSubtitles(for: item),
-            owner: downloadManager.owner(of: item),
-        )
+        guard item.isPlayable, let request = downloadManager.localPlaybackRequest(for: item) else { return }
+        appModel.showLocalPlayer(request)
     }
 
     private func isSpoilerProtected(_ item: DownloadItem) -> Bool {

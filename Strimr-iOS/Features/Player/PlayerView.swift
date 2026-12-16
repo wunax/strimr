@@ -150,6 +150,7 @@ struct PlayerView: View {
                     playerController.onMediaLoaded = handleMediaLoaded
                     playerController.onLiveDemuxFailure = fallBackToServerTranscode
                     playerController.onPlaybackEnded = handlePlaybackEnded
+                    playerController.onPartChangeRequested = openPart(at:)
                     doubleTapSeek.onCommit = commitDoubleTapSeek
                     playerController.onPictureInPictureStartFailed = {
                         guard scenePhase == .background else { return }
@@ -791,11 +792,15 @@ struct PlayerView: View {
     @ViewBuilder
     private var levelIndicatorOverlay: some View {
         if let levelIndicator {
-            PlayerLevelIndicatorView(adjustment: levelIndicator.adjustment, level: levelIndicator.level)
-                .padding(.top, areControlsShown ? 84 : 24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .transition(.opacity)
-                .allowsHitTesting(false)
+            PlayerLevelIndicatorView(
+                adjustment: levelIndicator.adjustment,
+                level: levelIndicator.level,
+                isAdjustable: levelIndicator.isAdjustable,
+            )
+            .padding(.top, areControlsShown ? 84 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .transition(.opacity)
+            .allowsHitTesting(false)
         }
     }
 
@@ -1538,6 +1543,28 @@ struct PlayerView: View {
         }
     }
 
+    private func openPart(at target: TimeInterval) {
+        let wasPaused = playerController.isPaused
+        Task {
+            do {
+                guard let result = try await viewModel.openPart(containing: target) else { return }
+                activePlaybackURL = nil
+                startPlayback(
+                    url: result.url,
+                    startPosition: result.position,
+                    resetTrackSelection: true,
+                    shouldResumeAfterLoad: !wasPaused,
+                    shouldPauseAfterLoad: wasPaused,
+                )
+            } catch {
+                guard !Task.isCancelled, !error.isCancellation else { return }
+                ErrorReporter.capture(error)
+                playerController.cancelPartChange()
+                qualityNoticeMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func selectVersion(_ versionID: String) {
         guard versionID != viewModel.currentVersionID else { return }
         let position = max(playerController.position, viewModel.position)
@@ -1632,6 +1659,9 @@ struct PlayerView: View {
         if dragIntent == nil {
             dragIntent = beginDrag(value)
         }
+        if dragIntent == .lockedVolume, let volume = systemLevels.volume {
+            showLevelIndicator(.volume, level: volume, isAdjustable: false)
+        }
         guard case let .adjust(adjustment, startLevel) = dragIntent else { return }
         let level = VerticalSwipeAdjustment.level(
             from: startLevel,
@@ -1666,6 +1696,9 @@ struct PlayerView: View {
         guard let (adjustment, startLevel) = swipeAdjustment(for: value) else { return .other }
         doubleTapSeek.cancel()
         pauseScreen.registerInteraction()
+        if adjustment == .volume, !systemLevels.canSetVolume {
+            return .lockedVolume
+        }
         return .adjust(adjustment, startLevel: startLevel)
     }
 
@@ -1686,14 +1719,23 @@ struct PlayerView: View {
         }
     }
 
-    private func showLevelIndicator(_ adjustment: VerticalSwipeAdjustment, level: Double) {
+    private func showLevelIndicator(
+        _ adjustment: VerticalSwipeAdjustment,
+        level: Double,
+        isAdjustable: Bool = true,
+    ) {
         levelIndicatorWorkItem?.cancel()
         if levelIndicator?.adjustment != adjustment {
             withAnimation(Motion.animation(Motion.crossfade, reduceMotion: reduceMotion)) {
-                levelIndicator = PlayerLevelIndicator(adjustment: adjustment, level: level)
+                levelIndicator = PlayerLevelIndicator(
+                    adjustment: adjustment,
+                    level: level,
+                    isAdjustable: isAdjustable,
+                )
             }
         } else {
             levelIndicator?.level = level
+            levelIndicator?.isAdjustable = isAdjustable
         }
 
         let workItem = DispatchWorkItem {
@@ -1832,6 +1874,7 @@ struct PlayerView: View {
             providerStreamIDsByFFIndex: viewModel.providerStreamIDsByFFIndex(),
             externalSubtitles: viewModel.externalSubtitleTracks(),
             scrubThumbnailSource: viewModel.scrubThumbnailSource,
+            partTimeline: viewModel.partTimeline,
             showsScrubThumbnailPreviews: settingsManager.playback.showScrubThumbnailPreviews,
             generatesMissingScrubThumbnailPreviews:
             settingsManager.playback.generateMissingScrubThumbnailPreviews,
@@ -2021,11 +2064,18 @@ struct PlayerView: View {
         {
             selectedAudioTrackID = track.id
             appliedPreferredAudio = true
+        } else if !appliedPreferredAudio,
+                  let track = viewModel.localTrackPickedEarlier(in: audioTracks, type: .audio)
+        {
+            selectedAudioTrackID = track.id
+            playerController.selectAudioTrack(id: track.id)
+            appliedPreferredAudio = true
         }
 
         if !appliedPreferredSubtitle,
-           let preferredSubtitleStreamID = viewModel.preferredSubtitleStreamID,
-           let track = subtitleTracks.first(where: { $0.providerStreamID == preferredSubtitleStreamID })
+           let track = viewModel.preferredSubtitleStreamID.flatMap({ streamID in
+               subtitleTracks.first(where: { $0.providerStreamID == streamID })
+           }) ?? viewModel.localTrackPickedEarlier(in: subtitleTracks, type: .subtitle)
         {
             selectedSubtitleTrackID = track.id
             playerController.selectSubtitleTrack(
@@ -2339,10 +2389,12 @@ private enum PlayerSheet: String, Identifiable {
 
 private enum PlayerDragIntent: Equatable {
     case adjust(VerticalSwipeAdjustment, startLevel: Double)
+    case lockedVolume
     case other
 }
 
 private struct PlayerLevelIndicator {
     let adjustment: VerticalSwipeAdjustment
     var level: Double
+    var isAdjustable: Bool
 }

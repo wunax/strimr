@@ -78,6 +78,7 @@ final class AppModel: PlaybackPresenting {
         let localMedia: MediaItem?
         let localPlaybackURL: URL?
         let localExternalSubtitles: [ExternalSubtitleTrack]
+        var localParts: [LocalPlaybackPart] = []
         let localOwner: MediaOwner?
         let mediaQueue: PlaybackQueue?
         let mediaServices: MediaServices?
@@ -95,29 +96,13 @@ final class AppModel: PlaybackPresenting {
             liveTVContext = nil
         }
 
-        init(
-            localMedia: MediaItem,
-            localPlaybackURL: URL,
-            localExternalSubtitles: [ExternalSubtitleTrack],
-            localOwner: MediaOwner?,
-        ) {
-            shouldResumeFromOffset = true
-            notice = nil
-            self.localMedia = localMedia
-            self.localPlaybackURL = localPlaybackURL
-            self.localExternalSubtitles = localExternalSubtitles
-            self.localOwner = localOwner
-            mediaQueue = nil
-            mediaServices = nil
-            liveTVContext = nil
-        }
-
         init(request: LocalPlaybackRequest) {
             shouldResumeFromOffset = request.resumes
             notice = nil
             localMedia = request.media
             localPlaybackURL = request.url
             localExternalSubtitles = request.externalSubtitles
+            localParts = request.parts
             localOwner = request.owner
             mediaQueue = nil
             mediaServices = nil
@@ -286,20 +271,6 @@ final class AppModel: PlaybackPresenting {
 
     func showExploreRail(_ rail: ExploreRail) {
         append(.exploreRail(rail))
-    }
-
-    func showDownloadedPlayer(
-        media: MediaItem,
-        url: URL,
-        externalSubtitles: [ExternalSubtitleTrack],
-        owner: MediaOwner?,
-    ) {
-        playerPresentation = PlayerPresentation(
-            localMedia: media,
-            localPlaybackURL: url,
-            localExternalSubtitles: externalSubtitles,
-            localOwner: owner,
-        )
     }
 
     func showLocalPlayer(_ request: LocalPlaybackRequest) {
