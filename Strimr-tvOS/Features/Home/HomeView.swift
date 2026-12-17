@@ -109,6 +109,9 @@ struct HomeView: View {
         .onChange(of: viewModel.contentRevisions) {
             viewModel.refreshAfterContentChanges()
         }
+        .onChange(of: viewModel.serverEventRevisions) {
+            viewModel.refreshAfterServerEvents()
+        }
         .onChange(of: scenePhase) { _, newValue in
             guard newValue == .active else { return }
             Task { await viewModel.refreshIfNeeded() }

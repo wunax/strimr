@@ -1816,6 +1816,7 @@ enum PlexMediaServicesFactory {
             versionSelectionStore: versionSelectionStore,
         )
         adapter.services = services
+        services.serverEvents = PlexServerEventService(context: context)
         services.availabilityProbeURL = { [weak context] in
             context?.baseURLServer?.appendingPathComponent("identity")
         }
