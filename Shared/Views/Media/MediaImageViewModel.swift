@@ -19,6 +19,8 @@ final class MediaImageViewModel {
     var landscapeEpisodeArtwork = LandscapeEpisodeArtwork.episode
     var portraitEpisodeArtwork = PortraitEpisodeArtwork.series
     private(set) var resource: ArtworkResource?
+    /// False while a load is pending, so a card can tell "still loading" from "has no artwork".
+    private(set) var hasLoaded = false
 
     init(services: MediaServices, artworkKind: ArtworkKind, media: MediaDisplayItem) {
         service = services.artwork
@@ -64,6 +66,12 @@ final class MediaImageViewModel {
     }
 
     func load() async {
+        hasLoaded = false
+        defer {
+            if !Task.isCancelled {
+                hasLoaded = true
+            }
+        }
         let path: String? = if let item = media.playableItem,
                                followsSeriesArtworkPreference(
                                    landscape: landscapeEpisodeArtwork,
@@ -96,6 +104,7 @@ final class MediaImageViewModel {
         do {
             resource = try await service.artwork(path: path, width: nil, height: nil)
         } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return }
             resource = nil
         }
     }

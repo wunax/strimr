@@ -321,6 +321,7 @@ struct LiveTVGuideBanner: View {
             if let path = program.thumbPath ?? program.artPath {
                 ArtworkPathView(path: path, width: 480, height: 270)
                     .frame(width: bannerImageWidth, height: bannerImageWidth * 9 / 16)
+                    .background(.surfaceSubtle)
                     .clipped()
                     .mediaArtworkStyle(.compact)
                     .accessibilityHidden(true)

@@ -229,6 +229,7 @@ struct MediaDetailView: View {
                             width: 1400,
                             height: 800,
                         )
+                        .background(.surfaceSubtle)
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)

@@ -75,4 +75,23 @@ struct MediaImageViewModelTests {
             portrait: .season,
         ))
     }
+
+    @Test func `a failed load ends loading`() async {
+        let model = viewModel(episode(), kind: .cardThumb)
+
+        await model.load()
+
+        #expect(model.hasLoaded)
+    }
+
+    @Test func `a reload cancelled by a newer one leaves it loading`() async {
+        let model = viewModel(episode(), kind: .cardThumb)
+        await model.load()
+
+        let reload = Task { await model.load() }
+        reload.cancel()
+        await reload.value
+
+        #expect(!model.hasLoaded)
+    }
 }
