@@ -21,7 +21,7 @@ struct EpisodeArtworkView: View {
         )
         .id(artworkPath)
         .frame(width: width, height: width / aspectRatio)
-        .background(Color.black)
+        .background(.surfaceSubtle)
         .overlay(alignment: .bottomLeading) {
             if let progress {
                 CardProgressBar(progress: progress)
