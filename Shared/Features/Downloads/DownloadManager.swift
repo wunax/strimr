@@ -325,22 +325,15 @@ final class DownloadManager: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    /// Enriches pending downloads of the active owner on `server` (legacy downloads, or ones queued offline) and,
-    /// when coming back online, refreshes the pinned metadata of already enriched ones.
+    /// Enriches pending and orphaned downloads of the active owner on `server` (legacy downloads, ones queued offline
+    /// or whose media was gone) and, when coming back online, refreshes the pinned metadata of already enriched ones.
     private func enrichDownloads(on server: ServerIdentity, refreshingEnriched: Bool) {
         guard enrichmentTasks[server] == nil,
               let enrichment = OfflineCoordinator.shared.enrichment
         else { return }
         let candidates = ownedItems.filter { item in
-            guard item.identity?.server == server else { return false }
-            switch item.enrichmentState ?? .pending {
-            case .pending:
-                return true
-            case .done:
-                return refreshingEnriched
-            case .orphaned:
-                return false
-            }
+            item.identity?.server == server
+                && (item.enrichmentState ?? .pending).needsEnrichment(refreshingEnriched: refreshingEnriched)
         }
         guard !candidates.isEmpty else { return }
         enrichmentTasks[server] = Task { [weak self] in

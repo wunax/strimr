@@ -108,4 +108,11 @@ struct DownloadModelsTests {
         #expect(item.overallProgress(ofCurrentPart: 0.5) == 0.5)
         #expect(item.downloadedPartsBytes == 500)
     }
+
+    @Test func `a download whose media was gone is enriched again in case it came back`() {
+        #expect(DownloadEnrichmentState.orphaned.needsEnrichment(refreshingEnriched: false))
+        #expect(DownloadEnrichmentState.pending.needsEnrichment(refreshingEnriched: false))
+        #expect(!DownloadEnrichmentState.done.needsEnrichment(refreshingEnriched: false))
+        #expect(DownloadEnrichmentState.done.needsEnrichment(refreshingEnriched: true))
+    }
 }
