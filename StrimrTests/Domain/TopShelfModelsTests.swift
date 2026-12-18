@@ -251,7 +251,7 @@ struct TopShelfModelsTests {
         #expect(TopShelfSessions.activation(of: "profile-a", v2: nil, hasLegacyEntries: false) == .keep)
     }
 
-    @Test func `an owner saved without its user still decodes and keeps nothing`() {
+    @Test func `an owner saved without its user still decodes and is not kept`() {
         let json = #"[{"provider":"plex","serverURL":"https://a.example.invalid","serverID":"a","owner":{"profileID":"profile-a","accountID":"account-1"}}]"#
         let stored = TopShelfSessions.decode(v2: Data(json.utf8), v1: nil).sessions
         let key = TopShelfStoredSession.tokenKey(provider: "plex", serverID: "a")
@@ -265,7 +265,7 @@ struct TopShelfModelsTests {
 
         #expect(stored.first?.owner?.profileID == "profile-a")
         #expect(changes.sessions.isEmpty)
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: Data(json.utf8), hasLegacyEntries: false) == .keep)
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: Data(json.utf8), hasLegacyEntries: false) == .clear)
     }
 
     @Test func `a list that does not decode is cleared on activation`() {
