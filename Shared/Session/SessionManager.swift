@@ -317,6 +317,9 @@ final class SessionManager {
         activeProfile = profile
         profileStore.setActiveProfile(profile.id)
         registry.activate(profile: profile, links: links)
+        #if os(tvOS)
+            clearTopShelf(unlessOwnedBy: Set(links.map { TopShelfOwner(profile: profile, link: $0) }))
+        #endif
         await registry.waitForFirstReady(timeout: .seconds(3))
         guard activeProfile?.id == profile.id else { return }
         status = .ready
@@ -667,19 +670,37 @@ final class SessionManager {
     }
 
     #if os(tvOS)
-        /// Shares the active profile's servers with the Top Shelf extension.
+        /// Shares the active profile's servers with the Top Shelf extension, then asks tvOS to reload it.
         func updateTopShelf() {
-            let sessions = registry.topShelfSessions()
+            let snapshot = registry.topShelfSessions()
             do {
-                if sessions.isEmpty {
+                if snapshot.isEmpty {
                     topShelfSessionStore.clear()
                 } else {
-                    try topShelfSessionStore.save(sessions)
+                    try topShelfSessionStore.save(snapshot)
                 }
             } catch {
                 ErrorReporter.capture(error)
+                return
             }
             TVTopShelfContentProvider.topShelfContentDidChange()
+        }
+
+        /// The Top Shelf is only visible while the app is not in front, and a ready server can change its address
+        /// or token in place (a refresh after returning to the foreground, a token recovery, a custom address)
+        /// without the set of ready servers changing. Leaving the app hands over the credentials in use and
+        /// reloads the shelf, which also picks up a changed Continue Watching.
+        func updateTopShelfOnLeave() {
+            guard status == .ready, !isChildProfileActive else { return }
+            updateTopShelf()
+        }
+
+        /// Activating a profile empties the shelf of servers that other profiles or links stored, at once and without
+        /// waiting for an observer to see the switch. The servers of the profile join when they are ready.
+        private func clearTopShelf(unlessOwnedBy owners: Set<TopShelfOwner>) {
+            if topShelfSessionStore.clear(unlessOwnedBy: owners) {
+                TVTopShelfContentProvider.topShelfContentDidChange()
+            }
         }
     #endif
 }

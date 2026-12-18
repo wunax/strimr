@@ -15,8 +15,9 @@ struct Keychain {
         self.accessGroup = accessGroup
     }
 
+    /// On iOS and tvOS an existing item is updated in place, so a reader in another process (the Top Shelf
+    /// extension) never finds it missing while it changes. macOS keeps replacing the item as before.
     func setString(_ value: String, forKey key: String) throws {
-        let data = Data(value.utf8)
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -25,14 +26,25 @@ struct Keychain {
         if let accessGroup {
             query[kSecAttrAccessGroup as String] = accessGroup
         }
-        SecItemDelete(query as CFDictionary)
+        let data = Data(value.utf8)
 
-        var attributes = query
-        attributes[kSecValueData as String] = data
-        #if !os(macOS)
-            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        #if os(macOS)
+            SecItemDelete(query as CFDictionary)
+            let status = SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+        #else
+            let attributes: [String: Any] = [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            ]
+            var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            if status == errSecItemNotFound {
+                status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+                if status == errSecDuplicateItem {
+                    // Another writer added it in between.
+                    status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+                }
+            }
         #endif
-        let status = SecItemAdd(attributes as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw KeychainError.unexpectedStatus(status)
         }
