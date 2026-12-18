@@ -35,7 +35,10 @@ import Foundation
         func save(_ snapshot: TopShelfSnapshot) throws {
             guard let keychain else { return }
             let credentials = snapshot.credentials
-            let stored = TopShelfSessions.decode(v2: defaults?.data(forKey: TopShelfSessions.sessionsKey), v1: nil)
+            let v2 = defaults?.data(forKey: TopShelfSessions.sessionsKey)
+            let storedList = v2.flatMap { try? JSONDecoder().decode([TopShelfStoredSession].self, from: $0) }
+            // A list that does not decode is replaced like entries of an older format.
+            let replacesList = hasLegacyEntries || (v2 != nil && storedList == nil)
             let current = credentials.map { credential in
                 var session = credential.session
                 session.tokenCheck = TopShelfSessions.tokenCheck(credential.token)
@@ -50,17 +53,16 @@ import Foundation
             }
             let changes = TopShelfSessions.changes(
                 current: current,
-                storedSessions: stored.sessions,
+                storedSessions: storedList ?? [],
                 storedTokens: storedTokens,
                 keptOwners: snapshot.unreadable,
             )
-            let hasLegacyEntries = hasLegacyEntries
-            guard !changes.isEmpty || hasLegacyEntries else { return }
+            guard !changes.isEmpty || replacesList else { return }
             for (key, token) in changes.tokensToWrite {
                 try keychain.setString(token, forKey: key)
             }
             // The extension reads an older format only while no list exists, so one is written to replace it.
-            if changes.writesSessions || hasLegacyEntries {
+            if changes.writesSessions || replacesList {
                 try defaults?.set(JSONEncoder().encode(changes.sessions), forKey: TopShelfSessions.sessionsKey)
             }
             for key in changes.tokenKeysToDelete {

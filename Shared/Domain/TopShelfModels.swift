@@ -30,8 +30,9 @@ nonisolated struct TopShelfStoredSession: Codable, Hashable, Sendable {
 nonisolated struct TopShelfOwner: Codable, Hashable, Sendable {
     let profileID: String
     let accountID: String
-    /// Plex Home user or Jellyfin user of the link, which can change while the profile and account stay.
-    let userID: String
+    /// Plex Home user or Jellyfin user of the link, which can change while the profile and account stay. Optional so a
+    /// list saved before it existed still decodes; such an owner matches no ready server.
+    var userID: String?
 }
 
 /// What activating a profile does to the shelf.
@@ -81,13 +82,15 @@ nonisolated enum TopShelfSessions {
     }
 
     /// Activating `profileID` keeps a list that only it stored, and clears one that holds an entry of another profile
-    /// or of a version without owners. Without a list, entries of an older format belong to no profile and go.
+    /// or of a version without owners, or that does not decode. Without a list, entries of an older format belong to
+    /// no profile and go.
     static func activation(of profileID: String, v2: Data?, hasLegacyEntries: Bool) -> TopShelfActivation {
-        if let v2, let sessions = try? JSONDecoder().decode([TopShelfStoredSession].self, from: v2) {
-            guard sessions.allSatisfy({ $0.owner?.profileID == profileID }) else { return .clear }
-            return hasLegacyEntries ? .removeLegacyEntries : .keep
-        }
-        return hasLegacyEntries ? .clear : .keep
+        guard let v2 else { return hasLegacyEntries ? .clear : .keep }
+        // A list that does not decode belongs to no one either.
+        guard let sessions = try? JSONDecoder().decode([TopShelfStoredSession].self, from: v2),
+              sessions.allSatisfy({ $0.owner?.profileID == profileID })
+        else { return .clear }
+        return hasLegacyEntries ? .removeLegacyEntries : .keep
     }
 
     /// The first 8 bytes of the token's SHA-256, enough to tell two tokens apart without storing the token.
