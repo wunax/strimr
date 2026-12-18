@@ -261,6 +261,16 @@ struct TopShelfModelsTests {
         #expect(TopShelfSessions.activation(owners: [otherAccount, ownerA], v2: own, hasLegacyEntries: false) == .keep)
     }
 
+    @Test func `activating a profile clears a list that is only partly its own`() throws {
+        let otherUser = TopShelfOwner(profileID: ownerA.profileID, accountID: ownerA.accountID, userID: "user-2")
+        let mixed = try JSONEncoder().encode([
+            plexSession(url: "https://a.example.invalid", serverID: "a", owner: ownerA),
+            plexSession(url: "https://b.example.invalid", serverID: "b", owner: otherUser),
+        ])
+
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: mixed, hasLegacyEntries: false) == .clear)
+    }
+
     @Test func `an owner saved without its user still decodes and is not kept`() {
         let json = #"[{"provider":"plex","serverURL":"https://a.example.invalid","serverID":"a","owner":{"profileID":"profile-a","accountID":"account-1"}}]"#
         let stored = TopShelfSessions.decode(v2: Data(json.utf8), v1: nil).sessions
