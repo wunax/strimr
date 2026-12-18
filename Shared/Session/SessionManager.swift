@@ -318,7 +318,7 @@ final class SessionManager {
         profileStore.setActiveProfile(profile.id)
         registry.activate(profile: profile, links: links)
         #if os(tvOS)
-            clearTopShelf(unlessOwnedBy: profile)
+            clearTopShelf(unlessOwnedBy: Set(links.map { TopShelfOwner(profile: profile, link: $0) }))
         #endif
         await registry.waitForFirstReady(timeout: .seconds(3))
         guard activeProfile?.id == profile.id else { return }
@@ -695,10 +695,10 @@ final class SessionManager {
             updateTopShelf()
         }
 
-        /// A profile switch empties the shelf of the previous profile's servers at once, without waiting for an
-        /// observer to see the switch; the servers of the new profile join when they are ready.
-        private func clearTopShelf(unlessOwnedBy profile: StrimrProfile) {
-            if topShelfSessionStore.clear(unlessOwnedBy: profile.id) {
+        /// Activating a profile empties the shelf of servers that other profiles or links stored, at once and without
+        /// waiting for an observer to see the switch. The servers of the profile join when they are ready.
+        private func clearTopShelf(unlessOwnedBy owners: Set<TopShelfOwner>) {
+            if topShelfSessionStore.clear(unlessOwnedBy: owners) {
                 TVTopShelfContentProvider.topShelfContentDidChange()
             }
         }

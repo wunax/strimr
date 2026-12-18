@@ -819,7 +819,7 @@ final class ServerRegistry {
             var snapshot = TopShelfSnapshot()
             for server in order {
                 guard let entry = entries[server], entry.session.isActive else { continue }
-                let owner = TopShelfOwner(profileID: profile.id, accountID: entry.link.accountID, userID: entry.userID)
+                let owner = TopShelfOwner(profile: profile, link: entry.link)
                 if let credential = topShelfCredentials(server: server, entry: entry, owner: owner) {
                     snapshot.credentials.append(credential)
                 } else {

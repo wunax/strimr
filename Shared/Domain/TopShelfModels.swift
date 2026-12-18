@@ -81,14 +81,14 @@ nonisolated enum TopShelfSessions {
         return ([session], [session.tokenKey: legacyTokenKey])
     }
 
-    /// Activating `profileID` keeps a list that only it stored, and clears one that holds an entry of another profile,
-    /// of a version without owners or without the owner's user, or that does not decode. Without a list, entries of an
-    /// older format belong to no profile and go.
-    static func activation(of profileID: String, v2: Data?, hasLegacyEntries: Bool) -> TopShelfActivation {
+    /// Activating a profile keeps a list that only its links (`owners`) stored, and clears one that holds an entry of
+    /// another profile, account or user, of a version without owners, or that does not decode. Without a list,
+    /// entries of an older format belong to no profile and go.
+    static func activation(owners: Set<TopShelfOwner>, v2: Data?, hasLegacyEntries: Bool) -> TopShelfActivation {
         guard let v2 else { return hasLegacyEntries ? .clear : .keep }
         // A list that does not decode belongs to no one either.
         guard let sessions = try? JSONDecoder().decode([TopShelfStoredSession].self, from: v2),
-              sessions.allSatisfy({ $0.owner?.profileID == profileID && $0.owner?.userID != nil })
+              sessions.allSatisfy({ $0.owner.map(owners.contains) == true })
         else { return .clear }
         return hasLegacyEntries ? .removeLegacyEntries : .keep
     }

@@ -17,6 +17,12 @@ import Foundation
         }
     }
 
+    extension TopShelfOwner {
+        init(profile: StrimrProfile, link: ProfileLink) {
+            self.init(profileID: profile.id, accountID: link.accountID, userID: link.user.userID)
+        }
+    }
+
     /// Shares the servers of the active profile with the Top Shelf extension: the list in the app group, one token per
     /// server in the shared Keychain.
     struct TopShelfSessionStore {
@@ -71,12 +77,12 @@ import Foundation
             removeLegacyEntries(keychain: keychain)
         }
 
-        /// Clears the shelf when it holds servers that another profile stored, or that a version without owners
-        /// stored. Called when a profile becomes active, before any of its servers is ready. Returns whether it
-        /// cleared the shelf.
-        func clear(unlessOwnedBy profileID: String) -> Bool {
+        /// Clears the shelf when it holds servers that none of `owners` (the links of the profile becoming active)
+        /// stored, or that a version without owners stored. Called before any of the profile's servers is ready.
+        /// Returns whether it cleared the shelf.
+        func clear(unlessOwnedBy owners: Set<TopShelfOwner>) -> Bool {
             switch TopShelfSessions.activation(
-                of: profileID,
+                owners: owners,
                 v2: defaults?.data(forKey: TopShelfSessions.sessionsKey),
                 hasLegacyEntries: hasLegacyEntries,
             ) {

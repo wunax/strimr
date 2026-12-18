@@ -245,10 +245,20 @@ struct TopShelfModelsTests {
         let foreign = try JSONEncoder().encode([plexSession(url: "https://a.example.invalid", owner: other)])
         let ownerless = Data(#"[{"provider":"plex","serverURL":"https://a.example.invalid","serverID":"a"}]"#.utf8)
 
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: own, hasLegacyEntries: false) == .keep)
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: foreign, hasLegacyEntries: false) == .clear)
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: ownerless, hasLegacyEntries: false) == .clear)
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: nil, hasLegacyEntries: false) == .keep)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: own, hasLegacyEntries: false) == .keep)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: foreign, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: ownerless, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: nil, hasLegacyEntries: false) == .keep)
+    }
+
+    @Test func `activating a profile whose link changed clears the list of the earlier link`() throws {
+        let own = try JSONEncoder().encode([plexSession(url: "https://a.example.invalid", owner: ownerA)])
+        let otherUser = TopShelfOwner(profileID: ownerA.profileID, accountID: ownerA.accountID, userID: "user-2")
+        let otherAccount = TopShelfOwner(profileID: ownerA.profileID, accountID: "account-2", userID: ownerA.userID)
+
+        #expect(TopShelfSessions.activation(owners: [otherUser], v2: own, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(owners: [otherAccount], v2: own, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(owners: [otherAccount, ownerA], v2: own, hasLegacyEntries: false) == .keep)
     }
 
     @Test func `an owner saved without its user still decodes and is not kept`() {
@@ -265,20 +275,20 @@ struct TopShelfModelsTests {
 
         #expect(stored.first?.owner?.profileID == "profile-a")
         #expect(changes.sessions.isEmpty)
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: Data(json.utf8), hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: Data(json.utf8), hasLegacyEntries: false) == .clear)
     }
 
     @Test func `a list that does not decode is cleared on activation`() {
         let broken = Data(#"[{"provider":"plex"}]"#.utf8)
 
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: broken, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: broken, hasLegacyEntries: false) == .clear)
     }
 
     @Test func `a leftover older entry does not clear the list of the active profile`() throws {
         let own = try JSONEncoder().encode([plexSession(url: "https://a.example.invalid", owner: ownerA)])
 
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: own, hasLegacyEntries: true) == .removeLegacyEntries)
-        #expect(TopShelfSessions.activation(of: "profile-a", v2: nil, hasLegacyEntries: true) == .clear)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: own, hasLegacyEntries: true) == .removeLegacyEntries)
+        #expect(TopShelfSessions.activation(owners: [ownerA], v2: nil, hasLegacyEntries: true) == .clear)
     }
 
     @Test func `an entry saved before owners existed is not kept for an unreadable server`() {
