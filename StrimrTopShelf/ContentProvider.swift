@@ -165,12 +165,8 @@ final class ContentProvider: TVTopShelfContentProvider {
             "HTTP \(status)"
         case TopShelfError.invalidURL:
             "invalid URL"
-        case let DecodingError.keyNotFound(key, context):
-            "decoding failed, missing \(codingPath(context.codingPath + [key]))"
-        case let DecodingError.typeMismatch(_, context),
-             let DecodingError.valueNotFound(_, context),
-             let DecodingError.dataCorrupted(context):
-            "decoding failed at \(codingPath(context.codingPath))"
+        case let error as DecodingError:
+            TopShelfSessions.describe(error)
         case is CancellationError:
             "cancelled"
         case let error as URLError where error.code == .cancelled:
@@ -180,10 +176,6 @@ final class ContentProvider: TVTopShelfContentProvider {
         default:
             "\(type(of: error))"
         }
-    }
-
-    private static func codingPath(_ keys: [any CodingKey]) -> String {
-        keys.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
     }
 
     private static func fetchPlexHub(path: String, session: TopShelfSession) async throws -> [PlexTopShelfItem] {
@@ -519,17 +511,17 @@ private struct TopShelfDisplayItem: Sendable {
 private struct PlexHubContainer: Decodable {
     struct MediaContainer: Decodable {
         let hub: [PlexTopShelfHub]?
-        private enum CodingKeys: String, CodingKey { case hub = "Hub" }
+        private enum CodingKeys: String, TopShelfSchemaKey { case hub = "Hub" }
     }
 
     let mediaContainer: MediaContainer
-    private enum CodingKeys: String, CodingKey { case mediaContainer = "MediaContainer" }
+    private enum CodingKeys: String, TopShelfSchemaKey { case mediaContainer = "MediaContainer" }
 }
 
 private struct PlexTopShelfHub: Decodable {
     let hubIdentifier: String
     let metadata: [PlexTopShelfItem]
-    private enum CodingKeys: String, CodingKey { case hubIdentifier; case metadata = "Metadata" }
+    private enum CodingKeys: String, TopShelfSchemaKey { case hubIdentifier; case metadata = "Metadata" }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         hubIdentifier = try container.decode(String.self, forKey: .hubIdentifier)
@@ -540,6 +532,7 @@ private struct PlexTopShelfHub: Decodable {
 private struct PlexTopShelfItem: Decodable {
     struct Guid: Decodable {
         let id: String
+        private enum CodingKeys: String, TopShelfSchemaKey { case id }
     }
 
     let ratingKey: String
@@ -559,7 +552,7 @@ private struct PlexTopShelfItem: Decodable {
     let duration: Int?
     let guids: [Guid]?
 
-    private enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, TopShelfSchemaKey {
         case ratingKey, type, title, editionTitle, guid, parentTitle, grandparentTitle, parentIndex, index, thumb, art
         case lastViewedAt, addedAt, viewOffset, duration
         case guids = "Guid"
@@ -568,7 +561,7 @@ private struct PlexTopShelfItem: Decodable {
 
 private struct JellyfinItemsResponse: Decodable {
     let items: [JellyfinTopShelfItem]
-    private enum CodingKeys: String, CodingKey { case items = "Items" }
+    private enum CodingKeys: String, TopShelfSchemaKey { case items = "Items" }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         items = try container.decodeIfPresent([JellyfinTopShelfItem].self, forKey: .items) ?? []
@@ -579,7 +572,7 @@ private struct JellyfinTopShelfItem: Decodable {
     struct UserData: Decodable {
         let lastPlayedDate: String?
         let playbackPositionTicks: Int64?
-        private enum CodingKeys: String, CodingKey {
+        private enum CodingKeys: String, TopShelfSchemaKey {
             case lastPlayedDate = "LastPlayedDate"
             case playbackPositionTicks = "PlaybackPositionTicks"
         }
@@ -598,7 +591,7 @@ private struct JellyfinTopShelfItem: Decodable {
     let dateCreated: String?
     let runTimeTicks: Int64?
     let userData: UserData?
-    private enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, TopShelfSchemaKey {
         case id = "Id"; case name = "Name"; case type = "Type"
         case seriesName = "SeriesName"; case seasonName = "SeasonName"
         case parentIndexNumber = "ParentIndexNumber"; case indexNumber = "IndexNumber"

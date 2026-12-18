@@ -261,6 +261,46 @@ struct TopShelfModelsTests {
         #expect(sessions.first?.tokenCheck == nil)
     }
 
+    @Test func `a decoding error does not log a dictionary key of the response`() throws {
+        let json = #"{"Items":[{"Id":"1","Name":"Movie","Type":"Movie","ProviderIds":{"private.example.invalid":1}}]}"#
+
+        let error = try #require(decodingError(json))
+        let description = TopShelfSessions.describe(error)
+
+        #expect(description == "decoding failed at Items.0.ProviderIds.<key>")
+        #expect(!description.contains("private"))
+    }
+
+    @Test func `a missing field is logged by its name`() throws {
+        let error = try #require(decodingError(#"{"Items":[{"Id":"1","Type":"Movie"}]}"#))
+
+        #expect(TopShelfSessions.describe(error) == "decoding failed, missing Items.0.Name")
+    }
+
+    private struct ItemsFixture: Decodable {
+        struct Entry: Decodable {
+            let id: String
+            let name: String
+            let type: String
+            let providerIDs: [String: String]?
+            private enum CodingKeys: String, TopShelfSchemaKey {
+                case id = "Id"; case name = "Name"; case type = "Type"; case providerIDs = "ProviderIds"
+            }
+        }
+
+        let items: [Entry]
+        private enum CodingKeys: String, TopShelfSchemaKey { case items = "Items" }
+    }
+
+    private func decodingError(_ json: String) -> DecodingError? {
+        do {
+            _ = try JSONDecoder().decode(ItemsFixture.self, from: Data(json.utf8))
+            return nil
+        } catch {
+            return error as? DecodingError
+        }
+    }
+
     private let ownerA = TopShelfOwner(profileID: "profile-a", accountID: "account-1")
 
     private func plexSession(

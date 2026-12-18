@@ -32,6 +32,10 @@ nonisolated struct TopShelfOwner: Codable, Hashable, Sendable {
     let accountID: String
 }
 
+/// The coding keys of the extension's response models. Their names may appear in the log; any other key, such as a
+/// dictionary key, comes from the server's response and is left out.
+nonisolated protocol TopShelfSchemaKey: CodingKey {}
+
 nonisolated struct TopShelfSessionChanges {
     /// The list the extension should read.
     let sessions: [TopShelfStoredSession]
@@ -95,6 +99,28 @@ nonisolated enum TopShelfSessions {
             writesSessions: sessions != storedSessions,
             tokenKeysToDelete: storedSessions.map(\.tokenKey).filter { !listedKeys.contains($0) },
         )
+    }
+
+    /// A decoding error as the log shows it: where it failed, as field names of the response models and positions in
+    /// arrays. Every other key is `<key>`, since a dictionary key is text of the server's response.
+    static func describe(_ error: DecodingError) -> String {
+        switch error {
+        case let .keyNotFound(key, context):
+            "decoding failed, missing \(codingPath(context.codingPath + [key]))"
+        case let .typeMismatch(_, context), let .valueNotFound(_, context), let .dataCorrupted(context):
+            "decoding failed at \(codingPath(context.codingPath))"
+        @unknown default:
+            "decoding failed"
+        }
+    }
+
+    private static func codingPath(_ keys: [any CodingKey]) -> String {
+        keys.map { key in
+            if key is any TopShelfSchemaKey {
+                return key.stringValue
+            }
+            return key.intValue.map(String.init) ?? "<key>"
+        }.joined(separator: ".")
     }
 
     /// Runs `operations` at the same time and returns the results that arrive within `deadline`, in the order they
