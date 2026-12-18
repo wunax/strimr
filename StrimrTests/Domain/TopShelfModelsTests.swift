@@ -195,7 +195,7 @@ struct TopShelfModelsTests {
 
     @Test func `another profile on the same server does not keep the stored entry`() throws {
         let stored = try plexSession(url: "https://shared.example.invalid", serverID: "shared", owner: ownerA)
-        let otherProfile = TopShelfOwner(profileID: "profile-b", accountID: ownerA.accountID)
+        let otherProfile = TopShelfOwner(profileID: "profile-b", accountID: ownerA.accountID, userID: ownerA.userID)
 
         let changes = TopShelfSessions.changes(
             current: [],
@@ -211,7 +211,7 @@ struct TopShelfModelsTests {
 
     @Test func `another account of the same profile does not keep the stored entry`() throws {
         let stored = try plexSession(url: "https://shared.example.invalid", serverID: "shared", owner: ownerA)
-        let otherAccount = TopShelfOwner(profileID: ownerA.profileID, accountID: "account-2")
+        let otherAccount = TopShelfOwner(profileID: ownerA.profileID, accountID: "account-2", userID: ownerA.userID)
 
         let changes = TopShelfSessions.changes(
             current: [],
@@ -222,6 +222,40 @@ struct TopShelfModelsTests {
 
         #expect(changes.sessions.isEmpty)
         #expect(changes.tokenKeysToDelete == [stored.tokenKey])
+    }
+
+    @Test func `another user of the same account does not keep the stored entry`() throws {
+        let stored = try plexSession(url: "https://shared.example.invalid", serverID: "shared", owner: ownerA)
+        let otherUser = TopShelfOwner(profileID: ownerA.profileID, accountID: ownerA.accountID, userID: "user-2")
+
+        let changes = TopShelfSessions.changes(
+            current: [],
+            storedSessions: [stored],
+            storedTokens: [:],
+            keptOwners: [stored.tokenKey: otherUser],
+        )
+
+        #expect(changes.sessions.isEmpty)
+        #expect(changes.tokenKeysToDelete == [stored.tokenKey])
+    }
+
+    @Test func `activating a profile keeps only a list it stored`() throws {
+        let own = try JSONEncoder().encode([plexSession(url: "https://a.example.invalid", owner: ownerA)])
+        let other = TopShelfOwner(profileID: "profile-b", accountID: "account-1", userID: "user-1")
+        let foreign = try JSONEncoder().encode([plexSession(url: "https://a.example.invalid", owner: other)])
+        let ownerless = Data(#"[{"provider":"plex","serverURL":"https://a.example.invalid","serverID":"a"}]"#.utf8)
+
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: own, hasLegacyEntries: false) == .keep)
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: foreign, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: ownerless, hasLegacyEntries: false) == .clear)
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: nil, hasLegacyEntries: false) == .keep)
+    }
+
+    @Test func `a leftover older entry does not clear the list of the active profile`() throws {
+        let own = try JSONEncoder().encode([plexSession(url: "https://a.example.invalid", owner: ownerA)])
+
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: own, hasLegacyEntries: true) == .removeLegacyEntries)
+        #expect(TopShelfSessions.activation(of: "profile-a", v2: nil, hasLegacyEntries: true) == .clear)
     }
 
     @Test func `an entry saved before owners existed is not kept for an unreadable server`() {
@@ -301,7 +335,7 @@ struct TopShelfModelsTests {
         }
     }
 
-    private let ownerA = TopShelfOwner(profileID: "profile-a", accountID: "account-1")
+    private let ownerA = TopShelfOwner(profileID: "profile-a", accountID: "account-1", userID: "user-1")
 
     private func plexSession(
         url: String,

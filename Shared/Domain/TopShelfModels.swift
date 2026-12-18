@@ -25,11 +25,21 @@ nonisolated struct TopShelfStoredSession: Codable, Hashable, Sendable {
     }
 }
 
-/// Who a stored entry belongs to. Two profiles, or two accounts of one profile, can use the same server, and the token
-/// key names only the server.
+/// Who a stored entry belongs to. Two profiles, or two accounts or users of one profile, can use the same server, and
+/// the token key names only the server.
 nonisolated struct TopShelfOwner: Codable, Hashable, Sendable {
     let profileID: String
     let accountID: String
+    /// Plex Home user or Jellyfin user of the link, which can change while the profile and account stay.
+    let userID: String
+}
+
+/// What activating a profile does to the shelf.
+nonisolated enum TopShelfActivation: Equatable {
+    case keep
+    /// The list belongs to the profile; only entries of older formats, which the extension no longer reads, are left.
+    case removeLegacyEntries
+    case clear
 }
 
 /// The coding keys of the extension's response models. Their names may appear in the log; any other key, such as a
@@ -68,6 +78,16 @@ nonisolated enum TopShelfSessions {
             return ([], [:])
         }
         return ([session], [session.tokenKey: legacyTokenKey])
+    }
+
+    /// Activating `profileID` keeps a list that only it stored, and clears one that holds an entry of another profile
+    /// or of a version without owners. Without a list, entries of an older format belong to no profile and go.
+    static func activation(of profileID: String, v2: Data?, hasLegacyEntries: Bool) -> TopShelfActivation {
+        if let v2, let sessions = try? JSONDecoder().decode([TopShelfStoredSession].self, from: v2) {
+            guard sessions.allSatisfy({ $0.owner?.profileID == profileID }) else { return .clear }
+            return hasLegacyEntries ? .removeLegacyEntries : .keep
+        }
+        return hasLegacyEntries ? .clear : .keep
     }
 
     /// The first 8 bytes of the token's SHA-256, enough to tell two tokens apart without storing the token.

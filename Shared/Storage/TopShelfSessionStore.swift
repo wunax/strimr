@@ -70,14 +70,25 @@ import Foundation
         }
 
         /// Clears the shelf when it holds servers that another profile stored, or that a version without owners
-        /// stored. Called when a profile becomes active, before any of its servers is ready.
-        /// Returns whether it cleared anything.
+        /// stored. Called when a profile becomes active, before any of its servers is ready. Returns whether it
+        /// cleared the shelf.
         func clear(unlessOwnedBy profileID: String) -> Bool {
-            let sessions = storedSessions()
-            let ownedByOthers = sessions.contains { $0.owner?.profileID != profileID }
-            guard ownedByOthers || hasLegacyEntries else { return false }
-            clear()
-            return true
+            switch TopShelfSessions.activation(
+                of: profileID,
+                v2: defaults?.data(forKey: TopShelfSessions.sessionsKey),
+                hasLegacyEntries: hasLegacyEntries,
+            ) {
+            case .keep:
+                return false
+            case .removeLegacyEntries:
+                if let keychain {
+                    removeLegacyEntries(keychain: keychain)
+                }
+                return false
+            case .clear:
+                clear()
+                return true
+            }
         }
 
         func clear() {
