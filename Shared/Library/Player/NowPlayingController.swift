@@ -25,6 +25,8 @@ final class NowPlayingController {
 
     private let engine: AetherEngine
     private let commands: Commands
+    /// Places the open file of a version split across files on the item's timeline.
+    var partTimeline: PlaybackPartTimeline?
     private var item: NowPlayingItem?
     private var isLive = false
     private var artwork: MPMediaItemArtwork?
@@ -221,7 +223,12 @@ final class NowPlayingController {
         case let .skip(seconds):
             commands.skip(seconds)
         case let .seek(position):
-            commands.seek(position)
+            #if os(macOS)
+                commands.seek(position)
+            #else
+                // The engine publishes the open file's time here, so the card seeks in it.
+                commands.seek(partTimeline?.itemTime(fromFileTime: position) ?? position)
+            #endif
         }
     }
 
@@ -236,7 +243,10 @@ final class NowPlayingController {
 
             engine.clock.$currentTime
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] position in self?.publishPlaybackIfDrifted(position: position) }
+                .sink { [weak self] position in
+                    guard let self else { return }
+                    publishPlaybackIfDrifted(position: partTimeline?.itemTime(fromFileTime: position) ?? position)
+                }
                 .store(in: &cancellables)
         }
 
@@ -257,7 +267,7 @@ final class NowPlayingController {
             guard let item, commandCenter != nil else { return }
             let center = MPNowPlayingInfoCenter.default()
             let state = engine.state
-            let elapsed = engine.clock.currentTime
+            let elapsed = partTimeline?.itemTime(fromFileTime: engine.clock.currentTime) ?? engine.clock.currentTime
             let rate = NowPlayingPlayback.rate(
                 isPlaying: state == .playing,
                 isBuffering: engine.isBuffering,
@@ -268,8 +278,8 @@ final class NowPlayingController {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
             info[MPNowPlayingInfoPropertyPlaybackRate] = rate
             info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = Double(requestedRate)
-            if !isLive, engine.duration > 0 {
-                info[MPMediaItemPropertyPlaybackDuration] = engine.duration
+            if !isLive, let duration = partTimeline?.duration ?? (engine.duration > 0 ? engine.duration : nil) {
+                info[MPMediaItemPropertyPlaybackDuration] = duration
             }
             center.nowPlayingInfo = info
             center.playbackState = switch state {

@@ -38,6 +38,17 @@ enum DownloadEnrichmentState: String, Codable, Sendable {
     case pending
     case done
     case orphaned
+
+    /// An orphaned download is tried again, as its media can come back with the same ID: Jellyfin derives it from the
+    /// file path, so a drive that was offline during a scan brings the media back unchanged.
+    func needsEnrichment(refreshingEnriched: Bool) -> Bool {
+        switch self {
+        case .pending, .orphaned:
+            true
+        case .done:
+            refreshingEnriched
+        }
+    }
 }
 
 enum ProgressJournalEvent: String, Codable, Sendable {

@@ -45,11 +45,15 @@ final class HomeViewModel {
     /// Full reloads are spaced out: in between, only the watching rows are refreshed.
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate(debounceInterval: 15 * 60)
     @ObservationIgnored private var lastFailedServersRetry: Date?
-    @ObservationIgnored private var watchingRowsTask: Task<Void, Never>?
+    @ObservationIgnored private var watchingRowsTask: (servers: Set<ServerIdentity>, task: Task<Void, Never>)?
     /// Bumped by each full load, so watching rows requested before it do not overwrite its newer rows.
     @ObservationIgnored private var rowsLoadGeneration = 0
     @ObservationIgnored private var loadedContentRevisions: [ServerIdentity: Int] = [:]
     @ObservationIgnored private var contentRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var loadedServerEventRevisions: [ServerIdentity: ServerEventRevision] = [:]
+    @ObservationIgnored private var serverEventRefreshes: [ServerIdentity: Task<Void, Never>] = [:]
+    /// Bumped by each load of a server, so the response of an older load does not overwrite a newer one.
+    @ObservationIgnored private var serverLoadGenerations: [ServerIdentity: Int] = [:]
     @ObservationIgnored private var loadedConfigurations: [ServerIdentity: LoadConfiguration] = [:]
     @ObservationIgnored private var builtLibraryOrder: [LibraryIdentity] = []
     /// The player is drawn over the home, which stays alive: automatic refreshes wait, as closing the player reloads
@@ -59,6 +63,7 @@ final class HomeViewModel {
             // Closing the player reloads only the played server; changes skipped meanwhile on others are caught up.
             guard oldValue, !isPlaybackActive else { return }
             refreshAfterContentChanges()
+            refreshAfterServerEvents()
         }
     }
 
@@ -71,6 +76,7 @@ final class HomeViewModel {
     }
 
     private static let periodicRefreshInterval: Duration = .seconds(300)
+    private static let serverEventRefreshInterval: Duration = .seconds(12)
     private static let failedServersRetryInterval: TimeInterval = 90
 
     init(sessionManager: SessionManager, settingsManager: SettingsManager, now: @escaping () -> Date = Date.init) {
@@ -256,25 +262,33 @@ final class HomeViewModel {
         }
     }
 
-    /// Requests made while a refresh runs join it.
+    /// Requests made while a refresh runs join it. Servers it does not cover are fetched once it ends.
     private func refreshWatchingRows(servers: Set<ServerIdentity>) async {
         guard !servers.isEmpty else { return }
-        if let watchingRowsTask {
-            await watchingRowsTask.value
+        if let running = watchingRowsTask {
+            await running.task.value
+            await refreshWatchingRows(servers: servers.subtracting(running.servers))
             return
         }
         let task = Task { [weak self] in
             guard let self else { return }
             await fetchWatchingRows(servers: servers)
+            // Cleared before the task ends, so a request that joined it never finds it again.
+            watchingRowsTask = nil
         }
-        watchingRowsTask = task
+        watchingRowsTask = (servers, task)
         await task.value
-        watchingRowsTask = nil
     }
 
     private func fetchWatchingRows(servers: Set<ServerIdentity>) async {
         let generation = rowsLoadGeneration
         let sessions = registry.sessions.filter { servers.contains($0.identity) }
+        let watchStateRevisions = Dictionary(
+            sessions.compactMap { session in
+                registry.services(for: session.identity).map { (session.identity, $0.serverEventRevision.watchState) }
+            },
+            uniquingKeysWith: { first, _ in first },
+        )
         let configurations = Dictionary(
             sessions.map { ($0.identity, loadConfiguration(for: $0.identity)) },
             uniquingKeysWith: { first, _ in first },
@@ -291,6 +305,9 @@ final class HomeViewModel {
             // A server removed from the home meanwhile stays out of it.
             guard let rows = rowsByServer[server], !cachedOnlyServers.contains(server) else { continue }
             rowsByServer[server] = watchingRows + rows.filter { !$0.isWatchingRow }
+            if let revision = watchStateRevisions[server] {
+                loadedServerEventRevisions[server]?.watchState = revision
+            }
         }
         rebuild()
     }
@@ -326,6 +343,48 @@ final class HomeViewModel {
             guard !changed.isEmpty else { return }
             await reload(servers: changed, preservingExistingContent: true)
         }
+    }
+
+    /// Revision of the events each server reported, to reload for changes made outside the app.
+    var serverEventRevisions: [ServerIdentity: ServerEventRevision] {
+        Dictionary(
+            registry.connectedServices.map { ($0.identity, $0.serverEventRevision) },
+            uniquingKeysWith: { first, _ in first },
+        )
+    }
+
+    /// A library scan reports every item it processes. Each server reloads at most once per interval and one load
+    /// at a time, with a last one after its final event. A watch state change only refreshes the watching rows.
+    func refreshAfterServerEvents(excluding excluded: Set<ServerIdentity> = []) {
+        guard refreshGate.hasStartedInitialLoad else { return }
+        for server in loadedServers.subtracting(excluded)
+            where serverEventRefreshes[server] == nil && hasPendingServerEvents(server)
+        {
+            serverEventRefreshes[server] = Task { [weak self] in
+                await self?.refreshAfterServerEvents(of: server)
+                self?.serverEventRefreshes[server] = nil
+            }
+        }
+    }
+
+    private func refreshAfterServerEvents(of server: ServerIdentity) async {
+        while !Task.isCancelled, !isPlaybackActive, loadedServers.contains(server),
+              let revision = registry.services(for: server)?.serverEventRevision,
+              let loaded = loadedServerEventRevisions[server], loaded != revision
+        {
+            if loaded.media != revision.media {
+                await reload(servers: [server], preservingExistingContent: true)
+            } else {
+                await refreshWatchingRows(servers: [server])
+            }
+            // A failed load stays pending until the next event or load, instead of retrying an unreachable server.
+            guard loadedServerEventRevisions[server] != loaded else { return }
+            try? await Task.sleep(for: Self.serverEventRefreshInterval)
+        }
+    }
+
+    private func hasPendingServerEvents(_ server: ServerIdentity) -> Bool {
+        loadedServerEventRevisions[server] != registry.services(for: server)?.serverEventRevision
     }
 
     private var serversWithContentChanges: Set<ServerIdentity> {
@@ -413,9 +472,16 @@ final class HomeViewModel {
             uniquingKeysWith: { first, _ in first },
         )
         // Taken before the request, so a change made while it runs triggers another reload.
+        var generations: [ServerIdentity: Int] = [:]
+        var eventRevisions: [ServerIdentity: ServerEventRevision] = [:]
         for session in sessions {
-            loadedContentRevisions[session.identity] = registry.services(for: session.identity)?.homeContentRevision
+            let services = registry.services(for: session.identity)
+            loadedContentRevisions[session.identity] = services?.homeContentRevision
+            eventRevisions[session.identity] = services?.serverEventRevision
             loadedConfigurations[session.identity] = configurations[session.identity]
+            let generation = (serverLoadGenerations[session.identity] ?? 0) + 1
+            serverLoadGenerations[session.identity] = generation
+            generations[session.identity] = generation
         }
         let shownRowIDs = shownRowIDs
         loadedShownRowIDs = shownRowIDs
@@ -433,14 +499,20 @@ final class HomeViewModel {
         let featuredResult = await featured
         guard !Task.isCancelled else { return }
 
-        for (server, content) in result.value {
+        let latest = Set(generations.filter { serverLoadGenerations[$0.key] == $0.value }.keys)
+        for (server, content) in result.value where latest.contains(server) {
             rowsByServer[server] = content.rows
         }
-        for (server, candidates) in featuredResult {
+        for (server, candidates) in featuredResult where latest.contains(server) {
             featuredByServer[server] = candidates
         }
-        cachedOnlyServers.subtract(result.succeeded)
-        loadedServers.formUnion(result.succeeded)
+        let succeeded = result.succeeded.intersection(latest)
+        cachedOnlyServers.subtract(succeeded)
+        loadedServers.formUnion(succeeded)
+        // A failed or outdated load leaves its events pending.
+        for server in succeeded {
+            loadedServerEventRevisions[server] = eventRevisions[server]
+        }
         if servers == nil, !result.succeeded.isEmpty {
             // Servers that did not answer are absent from the home; their row preferences are untouched.
             for server in Set(rowsByServer.keys).subtracting(result.succeeded) {
@@ -464,6 +536,8 @@ final class HomeViewModel {
         if !hasContent, !result.failed.isEmpty, result.succeeded.isEmpty, !preservingExistingContent {
             errorMessage = String(localized: "home.error.unavailable")
         }
+        // Events can arrive during a server's first load, or while a newer load discarded watching rows.
+        refreshAfterServerEvents(excluding: result.failed)
     }
 
     private func rebuild() {

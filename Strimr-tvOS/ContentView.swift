@@ -48,6 +48,7 @@ struct ContentView: View {
         }
         .background(ClosingMenuBackPressGuard())
         .appliesDeepLinkProfiles()
+        .listensToServerEvents()
         .onChange(of: registry.readyServers) { _, _ in
             sessionManager.updateTopShelf()
         }

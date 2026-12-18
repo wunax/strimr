@@ -3,11 +3,12 @@ import SwiftUI
 struct PlayerLevelIndicatorView: View {
     let adjustment: VerticalSwipeAdjustment
     let level: Double
+    var isAdjustable = true
 
     private var systemImage: String {
         switch adjustment {
         case .brightness: level < 0.5 ? "sun.min.fill" : "sun.max.fill"
-        case .volume: level <= 0 ? "speaker.slash.fill" : "speaker.wave.3.fill"
+        case .volume: level <= 0 || !isAdjustable ? "speaker.slash.fill" : "speaker.wave.3.fill"
         }
     }
 
@@ -35,6 +36,7 @@ struct PlayerLevelIndicatorView: View {
                 }
         }
         .foregroundStyle(.textPrimary)
+        .opacity(isAdjustable ? 1 : 0.5)
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .videoOverlayGlass()

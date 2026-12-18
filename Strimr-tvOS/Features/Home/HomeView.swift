@@ -21,6 +21,7 @@ struct HomeView: View {
     @State private var autoAdvanceRestart = 0
     @State private var autoAdvanceStartedAt: Date?
     @State private var isZoomedIn = false
+    @State private var isOnScreen = false
     @FocusState private var focusedHeroButton: HomeHeroButton?
     @State private var rowSnapping = RowSnapping()
 
@@ -98,11 +99,18 @@ struct HomeView: View {
             }
         }
         .onAppear {
+            isOnScreen = true
             updateInitialFocus()
             Task { await viewModel.refreshIfNeeded() }
         }
+        .onDisappear {
+            isOnScreen = false
+        }
         .onChange(of: viewModel.contentRevisions) {
             viewModel.refreshAfterContentChanges()
+        }
+        .onChange(of: viewModel.serverEventRevisions) {
+            viewModel.refreshAfterServerEvents()
         }
         .onChange(of: scenePhase) { _, newValue in
             guard newValue == .active else { return }
@@ -306,8 +314,13 @@ struct HomeView: View {
             slide: currentSlide?.id,
             mode: heroMode,
             restart: autoAdvanceRestart,
-            isActive: scenePhase == .active && !reduceMotion && !isVoiceOverEnabled,
+            isActive: isVisible && scenePhase == .active && !reduceMotion && !isVoiceOverEnabled,
         )
+    }
+
+    /// False under another tab, a pushed page or the player; `onDisappear` is only called for a pushed page.
+    private var isVisible: Bool {
+        isOnScreen && coordinator.tab == .home && !coordinator.isPresentingPlayer
     }
 
     private func autoAdvance() async {

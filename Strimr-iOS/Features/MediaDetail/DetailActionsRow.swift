@@ -114,7 +114,7 @@ struct DetailActionsRow: View {
                     Label("common.actions.shuffle", systemImage: "shuffle")
                 }
 
-                if viewModel.primaryActionRatingKey != nil {
+                if viewModel.canSharePlay {
                     Button(action: onStartSharePlay) {
                         Label("sharePlay.action", systemImage: "shareplay")
                     }

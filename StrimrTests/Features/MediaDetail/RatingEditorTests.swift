@@ -188,6 +188,18 @@ struct RatingStarsLayoutTests {
     func `a point on the stars gives half or full stars`(x: Double, expected: Int) {
         #expect(RatingStarsLayout.value(atX: x, starSize: 40, spacing: 10) == expected)
     }
+
+    @Test(arguments: [
+        (8, [RatingStarsLayout.Fill.full, .full, .full, .full, .empty]),
+        (9, [.full, .full, .full, .full, .half]),
+        (10, [.full, .full, .full, .full, .full]),
+        (1, [.half, .empty, .empty, .empty, .empty]),
+    ])
+    func `a rating fills its stars from the left`(value: Int, expected: [RatingStarsLayout.Fill]) {
+        let fills = (0 ..< RatingStarsLayout.starCount).map { RatingStarsLayout.fill(ofStar: $0, value: value) }
+
+        #expect(fills == expected)
+    }
 }
 
 @MainActor

@@ -73,40 +73,87 @@ final class MediaServices {
     /// URL of an unauthenticated endpoint used to probe the server's reachability.
     @ObservationIgnored var availabilityProbeURL: (() -> URL?)?
     @ObservationIgnored var accountPreferences: (any AccountPreferencesService)?
+    @ObservationIgnored var serverEvents: (any MediaServerEventService)?
 
     /// Bumped after any playlist change, so screens listing playlists reload.
     private(set) var playlistsRevision = 0
-    /// Bumped after a watched, progress, favorite or rating change made from the app, so the home reloads this server.
-    private(set) var watchStateRevision = 0
-    /// Bumped after a media was changed on the server from the app (refreshed, analyzed), so screens showing it reload.
-    private(set) var mediaRevision = 0
-    private(set) var lastChangedMediaID: String?
-    /// Media deleted from the server from the app, so pages still showing them close.
+    /// Watched, progress, favorite and rating changes, so screens showing the watch state reload.
+    private var watchStateChanges = MediaChangeLog()
+    /// Media changed on the server (refreshed, analyzed, added, deleted), so screens showing them reload.
+    private var mediaChanges = MediaChangeLog()
+    /// Bumped after a change made from the app, so the home reloads this server right away.
+    private(set) var homeContentRevision = 0
+    /// Bumped by the events the server reports. A library scan sends one per item, so the home reloads at its own pace.
+    private(set) var serverEventRevision = ServerEventRevision()
+    /// Media deleted from the server, so pages still showing them close.
     private(set) var deletedMediaIDs: Set<String> = []
 
     var authorization: MediaAuthorization {
         authorizationService.authorization
     }
 
+    var mediaRevision: Int {
+        mediaChanges.revision
+    }
+
+    var changeRevision: MediaChangeRevision {
+        MediaChangeRevision(media: mediaChanges.revision, watchState: watchStateChanges.revision)
+    }
+
+    func changes(since revision: MediaChangeRevision) -> MediaChanges {
+        MediaChanges(
+            media: mediaChanges.itemIDs(after: revision.media),
+            watchState: watchStateChanges.itemIDs(after: revision.watchState),
+        )
+    }
+
     func notePlaylistsChanged() {
         playlistsRevision += 1
     }
 
+    /// The screen that made the change already shows it, so only the home reloads.
     func noteWatchStateChanged() {
-        watchStateRevision += 1
+        homeContentRevision += 1
     }
 
     func noteMediaChanged(itemID: String) {
-        lastChangedMediaID = itemID
-        mediaRevision += 1
+        noteMediaChanged(itemIDs: [itemID])
+    }
+
+    func noteMediaChanged(itemIDs: Set<String>) {
+        mediaChanges.record(itemIDs)
+        homeContentRevision += 1
     }
 
     func noteMediaDeleted(itemID: String) {
-        deletedMediaIDs.insert(itemID)
+        markDeleted([itemID])
+        homeContentRevision += 1
+    }
+
+    func apply(_ event: MediaServerEvent) {
+        switch event {
+        case let .mediaChanged(itemIDs):
+            // Jellyfin derives an ID from the file path, so a media back after its drive was offline keeps its ID.
+            deletedMediaIDs.subtract(itemIDs)
+            mediaChanges.record(itemIDs)
+            serverEventRevision.media += 1
+        case let .mediaDeleted(itemIDs):
+            markDeleted(itemIDs)
+            serverEventRevision.media += 1
+        case let .watchStateChanged(itemIDs):
+            watchStateChanges.record(itemIDs.isEmpty ? nil : itemIDs)
+            serverEventRevision.watchState += 1
+        }
+    }
+
+    private func markDeleted(_ itemIDs: Set<String>) {
+        deletedMediaIDs.formUnion(itemIDs)
         #if !os(tvOS)
-            (detail as? CachedDetailService)?.forgetDeletedMedia(itemID: itemID)
+            for itemID in itemIDs {
+                (detail as? CachedDetailService)?.forgetDeletedMedia(itemID: itemID)
+            }
         #endif
-        noteMediaChanged(itemID: itemID)
+        mediaChanges.record(itemIDs)
     }
 
     /// Time the server is given to apply a refresh or an analysis before screens reload the media.
@@ -118,11 +165,6 @@ final class MediaServices {
             try? await Task.sleep(for: Self.serverUpdateDelay)
             self?.noteMediaChanged(itemID: itemID)
         }
-    }
-
-    /// Any change the home shows: watch state or the media themselves.
-    var homeContentRevision: Int {
-        watchStateRevision + mediaRevision
     }
 
     /// Scope of per-server preferences such as library browsing. A profile has one link per server, so the server and
@@ -181,5 +223,49 @@ final class MediaServices {
         self.trackSelectionAccountIdentifier = trackSelectionAccountIdentifier
         self.versionSelectionStore = versionSelectionStore
         authorizationService = authorization
+    }
+}
+
+struct ServerEventRevision: Equatable {
+    var media = 0
+    var watchState = 0
+}
+
+struct MediaChangeRevision: Equatable {
+    let media: Int
+    let watchState: Int
+}
+
+/// The media changed since a revision. Nil when some of those changes are no longer known or did not name their items.
+struct MediaChanges: Equatable {
+    let media: Set<String>?
+    let watchState: Set<String>?
+}
+
+/// Several changes can land before a screen observes the revision, so it reads all since the one it saw.
+struct MediaChangeLog {
+    private static let limit = 64
+
+    private(set) var revision = 0
+    /// Nil item IDs when the changed items are unknown.
+    private var entries: [(revision: Int, itemIDs: Set<String>?)] = []
+
+    mutating func record(_ itemIDs: Set<String>?) {
+        revision += 1
+        entries.append((revision, itemIDs))
+        if entries.count > Self.limit {
+            entries.removeFirst()
+        }
+    }
+
+    func itemIDs(after seen: Int) -> Set<String>? {
+        guard seen < revision else { return [] }
+        guard let oldest = entries.first, oldest.revision <= seen + 1 else { return nil }
+        var itemIDs: Set<String> = []
+        for entry in entries where entry.revision > seen {
+            guard let changed = entry.itemIDs else { return nil }
+            itemIDs.formUnion(changed)
+        }
+        return itemIDs
     }
 }
