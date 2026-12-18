@@ -6,14 +6,14 @@ import Foundation
         let token: String
     }
 
-    /// The ready servers of the active profile: those whose credentials could be read, and the token keys of those
-    /// whose credentials cannot be read right now, which keep what is stored for them.
+    /// The ready servers of the active profile: those whose credentials could be read, and, by token key, the owner of
+    /// those whose credentials cannot be read right now, which keep what that owner stored for them.
     struct TopShelfSnapshot {
         var credentials: [TopShelfServerCredentials] = []
-        var unreadableTokenKeys: Set<String> = []
+        var unreadable: [String: TopShelfOwner] = [:]
 
         var isEmpty: Bool {
-            credentials.isEmpty && unreadableTokenKeys.isEmpty
+            credentials.isEmpty && unreadable.isEmpty
         }
     }
 
@@ -29,16 +29,13 @@ import Foundation
             return Keychain(service: TopShelfSessions.keychainService, accessGroup: accessGroup)
         }
 
-        /// Writes only what differs from the stored state: tokens first, then the list, then the tokens of servers
-        /// that left it, so the extension never reads a listed server without its token. Entries of older formats
-        /// move into the list or are removed.
+        /// Writes only what differs from the stored list: tokens first, then the list, then the tokens of servers
+        /// that left it, so the extension never reads a listed server without its token. Entries of older formats have
+        /// no owner, so none of them is kept: the list replaces them.
         func save(_ snapshot: TopShelfSnapshot) throws {
             guard let keychain else { return }
             let credentials = snapshot.credentials
-            let stored = TopShelfSessions.decode(
-                v2: defaults?.data(forKey: TopShelfSessions.sessionsKey),
-                v1: defaults?.data(forKey: TopShelfSessions.legacySessionKey),
-            )
+            let stored = TopShelfSessions.decode(v2: defaults?.data(forKey: TopShelfSessions.sessionsKey), v1: nil)
             let current = credentials.map { credential in
                 var session = credential.session
                 session.tokenCheck = TopShelfSessions.tokenCheck(credential.token)
@@ -51,33 +48,36 @@ import Foundation
                     storedTokens[key] = token
                 }
             }
-            var legacyTokens: [String: String]?
-            if !stored.legacyTokenKeys.isEmpty {
-                var tokens: [String: String] = [:]
-                for (key, legacyKey) in stored.legacyTokenKeys where snapshot.unreadableTokenKeys.contains(key) {
-                    // A read error stops the save, so the entry is not dropped and the next save tries again.
-                    tokens[key] = try keychain.string(forKey: legacyKey)
-                }
-                legacyTokens = tokens
-            }
             let changes = TopShelfSessions.changes(
                 current: current,
                 storedSessions: stored.sessions,
                 storedTokens: storedTokens,
-                keptTokenKeys: snapshot.unreadableTokenKeys,
-                legacyTokens: legacyTokens,
+                keptOwners: snapshot.unreadable,
             )
+            let hasLegacyEntries = hasLegacyEntries
             guard !changes.isEmpty || hasLegacyEntries else { return }
             for (key, token) in changes.tokensToWrite {
                 try keychain.setString(token, forKey: key)
             }
-            if changes.writesSessions {
+            // The extension reads an older format only while no list exists, so one is written to replace it.
+            if changes.writesSessions || hasLegacyEntries {
                 try defaults?.set(JSONEncoder().encode(changes.sessions), forKey: TopShelfSessions.sessionsKey)
             }
             for key in changes.tokenKeysToDelete {
                 try? keychain.deleteValue(forKey: key)
             }
             removeLegacyEntries(keychain: keychain)
+        }
+
+        /// Clears the shelf when it holds servers that another profile stored, or that a version without owners
+        /// stored. Called when a profile becomes active, before any of its servers is ready.
+        /// Returns whether it cleared anything.
+        func clear(unlessOwnedBy profileID: String) -> Bool {
+            let sessions = storedSessions()
+            let ownedByOthers = sessions.contains { $0.owner?.profileID != profileID }
+            guard ownedByOthers || hasLegacyEntries else { return false }
+            clear()
+            return true
         }
 
         func clear() {

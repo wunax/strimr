@@ -173,15 +173,19 @@ struct TopShelfModelsTests {
     }
 
     @Test func `a server with an unreadable token stays while a removed one goes`() throws {
-        let readable = try plexSession(url: "https://readable.example.invalid", serverID: "readable")
-        let unreadable = try plexSession(url: "https://unreadable.example.invalid", serverID: "unreadable")
-        let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed")
+        let readable = try plexSession(url: "https://readable.example.invalid", serverID: "readable", owner: ownerA)
+        let unreadable = try plexSession(
+            url: "https://unreadable.example.invalid",
+            serverID: "unreadable",
+            owner: ownerA,
+        )
+        let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed", owner: ownerA)
 
         let changes = TopShelfSessions.changes(
             current: [(readable, "token")],
             storedSessions: [readable, unreadable, removed],
             storedTokens: [readable.tokenKey: "token"],
-            keptTokenKeys: [unreadable.tokenKey],
+            keptOwners: [unreadable.tokenKey: ownerA],
         )
 
         #expect(changes.sessions.map(\.serverID) == ["readable", "unreadable"])
@@ -189,41 +193,54 @@ struct TopShelfModelsTests {
         #expect(changes.tokenKeysToDelete == [removed.tokenKey])
     }
 
-    @Test func `a server kept from the older format moves into the list with its token`() throws {
-        let readable = try plexSession(url: "https://readable.example.invalid", serverID: "readable")
-        let legacy = try plexSession(url: "https://legacy.example.invalid", serverID: "legacy")
-
-        let changes = TopShelfSessions.changes(
-            current: [(readable, "token")],
-            storedSessions: [legacy],
-            storedTokens: [:],
-            keptTokenKeys: [legacy.tokenKey],
-            legacyTokens: [legacy.tokenKey: "legacy-token"],
-        )
-
-        #expect(changes.sessions.map(\.serverID) == ["readable", "legacy"])
-        #expect(changes.sessions.last?.tokenCheck == TopShelfSessions.tokenCheck("legacy-token"))
-        #expect(changes.tokensToWrite.map(\.key) == [readable.tokenKey, legacy.tokenKey])
-        #expect(changes.tokensToWrite.last?.token == "legacy-token")
-        #expect(changes.writesSessions)
-        #expect(changes.tokenKeysToDelete.isEmpty)
-    }
-
-    @Test func `a removed server of the older format does not stay for an unreadable one`() throws {
-        let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed")
-        let unreadable = try plexSession(url: "https://unreadable.example.invalid", serverID: "unreadable")
+    @Test func `another profile on the same server does not keep the stored entry`() throws {
+        let stored = try plexSession(url: "https://shared.example.invalid", serverID: "shared", owner: ownerA)
+        let otherProfile = TopShelfOwner(profileID: "profile-b", accountID: ownerA.accountID)
 
         let changes = TopShelfSessions.changes(
             current: [],
-            storedSessions: [removed],
+            storedSessions: [stored],
             storedTokens: [:],
-            keptTokenKeys: [unreadable.tokenKey],
-            legacyTokens: [:],
+            keptOwners: [stored.tokenKey: otherProfile],
         )
 
         #expect(changes.sessions.isEmpty)
         #expect(changes.writesSessions)
-        #expect(changes.tokensToWrite.isEmpty)
+        #expect(changes.tokenKeysToDelete == [stored.tokenKey])
+    }
+
+    @Test func `another account of the same profile does not keep the stored entry`() throws {
+        let stored = try plexSession(url: "https://shared.example.invalid", serverID: "shared", owner: ownerA)
+        let otherAccount = TopShelfOwner(profileID: ownerA.profileID, accountID: "account-2")
+
+        let changes = TopShelfSessions.changes(
+            current: [],
+            storedSessions: [stored],
+            storedTokens: [:],
+            keptOwners: [stored.tokenKey: otherAccount],
+        )
+
+        #expect(changes.sessions.isEmpty)
+        #expect(changes.tokenKeysToDelete == [stored.tokenKey])
+    }
+
+    @Test func `an entry saved before owners existed is not kept for an unreadable server`() {
+        let json = #"[{"provider":"plex","serverURL":"https://plex.example.invalid","serverID":"a","tokenCheck":"00ff"}]"#
+        let v2 = Data(json.utf8)
+        let stored = TopShelfSessions.decode(v2: v2, v1: nil).sessions
+        let key = TopShelfStoredSession.tokenKey(provider: "plex", serverID: "a")
+
+        let changes = TopShelfSessions.changes(
+            current: [],
+            storedSessions: stored,
+            storedTokens: [:],
+            keptOwners: [key: ownerA],
+        )
+
+        #expect(stored.first?.owner == nil)
+        #expect(changes.sessions.isEmpty)
+        #expect(changes.writesSessions)
+        #expect(changes.tokenKeysToDelete == [key])
     }
 
     @Test func `the token check tells tokens apart without holding them`() {
@@ -244,12 +261,19 @@ struct TopShelfModelsTests {
         #expect(sessions.first?.tokenCheck == nil)
     }
 
-    private func plexSession(url: String, serverID: String = "a") throws -> TopShelfStoredSession {
+    private let ownerA = TopShelfOwner(profileID: "profile-a", accountID: "account-1")
+
+    private func plexSession(
+        url: String,
+        serverID: String = "a",
+        owner: TopShelfOwner? = nil,
+    ) throws -> TopShelfStoredSession {
         try TopShelfStoredSession(
             provider: "plex",
             serverURL: #require(URL(string: url)),
             serverID: serverID,
             userID: nil,
+            owner: owner,
         )
     }
 

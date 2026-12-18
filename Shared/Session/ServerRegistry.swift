@@ -815,22 +815,26 @@ final class ServerRegistry {
         /// cannot be read right now keeps what is stored for it instead of leaving the shelf.
         /// None for a child profile: the extension cannot apply its restrictions.
         func topShelfSessions() -> TopShelfSnapshot {
-            guard profile?.isChild != true else { return TopShelfSnapshot() }
+            guard let profile, !profile.isChild else { return TopShelfSnapshot() }
             var snapshot = TopShelfSnapshot()
             for server in order {
                 guard let entry = entries[server], entry.session.isActive else { continue }
-                if let credential = topShelfCredentials(server: server, entry: entry) {
+                let owner = TopShelfOwner(profileID: profile.id, accountID: entry.link.accountID)
+                if let credential = topShelfCredentials(server: server, entry: entry, owner: owner) {
                     snapshot.credentials.append(credential)
                 } else {
-                    snapshot.unreadableTokenKeys.insert(
-                        TopShelfStoredSession.tokenKey(provider: server.provider.rawValue, serverID: server.id),
-                    )
+                    let key = TopShelfStoredSession.tokenKey(provider: server.provider.rawValue, serverID: server.id)
+                    snapshot.unreadable[key] = owner
                 }
             }
             return snapshot
         }
 
-        private func topShelfCredentials(server: ServerIdentity, entry: Entry) -> TopShelfServerCredentials? {
+        private func topShelfCredentials(
+            server: ServerIdentity,
+            entry: Entry,
+            owner: TopShelfOwner,
+        ) -> TopShelfServerCredentials? {
             if let context = entry.plexContext, let url = context.baseURLServer,
                let token = context.authTokenServer
             {
@@ -840,6 +844,7 @@ final class ServerRegistry {
                         serverURL: url,
                         serverID: server.id,
                         userID: nil,
+                        owner: owner,
                     ),
                     token: token,
                 )
@@ -853,6 +858,7 @@ final class ServerRegistry {
                         serverURL: connection.baseURL,
                         serverID: server.id,
                         userID: connection.userID,
+                        owner: owner,
                     ),
                     token: token,
                 )
