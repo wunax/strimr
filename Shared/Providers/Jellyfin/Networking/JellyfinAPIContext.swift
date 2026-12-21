@@ -424,6 +424,19 @@ final class JellyfinAPIContext {
         return request
     }
 
+    func eventSocket() -> URLSessionWebSocketTask? {
+        guard let request = eventSocketRequest() else { return nil }
+        return session.webSocketTask(with: request)
+    }
+
+    func eventSocketRequest() -> URLRequest? {
+        guard let baseURL = connection?.baseURL, accessToken != nil else { return nil }
+        let url = ServerEventSocket.url(forServerURL: baseURL.appendingPathComponent("socket"))
+        var request = URLRequest(url: url)
+        authorizationHeaders().forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+        return request
+    }
+
     func data(for request: URLRequest) async throws -> Data {
         do {
             let (data, response) = try await session.data(for: request)

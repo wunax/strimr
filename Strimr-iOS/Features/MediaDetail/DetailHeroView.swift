@@ -43,6 +43,7 @@ struct DetailHeroView: View {
                 ) {
                     ArtworkPathView(path: artworkPath, width: 1400, height: 800)
                         .frame(width: proxy.size.width, height: heroHeight, alignment: .center)
+                        .background(.surfaceSubtle)
                         .clipped()
                         .overlay(Color.black.opacity(0.2))
                         .mask(heroMask)

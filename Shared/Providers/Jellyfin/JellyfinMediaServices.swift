@@ -1770,6 +1770,7 @@ enum JellyfinMediaServicesFactory {
             versionSelectionStore: versionSelectionStore,
         )
         adapter.services = services
+        services.serverEvents = JellyfinServerEventService(context: context)
         services.availabilityProbeURL = { [weak context] in
             context?.connection?.baseURL.appendingPathComponent("System/Info/Public")
         }
