@@ -95,6 +95,7 @@
 				Features/Downloads/DownloadModels.swift,
 				Features/Downloads/DownloadOptionsView.swift,
 				Features/Downloads/DownloadRowViews.swift,
+				Features/Downloads/DownloadSpeedMeter.swift,
 				Features/Explore/ExploreView.swift,
 				Features/Home/HomeView.swift,
 				Features/Library/LibraryBrowseView.swift,

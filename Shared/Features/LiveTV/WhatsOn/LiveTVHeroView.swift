@@ -17,7 +17,7 @@ struct LiveTVHeroView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if stacksArtwork, let path = item.program?.artPath ?? item.program?.thumbPath {
-                Color.clear
+                Color.surfaceSubtle
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .overlay {
                         ArtworkPathView(path: path, width: 960, height: 540)

@@ -183,12 +183,16 @@ struct DownloadRow: View {
                         .progressViewStyle(.linear)
                         .tint(.progressFill)
                     if item.bytesWritten > 0 {
-                        statusText("downloads.status.downloadingBytes \(formattedBytes(item.bytesWritten))")
+                        DownloadTransferStatusText(item: item)
                     }
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                progress(label: "downloads.status.downloading \(percent)")
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: item.progress)
+                        .tint(.progressFill)
+                    DownloadTransferStatusText(item: item)
+                }
             }
         case .paused:
             if item.progress > 0 {
@@ -220,7 +224,7 @@ struct DownloadRow: View {
     }
 
     private var percent: Int {
-        Int((item.progress * 100).rounded())
+        item.progressPercent
     }
 
     private func statusText(_ key: LocalizedStringKey) -> some View {
@@ -252,6 +256,43 @@ struct DownloadRow: View {
                 rowActionButton("downloads.action.cellular", systemImage: "cellularbars", action: onUseCellular)
             }
         }
+    }
+}
+
+/// Reads the speed on its own so that its updates do not redraw the rows, which load their poster from disk.
+private struct DownloadTransferStatusText: View {
+    @Environment(DownloadManager.self) private var downloadManager
+
+    let item: DownloadItem
+
+    var body: some View {
+        Text(label)
+            .font(.cardMetadata)
+            .monospacedDigit()
+            .foregroundStyle(.textSecondary)
+    }
+
+    private var label: LocalizedStringKey {
+        let speed = downloadManager.speed(for: item).map(formattedBytes)
+        if item.totalBytes == 0 {
+            let bytes = formattedBytes(item.bytesWritten)
+            return if let speed {
+                "downloads.status.downloadingBytes \(bytes) \(speed)"
+            } else {
+                "downloads.status.downloadingBytes \(bytes)"
+            }
+        }
+        return if let speed {
+            "downloads.status.downloading \(item.progressPercent) \(speed)"
+        } else {
+            "downloads.status.downloading \(item.progressPercent)"
+        }
+    }
+}
+
+private extension DownloadItem {
+    var progressPercent: Int {
+        Int((progress * 100).rounded())
     }
 }
 

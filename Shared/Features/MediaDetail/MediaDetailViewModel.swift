@@ -99,8 +99,14 @@ final class MediaDetailViewModel {
     @ObservationIgnored private var hasAppliedDetails = false
     @ObservationIgnored private var extrasTask: Task<Void, Never>?
     @ObservationIgnored private var extrasLoadedFor: MediaIdentity?
+    @ObservationIgnored private var extrasNeedReload = false
+    @ObservationIgnored private var changeRefresh: Task<Void, Never>?
+    /// A media change waiting for a refresh to complete, which a newer refresh then takes over.
+    @ObservationIgnored private var hasPendingMediaChange = false
+    @ObservationIgnored private var favoriteIDsToRecheck: Set<String> = []
 
     deinit {
+        changeRefresh?.cancel()
         extrasTask?.cancel()
         copiesTask?.cancel()
         editionsTask?.cancel()
@@ -143,15 +149,48 @@ final class MediaDetailViewModel {
         return deleted.contains(media.id) || parentSeries.map { deleted.contains($0.id) } == true
     }
 
-    /// Reloads when a media this page shows was changed on the server from the app.
-    func refreshAfterMediaChange(itemID: String?) async {
-        guard let itemID, shownMediaIDs.contains(itemID), !wasDeleted else { return }
-        // A regular reload keeps the tracks, file info and extras of an unchanged item, which an analysis or a
-        // refresh may have changed.
-        fileInfoMediaID = nil
-        extrasLoadedFor = nil
-        await loadDetails(preservingExistingContent: true)
-        await refreshTrackSelectionAfterSubtitleAttachment()
+    /// Reloads when a media this page shows changed. A change of its watch state only reloads the details.
+    func refreshAfterChanges(_ changes: MediaChanges) async {
+        let shown = shownMediaIDs
+        let isMediaChange = changes.media.map { !shown.isDisjoint(with: $0) } ?? true
+        let isWatchStateChange = changes.watchState.map { !shown.isDisjoint(with: $0) } ?? true
+        guard isMediaChange || isWatchStateChange, !wasDeleted else { return }
+        if let media = changes.media, let watchState = changes.watchState {
+            favoriteIDsToRecheck.formUnion(media.union(watchState))
+        } else {
+            favoriteIDsToRecheck.formUnion(favoriteStatusByID.keys)
+        }
+        hasPendingMediaChange = hasPendingMediaChange || isMediaChange
+        // An older reload still waiting for the server would otherwise apply its details over the newer ones.
+        changeRefresh?.cancel()
+        let refresh = Task {
+            let reloadsMedia = hasPendingMediaChange
+            if reloadsMedia {
+                // A regular reload keeps the tracks, file info and extras of an unchanged item, which an analysis or
+                // a refresh may have changed.
+                fileInfoMediaID = nil
+                extrasNeedReload = true
+            }
+            await loadDetails(preservingExistingContent: true)
+            if reloadsMedia {
+                await refreshTrackSelectionAfterSubtitleAttachment()
+            }
+            guard !Task.isCancelled else { return }
+            hasPendingMediaChange = false
+            await recheckFavoriteOverrides()
+        }
+        changeRefresh = refresh
+        await refresh.value
+    }
+
+    /// A favorite loaded or set for an episode hides the one its reloaded details carry.
+    private func recheckFavoriteOverrides() async {
+        favoriteIDsToRecheck = favoriteIDsToRecheck.filter {
+            $0 != media.mediaItem.id && favoriteStatusByID[$0] != nil && !updatingFavoriteStatusIDs.contains($0)
+        }
+        for item in episodes + [onDeckItem].compactMap(\.self) where favoriteIDsToRecheck.contains(item.id) {
+            await loadFavoriteStatus(for: item)
+        }
     }
 
     /// The episode offered for playback can belong to a season other than the one listed.
@@ -525,10 +564,24 @@ final class MediaDetailViewModel {
         defer { loadingFavoriteStatusIDs.remove(item.id) }
 
         do {
-            favoriteStatusByID[item.id] = try await services.favorites.isFavorite(item)
+            let isFavorite = try await freshFavoriteStatus(of: item)
+            guard !updatingFavoriteStatusIDs.contains(item.id) else { return }
+            favoriteStatusByID[item.id] = isFavorite
         } catch {
+            favoriteIDsToRecheck.insert(item.id)
             guard !Task.isCancelled, !error.isCancellation else { return }
             ErrorReporter.capture(error)
+        }
+    }
+
+    /// A server change that arrives during the read can make its answer stale.
+    private func freshFavoriteStatus(of item: MediaItem) async throws -> Bool {
+        while true {
+            favoriteIDsToRecheck.remove(item.id)
+            let isFavorite = try await services.favorites.isFavorite(item)
+            if !favoriteIDsToRecheck.contains(item.id) {
+                return isFavorite
+            }
         }
     }
 
@@ -661,6 +714,16 @@ final class MediaDetailViewModel {
 
     var primaryActionItem: MediaItem? {
         primaryPlaybackTarget?.item
+    }
+
+    /// SharePlay keeps the group in step on the time of the open file, which a version split across files breaks.
+    var canSharePlay: Bool {
+        guard let ratingKey = primaryActionRatingKey else { return false }
+        // Until the versions load, the item could be split: a failed load leaves the button rather than hiding it.
+        guard trackRatingKey == ratingKey, let version = selectedVersion ?? automaticVersion else {
+            return !isLoadingTracks
+        }
+        return version.parts.count <= 1
     }
 
     var hasTrackSelection: Bool {
@@ -1186,7 +1249,7 @@ final class MediaDetailViewModel {
                 seriesID: parentSeries?.id ?? media.id,
             )
 
-            guard selectedSeasonId == seasonId else { return }
+            guard !Task.isCancelled, selectedSeasonId == seasonId else { return }
             dropSettledRatingOverrides(loaded: fetchedEpisodes)
             episodes = fetchedEpisodes
         } catch {
@@ -1510,11 +1573,16 @@ final class MediaDetailViewModel {
             return
         }
 
-        guard extrasLoadedFor != target.identity else { return }
+        guard extrasNeedReload || extrasLoadedFor != target.identity else { return }
 
+        // A refresh keeps the extras on screen, so tvOS keeps the focus on one.
+        let isRefresh = extrasLoadedFor == target.identity
+        extrasNeedReload = false
         extrasTask?.cancel()
-        extras = []
-        isLoadingExtras = true
+        if !isRefresh {
+            extras = []
+            isLoadingExtras = true
+        }
         let targetIdentity = target.identity
         extrasTask = Task { [weak self] in
             guard let self else { return }
@@ -1525,7 +1593,9 @@ final class MediaDetailViewModel {
                 extras = fetchedExtras.filter { $0.type == .clip }
             } catch {
                 guard !Task.isCancelled, !error.isCancellation, media.identity == targetIdentity else { return }
-                extras = []
+                if !isRefresh {
+                    extras = []
+                }
                 ErrorReporter.capture(error)
             }
 

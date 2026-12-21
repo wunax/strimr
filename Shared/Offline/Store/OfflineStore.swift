@@ -138,6 +138,7 @@ final class OfflineStore {
             audioTitle: metadata.audioTitle,
             versionID: metadata.versionID,
             versionLabel: metadata.versionLabel,
+            videoParts: metadata.videoParts.isEmpty ? nil : encoder.encode(metadata.videoParts),
             metadata: encoder.encode(metadata),
             enrichmentState: (item.enrichmentState ?? .pending).rawValue,
             createdAt: metadata.createdAt,
@@ -167,6 +168,9 @@ final class OfflineStore {
         metadata.audioTitle = record.audioTitle
         metadata.versionID = record.versionID
         metadata.versionLabel = record.versionLabel
+        metadata.videoParts = record.videoParts.flatMap {
+            try? decoder.decode([DownloadedVideoPart].self, from: $0)
+        } ?? []
         return DownloadItem(
             id: record.id,
             status: status,
