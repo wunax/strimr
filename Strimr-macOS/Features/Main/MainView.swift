@@ -20,8 +20,8 @@ struct MainView: View {
         _libraryViewModel = State(initialValue: libraryViewModel)
     }
 
-    private var isShowingBlockedDownloads: Bool {
-        appModel.selection == .downloads && sessionManager.isChildProfileActive
+    private var isShowingItemHiddenForChild: Bool {
+        appModel.selection.isHiddenForChildProfiles && sessionManager.isChildProfileActive
     }
 
     var body: some View {
@@ -58,6 +58,10 @@ struct MainView: View {
 
                 Section {
                     sidebarLabel("settings.title", systemImage: "gearshape.fill", item: .settings)
+                    if !sessionManager.isChildProfileActive, !registry.administeredPlexServers.isEmpty {
+                        Label { Text("plex.dashboard.title") } icon: { PlexServerIcon() }
+                            .tag(AppModel.SidebarItem.plexServer)
+                    }
                 }
             }
             .navigationTitle("Strimr")
@@ -79,11 +83,8 @@ struct MainView: View {
             }
         }
         .mediaCardActions(registry: registry, presenter: appModel, showMedia: appModel.showMedia)
-        // The selection outlives a profile switch, and the startup screen can be Downloads.
-        .onChange(of: isShowingBlockedDownloads, initial: true) { _, isBlocked in
-            if isBlocked {
-                appModel.selection = .home
-            }
+        .onChange(of: isShowingItemHiddenForChild, initial: true) {
+            appModel.leaveItemHiddenForChild(isChildProfileActive: sessionManager.isChildProfileActive)
         }
         .task {
             sharePlayCoordinator.configurePlaybackPresenter(appModel)
@@ -240,6 +241,8 @@ struct MainView: View {
             }
         case .settings:
             SettingsView()
+        case .plexServer:
+            PlexServerView(onSelectMedia: appModel.showMedia)
         }
     }
 
