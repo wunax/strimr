@@ -36,7 +36,9 @@ struct PlaybackLauncher {
 
         do {
             let resolved = try await ApiClient.fetchResolvedStream(urlPath: urlPath)
-            guard let streamURL = URL(string: resolved.url) else {
+            // Stream může jít přes proxy serveru (agregátory a Mixdrop na Bombuji) — adresa je pak relativní
+            // k jeho kořeni, absolutní adresy zůstanou beze změny
+            guard let streamURL = URL(string: resolved.url, relativeTo: ApiClient.baseURL)?.absoluteURL else {
                 await MainActor.run { coordinator.errorMessage = String(localized: "player.error.invalidStream") }
                 return
             }
