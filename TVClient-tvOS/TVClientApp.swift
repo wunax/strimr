@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct StrimrApp: App {
+struct TVClientApp: App {
     @State private var settingsManager: SettingsManager
     @State private var mediaFocusModel: MediaFocusModel
     @State private var channelManager: ChannelManager

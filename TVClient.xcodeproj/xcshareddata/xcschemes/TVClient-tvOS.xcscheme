@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "E98A13B82ED8CBAD002F98B2"
-               BuildableName = "Strimr-iOS.app"
-               BlueprintName = "Strimr-iOS"
-               ReferencedContainer = "container:Strimr.xcodeproj">
+               BlueprintIdentifier = "E9C448F22EF3034900D2895B"
+               BuildableName = "TVClient-tvOS.app"
+               BlueprintName = "TVClient-tvOS"
+               ReferencedContainer = "container:TVClient.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -44,10 +44,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "E98A13B82ED8CBAD002F98B2"
-            BuildableName = "Strimr-iOS.app"
-            BlueprintName = "Strimr-iOS"
-            ReferencedContainer = "container:Strimr.xcodeproj">
+            BlueprintIdentifier = "E9C448F22EF3034900D2895B"
+            BuildableName = "TVClient-tvOS.app"
+            BlueprintName = "TVClient-tvOS"
+            ReferencedContainer = "container:TVClient.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -61,10 +61,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "E98A13B82ED8CBAD002F98B2"
-            BuildableName = "Strimr-iOS.app"
-            BlueprintName = "Strimr-iOS"
-            ReferencedContainer = "container:Strimr.xcodeproj">
+            BlueprintIdentifier = "E9C448F22EF3034900D2895B"
+            BuildableName = "TVClient-tvOS.app"
+            BlueprintName = "TVClient-tvOS"
+            ReferencedContainer = "container:TVClient.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

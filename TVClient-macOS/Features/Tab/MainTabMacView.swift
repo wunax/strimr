@@ -38,7 +38,7 @@ struct MainTabMacView: View {
                     .tag(MainCoordinator.Tab.more)
             }
             .listStyle(.sidebar)
-            .navigationTitle("Strimr")
+            .navigationTitle("BartTV")
         } detail: {
             switch selectedTab ?? .home {
             case .home:

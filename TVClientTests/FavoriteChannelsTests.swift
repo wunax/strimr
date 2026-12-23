@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Strimr_macOS
+@testable import TVClient_macOS
 
 struct FavoriteChannelsTests {
     private func favorite(_ id: String, _ provider: ProviderType) -> FavoriteChannel {

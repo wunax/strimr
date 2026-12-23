@@ -1,9 +1,7 @@
 import SwiftUI
 
 @main
-struct StrimrApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate: AppDelegate
-
+struct TVClientApp: App {
     @State private var settingsManager: SettingsManager
     @State private var channelManager: ChannelManager
     @State private var watchHistoryManager = WatchHistoryManager()
@@ -26,5 +24,7 @@ struct StrimrApp: App {
                 .task { await watchHistoryManager.load() }
                 .task { await favoritesManager.load() }
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1200, height: 800)
     }
 }

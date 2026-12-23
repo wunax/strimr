@@ -21,8 +21,8 @@ jobs:
       - name: iOS build
         run: |
           xcodebuild \
-            -project Strimr.xcodeproj \
-            -scheme Strimr \
+            -project TVClient.xcodeproj \
+            -scheme TVClient \
             -destination 'platform=iOS Simulator,name=iPhone 17' \
             -configuration Debug \
             -derivedDataPath build/DerivedData \
@@ -31,8 +31,8 @@ jobs:
       - name: tvOS build
         run: |
           xcodebuild \
-            -project Strimr.xcodeproj \
-            -scheme Strimr-tvOS \
+            -project TVClient.xcodeproj \
+            -scheme TVClient-tvOS \
             -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation)' \
             -configuration Debug \
             -derivedDataPath build/DerivedData \

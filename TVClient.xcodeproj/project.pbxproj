@@ -23,7 +23,7 @@
 			containerPortal = E98A13B12ED8CBAD002F98B2 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = AA000006000000000000AA06;
-			remoteInfo = "Strimr-macOS";
+			remoteInfo = "TVClient-macOS";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -53,81 +53,81 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		4C65452B093944DC899159B5 /* StrimrTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StrimrTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		AA000004000000000000AA04 /* Strimr-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Strimr-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4C65452B093944DC899159B5 /* TVClientTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TVClientTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA000004000000000000AA04 /* TVClient-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TVClient-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E97F3FC22ED9E12000CA6E05 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		E98A13B92ED8CBAD002F98B2 /* Strimr-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Strimr-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E98A13B92ED8CBAD002F98B2 /* TVClient-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TVClient-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E98AE52C2F008D9D0062F372 /* MobileVLCKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MobileVLCKit.xcframework; path = Carthage/Build/MobileVLCKit.xcframework; sourceTree = "<group>"; };
 		E98AE52F2F008DA20062F372 /* TVVLCKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TVVLCKit.xcframework; path = Carthage/Build/TVVLCKit.xcframework; sourceTree = "<group>"; };
-		E9C448F32EF3034900D2895B /* Strimr-tvOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Strimr-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E9C448F32EF3034900D2895B /* TVClient-tvOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TVClient-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		AA000005000000000000AA05 /* Exceptions for "Strimr-macOS" folder in "Strimr-macOS" target */ = {
+		AA000005000000000000AA05 /* Exceptions for "TVClient-macOS" folder in "TVClient-macOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = AA000006000000000000AA06 /* Strimr-macOS */;
+			target = AA000006000000000000AA06 /* TVClient-macOS */;
 		};
-		AA000007000000000000AA07 /* Exceptions for "Config" folder in "Strimr-macOS" target */ = {
+		AA000007000000000000AA07 /* Exceptions for "Config" folder in "TVClient-macOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				"Config-example.xcconfig",
 			);
-			target = AA000006000000000000AA06 /* Strimr-macOS */;
+			target = AA000006000000000000AA06 /* TVClient-macOS */;
 		};
-		E99DFD972EEB02E800BCC566 /* Exceptions for "Strimr-iOS" folder in "Strimr-iOS" target */ = {
+		E99DFD972EEB02E800BCC566 /* Exceptions for "TVClient-iOS" folder in "TVClient-iOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = E98A13B82ED8CBAD002F98B2 /* Strimr-iOS */;
+			target = E98A13B82ED8CBAD002F98B2 /* TVClient-iOS */;
 		};
-		E9E4DB4E2EF44D900035147A /* Exceptions for "Strimr-tvOS" folder in "Strimr-tvOS" target */ = {
+		E9E4DB4E2EF44D900035147A /* Exceptions for "TVClient-tvOS" folder in "TVClient-tvOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = E9C448F22EF3034900D2895B /* Strimr-tvOS */;
+			target = E9C448F22EF3034900D2895B /* TVClient-tvOS */;
 		};
-		F7549FFF2F6DC24D008A91DA /* Exceptions for "Config" folder in "Strimr-iOS" target */ = {
+		F7549FFF2F6DC24D008A91DA /* Exceptions for "Config" folder in "TVClient-iOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				"Config-example.xcconfig",
 			);
-			target = E98A13B82ED8CBAD002F98B2 /* Strimr-iOS */;
+			target = E98A13B82ED8CBAD002F98B2 /* TVClient-iOS */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		42210A4C93EBA6D84FDE29EA /* StrimrTests */ = {
+		42210A4C93EBA6D84FDE29EA /* TVClientTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = StrimrTests;
+			path = TVClientTests;
 			sourceTree = "<group>";
 		};
-		AA000008000000000000AA08 /* Strimr-macOS */ = {
+		AA000008000000000000AA08 /* TVClient-macOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				AA000005000000000000AA05 /* Exceptions for "Strimr-macOS" folder in "Strimr-macOS" target */,
+				AA000005000000000000AA05 /* Exceptions for "TVClient-macOS" folder in "TVClient-macOS" target */,
 			);
-			path = "Strimr-macOS";
+			path = "TVClient-macOS";
 			sourceTree = "<group>";
 		};
-		E98A13BB2ED8CBAD002F98B2 /* Strimr-iOS */ = {
+		E98A13BB2ED8CBAD002F98B2 /* TVClient-iOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				E99DFD972EEB02E800BCC566 /* Exceptions for "Strimr-iOS" folder in "Strimr-iOS" target */,
+				E99DFD972EEB02E800BCC566 /* Exceptions for "TVClient-iOS" folder in "TVClient-iOS" target */,
 			);
-			path = "Strimr-iOS";
+			path = "TVClient-iOS";
 			sourceTree = "<group>";
 		};
-		E9C448F42EF3034900D2895B /* Strimr-tvOS */ = {
+		E9C448F42EF3034900D2895B /* TVClient-tvOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				E9E4DB4E2EF44D900035147A /* Exceptions for "Strimr-tvOS" folder in "Strimr-tvOS" target */,
+				E9E4DB4E2EF44D900035147A /* Exceptions for "TVClient-tvOS" folder in "TVClient-tvOS" target */,
 			);
-			path = "Strimr-tvOS";
+			path = "TVClient-tvOS";
 			sourceTree = "<group>";
 		};
 		E9C449012EF30A9500D2895B /* Shared */ = {
@@ -138,8 +138,8 @@
 		E9E70EF02F0D6FD7009C62B3 /* Config */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				AA000007000000000000AA07 /* Exceptions for "Config" folder in "Strimr-macOS" target */,
-				F7549FFF2F6DC24D008A91DA /* Exceptions for "Config" folder in "Strimr-iOS" target */,
+				AA000007000000000000AA07 /* Exceptions for "Config" folder in "TVClient-macOS" target */,
+				F7549FFF2F6DC24D008A91DA /* Exceptions for "Config" folder in "TVClient-iOS" target */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -187,22 +187,22 @@
 				E9E70EF02F0D6FD7009C62B3 /* Config */,
 				E97F3FC22ED9E12000CA6E05 /* Localizable.xcstrings */,
 				E9C449012EF30A9500D2895B /* Shared */,
-				E98A13BB2ED8CBAD002F98B2 /* Strimr-iOS */,
-				AA000008000000000000AA08 /* Strimr-macOS */,
-				E9C448F42EF3034900D2895B /* Strimr-tvOS */,
+				E98A13BB2ED8CBAD002F98B2 /* TVClient-iOS */,
+				AA000008000000000000AA08 /* TVClient-macOS */,
+				E9C448F42EF3034900D2895B /* TVClient-tvOS */,
 				E9C448FE2EF3063500D2895B /* Frameworks */,
 				E98A13BA2ED8CBAD002F98B2 /* Products */,
-				42210A4C93EBA6D84FDE29EA /* StrimrTests */,
+				42210A4C93EBA6D84FDE29EA /* TVClientTests */,
 			);
 			sourceTree = "<group>";
 		};
 		E98A13BA2ED8CBAD002F98B2 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E98A13B92ED8CBAD002F98B2 /* Strimr-iOS.app */,
-				AA000004000000000000AA04 /* Strimr-macOS.app */,
-				E9C448F32EF3034900D2895B /* Strimr-tvOS.app */,
-				4C65452B093944DC899159B5 /* StrimrTests.xctest */,
+				E98A13B92ED8CBAD002F98B2 /* TVClient-iOS.app */,
+				AA000004000000000000AA04 /* TVClient-macOS.app */,
+				E9C448F32EF3034900D2895B /* TVClient-tvOS.app */,
+				4C65452B093944DC899159B5 /* TVClientTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -219,9 +219,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		AA000006000000000000AA06 /* Strimr-macOS */ = {
+		AA000006000000000000AA06 /* TVClient-macOS */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AA00000A000000000000AA0A /* Build configuration list for PBXNativeTarget "Strimr-macOS" */;
+			buildConfigurationList = AA00000A000000000000AA0A /* Build configuration list for PBXNativeTarget "TVClient-macOS" */;
 			buildPhases = (
 				AA00000B000000000000AA0B /* Sources */,
 				AA000009000000000000AA09 /* Frameworks */,
@@ -232,21 +232,21 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				AA000008000000000000AA08 /* Strimr-macOS */,
+				AA000008000000000000AA08 /* TVClient-macOS */,
 				E9C449012EF30A9500D2895B /* Shared */,
 				E9E70EF02F0D6FD7009C62B3 /* Config */,
 			);
-			name = "Strimr-macOS";
+			name = "TVClient-macOS";
 			packageProductDependencies = (
 				AA000002000000000000AA02 /* MPVKit-GPL */,
 			);
-			productName = "Strimr-macOS";
-			productReference = AA000004000000000000AA04 /* Strimr-macOS.app */;
+			productName = "TVClient-macOS";
+			productReference = AA000004000000000000AA04 /* TVClient-macOS.app */;
 			productType = "com.apple.product-type.application";
 		};
-		D2FCE0E2E56B214FDAC2CE15 /* StrimrTests */ = {
+		D2FCE0E2E56B214FDAC2CE15 /* TVClientTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 1535092BC89090F7455F260C /* Build configuration list for PBXNativeTarget "StrimrTests" */;
+			buildConfigurationList = 1535092BC89090F7455F260C /* Build configuration list for PBXNativeTarget "TVClientTests" */;
 			buildPhases = (
 				DE00D5999558306BF54E20E0 /* Sources */,
 				F5DFAE2E946434E44971227F /* Frameworks */,
@@ -258,16 +258,16 @@
 				FD2CE01B851BDA1ACD3314BE /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				42210A4C93EBA6D84FDE29EA /* StrimrTests */,
+				42210A4C93EBA6D84FDE29EA /* TVClientTests */,
 			);
-			name = StrimrTests;
-			productName = StrimrTests;
-			productReference = 4C65452B093944DC899159B5 /* StrimrTests.xctest */;
+			name = TVClientTests;
+			productName = TVClientTests;
+			productReference = 4C65452B093944DC899159B5 /* TVClientTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		E98A13B82ED8CBAD002F98B2 /* Strimr-iOS */ = {
+		E98A13B82ED8CBAD002F98B2 /* TVClient-iOS */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = E98A13C42ED8CBAE002F98B2 /* Build configuration list for PBXNativeTarget "Strimr-iOS" */;
+			buildConfigurationList = E98A13C42ED8CBAE002F98B2 /* Build configuration list for PBXNativeTarget "TVClient-iOS" */;
 			buildPhases = (
 				E98A13B52ED8CBAD002F98B2 /* Sources */,
 				E98A13B62ED8CBAD002F98B2 /* Frameworks */,
@@ -279,21 +279,21 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				E98A13BB2ED8CBAD002F98B2 /* Strimr-iOS */,
+				E98A13BB2ED8CBAD002F98B2 /* TVClient-iOS */,
 				E9C449012EF30A9500D2895B /* Shared */,
 				E9E70EF02F0D6FD7009C62B3 /* Config */,
 			);
-			name = "Strimr-iOS";
+			name = "TVClient-iOS";
 			packageProductDependencies = (
 				E93807CB2F20DE6D00A5C3B7 /* MPVKit-GPL */,
 			);
-			productName = Strimr;
-			productReference = E98A13B92ED8CBAD002F98B2 /* Strimr-iOS.app */;
+			productName = TVClient;
+			productReference = E98A13B92ED8CBAD002F98B2 /* TVClient-iOS.app */;
 			productType = "com.apple.product-type.application";
 		};
-		E9C448F22EF3034900D2895B /* Strimr-tvOS */ = {
+		E9C448F22EF3034900D2895B /* TVClient-tvOS */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = E9C448FB2EF3034900D2895B /* Build configuration list for PBXNativeTarget "Strimr-tvOS" */;
+			buildConfigurationList = E9C448FB2EF3034900D2895B /* Build configuration list for PBXNativeTarget "TVClient-tvOS" */;
 			buildPhases = (
 				E9C448EF2EF3034900D2895B /* Sources */,
 				E9C448F02EF3034900D2895B /* Frameworks */,
@@ -305,15 +305,15 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				E9C448F42EF3034900D2895B /* Strimr-tvOS */,
+				E9C448F42EF3034900D2895B /* TVClient-tvOS */,
 				E9C449012EF30A9500D2895B /* Shared */,
 			);
-			name = "Strimr-tvOS";
+			name = "TVClient-tvOS";
 			packageProductDependencies = (
 				E93807CD2F210EBD00A5C3B7 /* MPVKit-GPL */,
 			);
-			productName = "Strimr-tvOS";
-			productReference = E9C448F32EF3034900D2895B /* Strimr-tvOS.app */;
+			productName = "TVClient-tvOS";
+			productReference = E9C448F32EF3034900D2895B /* TVClient-tvOS.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -340,7 +340,7 @@
 					};
 				};
 			};
-			buildConfigurationList = E98A13B42ED8CBAD002F98B2 /* Build configuration list for PBXProject "Strimr" */;
+			buildConfigurationList = E98A13B42ED8CBAD002F98B2 /* Build configuration list for PBXProject "TVClient" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -357,10 +357,10 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				AA000006000000000000AA06 /* Strimr-macOS */,
-				E98A13B82ED8CBAD002F98B2 /* Strimr-iOS */,
-				E9C448F22EF3034900D2895B /* Strimr-tvOS */,
-				D2FCE0E2E56B214FDAC2CE15 /* StrimrTests */,
+				AA000006000000000000AA06 /* TVClient-macOS */,
+				E98A13B82ED8CBAD002F98B2 /* TVClient-iOS */,
+				E9C448F22EF3034900D2895B /* TVClient-tvOS */,
+				D2FCE0E2E56B214FDAC2CE15 /* TVClientTests */,
 			);
 		};
 /* End PBXProject section */
@@ -433,8 +433,8 @@
 /* Begin PBXTargetDependency section */
 		FD2CE01B851BDA1ACD3314BE /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = "Strimr-macOS";
-			target = AA000006000000000000AA06 /* Strimr-macOS */;
+			name = "TVClient-macOS";
+			target = AA000006000000000000AA06 /* TVClient-macOS */;
 			targetProxy = 800A5289F8A31F80769B7CD3 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -456,7 +456,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Strimr-macOS.app/Contents/MacOS/Strimr-macOS";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TVClient-macOS.app/Contents/MacOS/TVClient-macOS";
 			};
 			name = Release;
 		};
@@ -476,7 +476,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Strimr-macOS.app/Contents/MacOS/Strimr-macOS";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TVClient-macOS.app/Contents/MacOS/TVClient-macOS";
 			};
 			name = Debug;
 		};
@@ -506,8 +506,8 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Strimr-macOS/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Strimr;
+				INFOPLIST_FILE = "TVClient-macOS/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BartTV;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
@@ -553,8 +553,8 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Strimr-macOS/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Strimr;
+				INFOPLIST_FILE = "TVClient-macOS/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BartTV;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
@@ -713,8 +713,8 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Strimr-iOS/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Strimr;
+				INFOPLIST_FILE = "TVClient-iOS/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BartTV;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -763,8 +763,8 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Strimr-iOS/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Strimr;
+				INFOPLIST_FILE = "TVClient-iOS/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BartTV;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -811,8 +811,8 @@
 				DEVELOPMENT_TEAM = 6HXSYFK6A7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Strimr-tvOS/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Strimr;
+				INFOPLIST_FILE = "TVClient-tvOS/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BartTV;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -848,8 +848,8 @@
 				DEVELOPMENT_TEAM = 6HXSYFK6A7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Strimr-tvOS/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Strimr;
+				INFOPLIST_FILE = "TVClient-tvOS/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = BartTV;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -877,7 +877,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		1535092BC89090F7455F260C /* Build configuration list for PBXNativeTarget "StrimrTests" */ = {
+		1535092BC89090F7455F260C /* Build configuration list for PBXNativeTarget "TVClientTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				380A811F2EACC54F4925B0F1 /* Release */,
@@ -886,7 +886,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AA00000A000000000000AA0A /* Build configuration list for PBXNativeTarget "Strimr-macOS" */ = {
+		AA00000A000000000000AA0A /* Build configuration list for PBXNativeTarget "TVClient-macOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA00000D000000000000AA0D /* Debug */,
@@ -895,7 +895,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E98A13B42ED8CBAD002F98B2 /* Build configuration list for PBXProject "Strimr" */ = {
+		E98A13B42ED8CBAD002F98B2 /* Build configuration list for PBXProject "TVClient" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E98A13C22ED8CBAE002F98B2 /* Debug */,
@@ -904,7 +904,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E98A13C42ED8CBAE002F98B2 /* Build configuration list for PBXNativeTarget "Strimr-iOS" */ = {
+		E98A13C42ED8CBAE002F98B2 /* Build configuration list for PBXNativeTarget "TVClient-iOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E98A13C52ED8CBAE002F98B2 /* Debug */,
@@ -913,7 +913,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E9C448FB2EF3034900D2895B /* Build configuration list for PBXNativeTarget "Strimr-tvOS" */ = {
+		E9C448FB2EF3034900D2895B /* Build configuration list for PBXNativeTarget "TVClient-tvOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E9C448FC2EF3034900D2895B /* Debug */,

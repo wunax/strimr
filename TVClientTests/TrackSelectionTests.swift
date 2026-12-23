@@ -1,5 +1,5 @@
 import Testing
-@testable import Strimr_macOS
+@testable import TVClient_macOS
 
 @MainActor
 struct TrackLanguageTests {

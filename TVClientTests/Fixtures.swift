@@ -1,5 +1,5 @@
 import Foundation
-@testable import Strimr_macOS
+@testable import TVClient_macOS
 
 /// Testovací data: epizody, sezóny, pořady EPG, stopy přehrávače
 enum Fixtures {
