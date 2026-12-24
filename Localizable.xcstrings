@@ -28163,6 +28163,50 @@
         }
       }
     },
+    "settings.playback.holdToSpeed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to speed up"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenir pour accélérer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长按加速"
+          }
+        }
+      }
+    },
+    "settings.playback.holdToSpeed.description" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press and hold while a video plays to speed it up until you release."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenez l’appui pendant la lecture d’une vidéo pour l’accélérer jusqu’au relâchement."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放视频时长按可加速，松开后恢复。"
+          }
+        }
+      }
+    },
     "settings.playback.losslessAudio" : {
       "localizations" : {
         "en" : {

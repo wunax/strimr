@@ -237,6 +237,13 @@ final class SettingsViewModel {
         )
     }
 
+    var holdToSpeedRateBinding: Binding<Float> {
+        Binding(
+            get: { self.settingsManager.playback.holdToSpeedRate },
+            set: { self.settingsManager.setHoldToSpeedRate($0) },
+        )
+    }
+
     var doubleTapToSeekBinding: Binding<Bool> {
         Binding(
             get: { self.settingsManager.playback.doubleTapToSeek },

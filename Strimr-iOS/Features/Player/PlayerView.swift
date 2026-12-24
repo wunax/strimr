@@ -293,6 +293,7 @@ struct PlayerView: View {
                 .onChange(of: sharePlayCoordinator.isInSession) { _, isInSession in
                     if isInSession {
                         sleepTimer.cancel()
+                        playerController.endSpeedBoost()
                     }
                 }
                 .onChange(of: sleepTimer.isPromptPresented) { _, isPresented in
@@ -538,8 +539,9 @@ struct PlayerView: View {
                         }
                         .onChanged(handleDragChanged)
                         .onEnded(handleDragEnded),
-                    isEnabled: !isControlsLocked,
+                    isEnabled: !isControlsLocked && playerController.speedBoost.rate == nil,
                 )
+                .modifier(PlayerHoldGesture(isEnabled: !isControlsLocked, perform: handleHold(_:)))
                 .onChange(of: isDragging) { _, isDragging in
                     // A cancelled drag never reaches onEnded.
                     if !isDragging {
@@ -565,6 +567,7 @@ struct PlayerView: View {
                     lastPinchInteraction = .now
                     if isPinching {
                         dragIntent = .other
+                        playerController.endSpeedBoost()
                         doubleTapSeek.cancel()
                         pauseScreen.registerInteraction()
                     } else {
@@ -611,6 +614,9 @@ struct PlayerView: View {
             seekFeedbackOverlay
 
             levelIndicatorOverlay
+
+            SpeedBoostIndicator(rate: playerController.speedBoost.rate)
+                .padding(.top, areControlsShown ? 84 : 24)
 
             playerFeedbackOverlay(bottomPadding: areControlsShown ? 150 : 32)
 
@@ -848,6 +854,7 @@ struct PlayerView: View {
                         toggleTabletopControls()
                     }
                 }
+                .modifier(PlayerHoldGesture(isEnabled: !isTabletopLocked, perform: handleHold(_:)))
 
             if viewModel.isBuffering || isRecoveringServerAccess {
                 bufferingOverlay
@@ -855,6 +862,8 @@ struct PlayerView: View {
             }
 
             seekFeedbackOverlay
+            SpeedBoostIndicator(rate: playerController.speedBoost.rate)
+                .padding(.top, 24)
             playerFeedbackOverlay(bottomPadding: 32)
         }
     }
@@ -1485,6 +1494,19 @@ struct PlayerView: View {
         showControls(temporarily: true)
     }
 
+    private func handleHold(_ isHolding: Bool) {
+        guard isHolding else {
+            playerController.endSpeedBoost()
+            return
+        }
+        guard !isPinchInteractionRecent, !isShowingInfoPanel else { return }
+        playerController.beginSpeedBoost(
+            at: settingsManager.playback.holdToSpeedRate,
+            isLive: viewModel.isLivePlayback,
+            isSharePlay: sharePlayCoordinator.isInSession,
+        )
+    }
+
     private func configureSleepTimer() {
         sleepTimer.pausePlayback = {
             nextEpisodePresentation.cancelCountdown()
@@ -1939,6 +1961,7 @@ struct PlayerView: View {
     private func handleScenePhaseChange(_ scenePhase: ScenePhase) {
         switch scenePhase {
         case .background:
+            playerController.endSpeedBoost()
             systemLevels.suspendBrightness()
             pauseForBackgroundIfNeeded()
             preparePlaybackForBackground()
