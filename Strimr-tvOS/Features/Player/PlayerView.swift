@@ -73,6 +73,7 @@ struct PlayerView: View {
     @State private var arrowPressOrigin: Double?
     /// Where the playhead stood when that press started: the previewed position while a swipe scrub runs.
     @State private var arrowPressStart: Double?
+    @State private var isHoldingSpeedBoost = false
     @State private var lastSpeedBoost = ContinuousClock.now
     @FocusState private var focusedPlayerSurface: PlayerFocusTarget?
 
@@ -649,7 +650,6 @@ struct PlayerView: View {
                         isEnabled: focusedPlayerSurface == .controlsProxy,
                         onPress: handleArrowPress(forward:),
                         onHold: handleArrowHold(forward:),
-                        onSelectHold: handleSelectHold(_:),
                     )
             }
 
@@ -732,6 +732,12 @@ struct PlayerView: View {
                 onSelectChannel: switchLiveChannel(to:),
             )
         }
+        .playerArrowHold(
+            isEnabled: true,
+            onPress: { _ in },
+            onHold: { _ in },
+            onSelectHold: handleSelectHold(_:),
+        )
         .animation(Motion.animation(Motion.controls, reduceMotion: reduceMotion), value: pauseScreen.isPresented)
     }
 
@@ -1198,17 +1204,25 @@ struct PlayerView: View {
 
     private func handleSelectHold(_ isHolding: Bool) {
         guard isHolding else {
-            if playerController.speedBoost.rate != nil {
+            if isHoldingSpeedBoost {
+                isHoldingSpeedBoost = false
                 lastSpeedBoost = .now
             }
             playerController.endSpeedBoost()
             return
         }
+        guard focusedPlayerSurface != nil else { return }
         playerController.beginSpeedBoost(
             at: settingsManager.playback.holdToSpeedRate,
             isLive: viewModel.isLivePlayback,
             isSharePlay: sharePlayCoordinator.isInSession,
         )
+        isHoldingSpeedBoost = playerController.speedBoost.rate != nil
+    }
+
+    /// Releasing a hold can also arrive as a click, before or after the hold ends.
+    private var isReleasingSpeedBoost: Bool {
+        isHoldingSpeedBoost || ContinuousClock.now - lastSpeedBoost <= .milliseconds(250)
     }
 
     private func activateExternalSubtitle(_ subtitle: PlayerExternalSubtitle) throws {
@@ -1628,9 +1642,7 @@ struct PlayerView: View {
     }
 
     private func handleHiddenControlsClick() {
-        // Releasing a hold can also arrive as a click, before or after the boost ends.
-        guard playerController.speedBoost.rate == nil, ContinuousClock.now - lastSpeedBoost > .milliseconds(250)
-        else { return }
+        guard !isReleasingSpeedBoost else { return }
         let result = PlayerCenterClickResult.resolve(
             setting: settingsManager.playback.centerClickAction,
             hasContextualAction: viewModel.activeSkipMarker != nil,
@@ -1765,6 +1777,7 @@ struct PlayerView: View {
 
     private func skipOverlay(marker: SkipSegment, title: String) -> some View {
         SystemPlayerContextualAction(title: title) {
+            guard !isReleasingSpeedBoost else { return }
             skipMarker(to: marker)
         }
         .focused($focusedPlayerSurface, equals: .skipOverlay)

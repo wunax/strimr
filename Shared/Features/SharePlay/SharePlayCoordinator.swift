@@ -271,6 +271,7 @@ final class SharePlayCoordinator {
         previousSession?.leave()
         session = newSession
         handleActivityChange(newSession.activity)
+        playerController?.endSpeedBoost()
         isInSession = true
         participantCount = newSession.activeParticipants.count
         pendingSessionAcceptanceActivityID = nil

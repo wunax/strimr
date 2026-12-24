@@ -641,7 +641,8 @@ final class PlayerController {
         nowPlayingController?.setPlaybackRate(rate)
         if isCoordinatedPlayback {
             engine.playbackCoordinator.coordinateRateChange(to: rate, options: [])
-        } else {
+        } else if engine.state != .ended {
+            // A new rate restarts the clock that the engine parks at the end; the next load applies it.
             engine.setRate(rate)
         }
     }
