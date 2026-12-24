@@ -208,6 +208,10 @@ final class SettingsManager {
         updatePlayback { $0.defaultPlaybackRate = rate }
     }
 
+    func setHoldToSpeedRate(_ rate: Float) {
+        updatePlayback { $0.holdToSpeedRate = rate }
+    }
+
     func setDoubleTapToSeek(_ enabled: Bool) {
         updatePlayback { $0.doubleTapToSeek = enabled }
     }

@@ -473,6 +473,7 @@ struct PlaybackSettings: Codable, Equatable {
     var doubleTapToSeek = true
     var swipeForBrightnessAndVolume = true
     var defaultPlaybackRate: Float = 1.0
+    var holdToSpeedRate: Float = 2.0
     var audioDelayMilliseconds = 0
     var subtitleFontSize = defaultSubtitleFontSize
     var subtitleTextColor = SubtitleTextColor.white
@@ -565,6 +566,8 @@ struct PlaybackSettings: Codable, Equatable {
         ) ?? true
         let decodedRate = (try? container.decodeIfPresent(Float.self, forKey: .defaultPlaybackRate)) ?? 1.0
         defaultPlaybackRate = PlaybackSpeedOptions.all.contains { $0.rate == decodedRate } ? decodedRate : 1.0
+        let decodedHoldRate = try? container.decodeIfPresent(Float.self, forKey: .holdToSpeedRate)
+        holdToSpeedRate = PlaybackSpeedOptions.fasterThanNormal.map(\.rate).first { $0 == decodedHoldRate } ?? 2.0
         audioDelayMilliseconds = PlaybackOffsetRange.audio.clamp(
             (try? container.decodeIfPresent(Int.self, forKey: .audioDelayMilliseconds)) ?? 0,
         )

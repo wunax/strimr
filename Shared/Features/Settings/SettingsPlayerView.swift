@@ -24,6 +24,13 @@ struct SettingsPlayerView: View {
                 }
 
                 #if os(iOS)
+                    Picker("settings.playback.holdToSpeed", selection: viewModel.holdToSpeedRateBinding) {
+                        ForEach(PlaybackSpeedOptions.fasterThanNormal) { option in
+                            Text("player.settings.speed.value \(option.valueText)").tag(option.rate)
+                        }
+                    }
+                    .settingsDescription("settings.playback.holdToSpeed.description")
+
                     Toggle("settings.playback.doubleTapToSeek", isOn: viewModel.doubleTapToSeekBinding)
                         .settingsDescription("settings.playback.doubleTapToSeek.description")
 

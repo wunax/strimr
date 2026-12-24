@@ -73,6 +73,7 @@ struct PlayerView: View {
     @State private var arrowPressOrigin: Double?
     /// Where the playhead stood when that press started: the previewed position while a swipe scrub runs.
     @State private var arrowPressStart: Double?
+    @State private var lastSpeedBoost = ContinuousClock.now
     @FocusState private var focusedPlayerSurface: PlayerFocusTarget?
 
     private let controlsHideDelay: TimeInterval = 3.0
@@ -304,6 +305,7 @@ struct PlayerView: View {
                 .onChange(of: sharePlayCoordinator.isInSession) { _, isInSession in
                     if isInSession {
                         sleepTimer.cancel()
+                        playerController.endSpeedBoost()
                     }
                 },
         )
@@ -647,6 +649,7 @@ struct PlayerView: View {
                         isEnabled: focusedPlayerSurface == .controlsProxy,
                         onPress: handleArrowPress(forward:),
                         onHold: handleArrowHold(forward:),
+                        onSelectHold: handleSelectHold(_:),
                     )
             }
 
@@ -682,6 +685,9 @@ struct PlayerView: View {
             if let seekFeedback {
                 seekFeedbackOverlay(seekFeedback)
             }
+
+            SpeedBoostIndicator(rate: playerController.speedBoost.rate)
+                .padding(.top, 48)
 
             if let feedbackMessage {
                 PlayerFeedbackView(message: feedbackMessage, systemImage: feedbackSystemImage)
@@ -1190,6 +1196,21 @@ struct PlayerView: View {
         showControls(temporarily: true)
     }
 
+    private func handleSelectHold(_ isHolding: Bool) {
+        guard isHolding else {
+            if playerController.speedBoost.rate != nil {
+                lastSpeedBoost = .now
+            }
+            playerController.endSpeedBoost()
+            return
+        }
+        playerController.beginSpeedBoost(
+            at: settingsManager.playback.holdToSpeedRate,
+            isLive: viewModel.isLivePlayback,
+            isSharePlay: sharePlayCoordinator.isInSession,
+        )
+    }
+
     private func activateExternalSubtitle(_ subtitle: PlayerExternalSubtitle) throws {
         let id = try playerController.registerExternalSubtitleIfNeeded(
             subtitle,
@@ -1607,6 +1628,9 @@ struct PlayerView: View {
     }
 
     private func handleHiddenControlsClick() {
+        // Releasing a hold can also arrive as a click, before or after the boost ends.
+        guard playerController.speedBoost.rate == nil, ContinuousClock.now - lastSpeedBoost > .milliseconds(250)
+        else { return }
         let result = PlayerCenterClickResult.resolve(
             setting: settingsManager.playback.centerClickAction,
             hasContextualAction: viewModel.activeSkipMarker != nil,

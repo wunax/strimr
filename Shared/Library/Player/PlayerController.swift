@@ -56,6 +56,7 @@ final class PlayerController {
     private(set) var selectedSubtitleTrackID: Int?
     private(set) var volume: Float = 1.0
     private(set) var isCoordinatedPlayback = false
+    private(set) var speedBoost = SpeedBoost()
     /// Set for a version split across files: `position`, `duration` and seeks are in item time, the engine plays the
     /// open part in its own time.
     private(set) var partTimeline: PlaybackPartTimeline?
@@ -615,6 +616,27 @@ final class PlayerController {
     }
 
     func setPlaybackRate(_ rate: Float) {
+        _ = speedBoost.end()
+        applyPlaybackRate(rate)
+    }
+
+    func beginSpeedBoost(at rate: Float, isLive: Bool, isSharePlay: Bool) {
+        guard speedBoost.begin(
+            at: rate,
+            over: playbackRate,
+            isPaused: isPaused,
+            isLive: isLive,
+            isSharePlay: isSharePlay,
+        ) else { return }
+        applyPlaybackRate(rate)
+    }
+
+    func endSpeedBoost() {
+        guard let restoredRate = speedBoost.end() else { return }
+        applyPlaybackRate(restoredRate)
+    }
+
+    private func applyPlaybackRate(_ rate: Float) {
         playbackRate = rate
         nowPlayingController?.setPlaybackRate(rate)
         if isCoordinatedPlayback {
@@ -873,6 +895,7 @@ final class PlayerController {
     }
 
     func stop() {
+        endSpeedBoost()
         #if os(iOS) || os(macOS)
             pictureInPictureCoordinator.stop()
         #endif
@@ -1389,6 +1412,7 @@ final class PlayerController {
             isPaused = false
         case .paused:
             isPaused = true
+            endSpeedBoost()
         case .loading, .seeking:
             break
         case let .error(message):
@@ -1396,6 +1420,7 @@ final class PlayerController {
             errorMessage = message
         case .ended:
             isPaused = false
+            endSpeedBoost()
             guard hasStartedPlayback, !isStopping, !isChangingPart else { return }
             hasStartedPlayback = false
             if let next = partTimeline?.next {

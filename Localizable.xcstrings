@@ -28163,6 +28163,26 @@
         }
       }
     },
+    "settings.playback.holdToSpeed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to speed up"
+          }
+        }
+      }
+    },
+    "settings.playback.holdToSpeed.description" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press and hold while a video plays to speed it up until you release."
+          }
+        }
+      }
+    },
     "settings.playback.losslessAudio" : {
       "localizations" : {
         "en" : {

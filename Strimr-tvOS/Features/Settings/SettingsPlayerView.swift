@@ -37,6 +37,16 @@ struct SettingsPlayerView: View {
                     Text(action.title)
                 }
                 .settingsFocus("settings.playback.centerClick")
+
+                SettingsPicker(
+                    "settings.playback.holdToSpeed",
+                    description: "settings.playback.holdToSpeed.description",
+                    selection: viewModel.holdToSpeedRateBinding,
+                    options: PlaybackSpeedOptions.fasterThanNormal.map(\.rate),
+                ) { rate in
+                    Text("player.settings.speed.value \(PlaybackSpeedOption(rate: rate).valueText)")
+                }
+                .settingsFocus("settings.playback.holdToSpeed")
             }
 
             Section("settings.playback.timeline.title") {

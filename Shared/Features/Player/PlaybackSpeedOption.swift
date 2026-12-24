@@ -27,4 +27,6 @@ enum PlaybackSpeedOptions {
         PlaybackSpeedOption(rate: 1.75),
         PlaybackSpeedOption(rate: 2.0),
     ]
+
+    static let fasterThanNormal = all.filter { $0.rate > 1.0 }
 }
