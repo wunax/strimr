@@ -491,7 +491,10 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
     private func withGuids(_ items: [PlexItem]) async -> [PlexItem] {
         let missing = items.filter { $0.guids?.isEmpty ?? true }.map(\.ratingKey)
         guard !missing.isEmpty,
-              let response = try? await MetadataRepository(context: context).getGuids(ratingKeys: missing)
+              let response = try? await MetadataRepository(context: context).getGuids(
+                  ratingKeys: missing,
+                  skipRefresh: true,
+              )
         else { return items }
         let guidsByKey = Dictionary(
             (response.mediaContainer.metadata ?? []).map { ($0.ratingKey, $0.guids) },
