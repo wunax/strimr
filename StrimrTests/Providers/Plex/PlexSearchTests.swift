@@ -87,4 +87,18 @@ struct PlexSearchTests {
         #expect(results.map(\.playableItem?.title) == ["One", "Two"])
         #expect(stub.requests.contains { $0.url?.path() == "/library/metadata/1,2" })
     }
+
+    /// Home reads more than the ids from this request, the content rating included.
+    @Test func `id requests outside of search leave the refresh to Plex`() async throws {
+        let stub = HTTPStub { request in
+            request.url?.path() == "/library/metadata/1,2" ? .json(Self.guidsResponse) : .status(200)
+        }
+        let context = try await context(session: stub.session)
+
+        _ = try await MetadataRepository(context: context).getGuids(ratingKeys: ["1", "2"])
+
+        let queryItems = try queryItems(of: stub, path: "/library/metadata/1,2")
+        #expect(queryItems.contains(URLQueryItem(name: "includeGuids", value: "1")))
+        #expect(!queryItems.contains { $0.name == "skipRefresh" })
+    }
 }

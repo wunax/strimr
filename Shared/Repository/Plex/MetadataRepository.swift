@@ -46,15 +46,19 @@ final class MetadataRepository {
     /// The external ids of several items in one request, without their heavy elements.
     ///
     /// Unless told to skip it, Plex can run a synchronous local media agent and analysis refresh before it answers,
-    /// and with a full page of results that can outlast the request timeout.
-    func getGuids(ratingKeys: [String]) async throws -> PlexItemMediaContainer {
-        try await network.request(
+    /// and with a full page of search results that can outlast the request timeout. Skip it only when nothing but the
+    /// ids is read from the response.
+    func getGuids(ratingKeys: [String], skipRefresh: Bool = false) async throws -> PlexItemMediaContainer {
+        var queryItems = [
+            HubRepository.includeGuids,
+            URLQueryItem(name: "excludeElements", value: "Media,Role,Genre,Director,Writer,Country,Producer"),
+        ]
+        if skipRefresh {
+            queryItems.append(URLQueryItem(name: "skipRefresh", value: "1"))
+        }
+        return try await network.request(
             path: "/library/metadata/\(ratingKeys.joined(separator: ","))",
-            queryItems: [
-                HubRepository.includeGuids,
-                URLQueryItem(name: "skipRefresh", value: "1"),
-                URLQueryItem(name: "excludeElements", value: "Media,Role,Genre,Director,Writer,Country,Producer"),
-            ],
+            queryItems: queryItems,
         )
     }
 
