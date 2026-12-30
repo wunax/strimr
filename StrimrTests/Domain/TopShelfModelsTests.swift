@@ -127,6 +127,25 @@ struct TopShelfModelsTests {
         #expect(changes.tokensToWrite.map(\.token) == ["new"])
     }
 
+    @Test func `a new token with its token check rewrites the token and the list`() throws {
+        var stored = try plexSession(url: "https://old.example.invalid")
+        stored.tokenCheck = TopShelfSessions.tokenCheck("old")
+        var current = stored
+        current.tokenCheck = TopShelfSessions.tokenCheck("new")
+
+        let changes = TopShelfSessions.changes(
+            current: [(current, "new")],
+            storedSessions: [stored],
+            storedTokens: [stored.tokenKey: "old"],
+        )
+
+        #expect(changes.writesSessions)
+        #expect(changes.sessions == [current])
+        #expect(changes.tokensToWrite.map(\.key) == [current.tokenKey])
+        #expect(changes.tokensToWrite.map(\.token) == ["new"])
+        #expect(changes.tokenKeysToDelete.isEmpty)
+    }
+
     @Test func `a removed server loses its token and a missing token is written`() throws {
         let kept = try plexSession(url: "https://kept.example.invalid", serverID: "kept")
         let removed = try plexSession(url: "https://removed.example.invalid", serverID: "removed")
