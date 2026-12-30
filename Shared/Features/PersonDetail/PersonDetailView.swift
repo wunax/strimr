@@ -22,13 +22,16 @@ struct PersonDetailView: View {
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
         }
+        // The header already shows the name, and tvOS would draw the title on top of the posters.
+        #if !os(tvOS)
         .navigationTitle(viewModel.person.name)
-        #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
         #endif
-            .task {
-                await viewModel.load()
-            }
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task {
+            await viewModel.load()
+        }
     }
 
     private var header: some View {
