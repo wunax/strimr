@@ -333,6 +333,8 @@ protocol MediaDetailService: AnyObject {
     func selectSubtitleTrack(id: Int?, itemID: String, versionID: String?) async throws
     func collectionItems(id: String) async throws -> [MediaDisplayItem]
     func person(id: String) async throws -> Person
+    /// Who the person is. It can take a request to another service than the server, so it is loaded on its own.
+    func personDetails(for person: Person) async throws -> PersonDetails?
     func personMedia(id: String) async throws -> [MediaDisplayItem]
 }
 

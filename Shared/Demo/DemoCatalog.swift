@@ -81,6 +81,12 @@
             let id: String
             let name: String
             let photo: String?
+            let role: PersonRole?
+            let biography: String?
+            let birthDate: String?
+            let deathDate: String?
+            let birthPlace: String?
+            let links: [String]?
         }
 
         struct Player: Decodable {
@@ -267,6 +273,19 @@
 
         func person(id: String) -> Person? {
             people[id].map { Person(id: $0.id, name: $0.name, thumbPath: $0.photo) }
+        }
+
+        func personDetails(id: String) -> PersonDetails? {
+            people[id].flatMap { entry in
+                PersonDetails(
+                    role: entry.role,
+                    biography: entry.biography,
+                    birthDate: entry.birthDate.flatMap(CalendarDay.init(iso8601:)),
+                    deathDate: entry.deathDate.flatMap(CalendarDay.init(iso8601:)),
+                    birthPlace: entry.birthPlace,
+                    socialLinks: (entry.links ?? []).compactMap(PersonSocialLink.init(address:)),
+                )
+            }
         }
 
         func titles(withPerson personID: String) -> [MediaItem] {

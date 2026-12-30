@@ -188,6 +188,12 @@ extension Person {
                 type: "Primary",
                 tag: jellyfinPerson.primaryImageTag,
             ),
+            details: PersonDetails(
+                biography: jellyfinPerson.overview,
+                birthDate: jellyfinPerson.birthDate,
+                deathDate: jellyfinPerson.deathDate,
+                birthPlace: jellyfinPerson.productionLocations?.first,
+            ),
         )
     }
 }

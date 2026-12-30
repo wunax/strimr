@@ -319,6 +319,10 @@
             return person
         }
 
+        func personDetails(for person: Person) async throws -> PersonDetails? {
+            catalog.personDetails(id: person.id)
+        }
+
         func personMedia(id: String) async throws -> [MediaDisplayItem] {
             catalog.titles(withPerson: id).map(MediaDisplayItem.playable)
         }

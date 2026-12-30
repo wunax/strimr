@@ -594,12 +594,17 @@ nonisolated enum JellyfinDate {
     }
 }
 
+/// A person of an item's cast, or a person's own item, which adds the biography.
 nonisolated struct JellyfinPerson: Decodable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     let role: String?
     let type: String?
     let primaryImageTag: String?
+    let overview: String?
+    let birthDate: CalendarDay?
+    let deathDate: CalendarDay?
+    let productionLocations: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case id = "Id"
@@ -607,6 +612,34 @@ nonisolated struct JellyfinPerson: Decodable, Identifiable, Hashable, Sendable {
         case role = "Role"
         case type = "Type"
         case primaryImageTag = "PrimaryImageTag"
+        case imageTags = "ImageTags"
+        case overview = "Overview"
+        case premiereDate = "PremiereDate"
+        case endDate = "EndDate"
+        case productionLocations = "ProductionLocations"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        role = try container.decodeIfPresent(String.self, forKey: .role)
+        type = try container.decodeIfPresent(String.self, forKey: .type)
+        // Cast entries carry the tag itself, items list the tags of all their images.
+        primaryImageTag = try container.decodeIfPresent(String.self, forKey: .primaryImageTag)
+            ?? (try? container.decodeIfPresent([String: String].self, forKey: .imageTags))?["Primary"]
+        overview = try? container.decodeIfPresent(String.self, forKey: .overview)
+        birthDate = Self.day(try? container.decodeIfPresent(String.self, forKey: .premiereDate))
+        deathDate = Self.day(try? container.decodeIfPresent(String.self, forKey: .endDate))
+        productionLocations = try? container.decodeIfPresent([String].self, forKey: .productionLocations)
+    }
+
+    /// Jellyfin stores a birth date as midnight in the server's time zone, turned into UTC, which is 23:00 of the day
+    /// before on a server in Paris. 13 hours later it is the right day for servers from UTC-10 to UTC+13.
+    private static func day(_ value: String?) -> CalendarDay? {
+        guard let value else { return nil }
+        guard let date = JellyfinDate.date(from: value) else { return CalendarDay(iso8601: value) }
+        return CalendarDay(date: date.addingTimeInterval(13 * 60 * 60), timeZone: .gmt)
     }
 }
 

@@ -678,6 +678,13 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         return Person(directory: value)
     }
 
+    /// The server only knows a name and a photo, so the rest comes from the person's plex.tv entry.
+    func personDetails(for person: Person) async throws -> PersonDetails? {
+        guard let cloudID = person.cloudID, cloudID.wholeMatch(of: /[A-Za-z0-9]+/) != nil else { return nil }
+        return try await DiscoverWatchlistRepository(context: context).getPerson(id: cloudID)
+            .flatMap(PersonDetails.init(discoverPerson:))
+    }
+
     func personMedia(id: String) async throws -> [MediaDisplayItem] {
         let response = try await PersonRepository(context: context).getMedia(id: id)
         return (response.mediaContainer.metadata ?? []).compactMap(mapDisplayItem)
