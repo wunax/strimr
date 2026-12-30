@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// What a center click does while the tvOS player controls are hidden.
@@ -23,6 +24,52 @@ enum PlayerCenterClickResult: Equatable {
         case .playPause: return .togglePlayPause
         case .showControls: return .showControls
         }
+    }
+}
+
+/// One finger on the touch surface of the remote, to tell a tap, a swipe and a press apart.
+struct PlayerTouchContact {
+    /// How long a finger rests before the controls come up. A tap shows them as it lifts.
+    static let revealDelay: TimeInterval = 0.2
+    /// In points of the screen, which the whole touch surface spans.
+    private static let swipeDistance: CGFloat = 40
+    /// The focus engine can send the move command of a swipe just after the finger lifts.
+    private static let moveCommandLag: TimeInterval = 0.3
+
+    private(set) var isTouching = false
+    private var hasSwiped = false
+    private var origin = CGPoint.zero
+    private var translation = CGPoint.zero
+    private var endedAt: Date?
+
+    mutating func begin() {
+        self = PlayerTouchContact()
+        isTouching = true
+    }
+
+    /// `translation` is measured from where the finger landed.
+    mutating func move(to translation: CGPoint) {
+        self.translation = translation
+        if hypot(translation.x - origin.x, translation.y - origin.y) > Self.swipeDistance {
+            hasSwiped = true
+        }
+    }
+
+    /// A press on the clickpad claims the next move command, and the finger has to travel again to swipe.
+    mutating func press() {
+        hasSwiped = false
+        origin = translation
+    }
+
+    mutating func end(at date: Date) {
+        isTouching = false
+        endedAt = date
+    }
+
+    func isSwipe(at date: Date) -> Bool {
+        guard hasSwiped else { return false }
+        guard let endedAt else { return isTouching }
+        return date.timeIntervalSince(endedAt) < Self.moveCommandLag
     }
 }
 

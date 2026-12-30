@@ -326,6 +326,8 @@ struct SystemPlayerControlsView: View {
                 onSeekBackward: actions.seekBackward,
                 onSeekForward: actions.seekForward,
                 onPlayPause: actions.playPause,
+                onClick: actions.timelineClicked,
+                isSwipeMove: actions.isSwipeMove,
                 onIdleSwipe: actions.userInteraction,
                 onArrowPress: actions.arrowPressed,
                 onArrowHold: actions.arrowHeld,

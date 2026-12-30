@@ -73,6 +73,7 @@ struct PlayerView: View {
     @State private var arrowPressOrigin: Double?
     /// Where the playhead stood when that press started: the previewed position while a swipe scrub runs.
     @State private var arrowPressStart: Double?
+    @State private var touchMonitor = PlayerTouchMonitor()
     @FocusState private var focusedPlayerSurface: PlayerFocusTarget?
 
     private let controlsHideDelay: TimeInterval = 3.0
@@ -115,6 +116,14 @@ struct PlayerView: View {
 
         let lifecycle = AnyView(
             base
+                .background {
+                    PlayerTouchSurface(
+                        monitor: touchMonitor,
+                        onBegan: handleTouchBegan,
+                        onReveal: revealControlsOnTouch,
+                        onEnded: scheduleHideAfterTouch,
+                    )
+                }
                 .onAppear {
                     guard activePlaybackURL == nil else { return }
                     playerController.onMediaLoaded = handleMediaLoaded
@@ -602,6 +611,8 @@ struct PlayerView: View {
     private var controlsActions: PlayerControlsActions {
         PlayerControlsActions(
             playPause: togglePlayPause,
+            timelineClicked: handleTimelineClick,
+            isSwipeMove: { touchMonitor.isSwipeMove },
             seekBackward: { jump(by: -seekBackwardInterval) },
             seekForward: { jump(by: seekForwardInterval) },
             scrubbingChanged: handleScrubbing(editing:),
@@ -1606,6 +1617,40 @@ struct PlayerView: View {
         }
     }
 
+    private func handleTouchBegan() {
+        guard controlsVisible else { return }
+        hideControlsWorkItem?.cancel()
+    }
+
+    /// A tap or a resting finger brings the controls up, as in the system player.
+    private func revealControlsOnTouch() {
+        // Live TV lands on its channel button, and a contextual action would lose the focus: the click that often
+        // follows the touch would then do something else. VoiceOver reads the screen by touch.
+        guard !controlsVisible, !isVoiceOverEnabled, !viewModel.isLivePlayback,
+              viewModel.activeSkipMarker == nil, activeAdjustmentBar == nil, sheetPresentation.item == nil,
+              !nextEpisodePresentation.isPresented, !sleepTimer.isPromptPresented,
+              !showingTerminationAlert, !showingSubtitleSearchError, !isShowingServerRecoveryAlert,
+              qualityNoticeMessage == nil
+        else { return }
+        touchMonitor.hasRevealedControls = true
+        showControls(temporarily: true)
+    }
+
+    private func scheduleHideAfterTouch() {
+        guard controlsVisible else { return }
+        scheduleControlsHide()
+    }
+
+    /// With the click set to show the controls, a finger that rested first has already done so.
+    private func handleTimelineClick() {
+        if touchMonitor.hasRevealedControls, settingsManager.playback.centerClickAction == .showControls {
+            touchMonitor.hasRevealedControls = false
+            showControls(temporarily: true)
+            return
+        }
+        togglePlayPause()
+    }
+
     private func handleHiddenControlsClick() {
         let result = PlayerCenterClickResult.resolve(
             setting: settingsManager.playback.centerClickAction,
@@ -1657,7 +1702,7 @@ struct PlayerView: View {
         hideControlsWorkItem?.cancel()
         // The controls stay up for the whole pause, until the pause screen takes their place.
         guard sheetPresentation.item == nil, activeAdjustmentBar == nil, !playerController.isPaused,
-              !isScrubbing, !isSystemMenuPresented, !isShowingSystemTabs
+              !isScrubbing, !isSystemMenuPresented, !isShowingSystemTabs, !touchMonitor.isTouching
         else { return }
 
         let workItem = DispatchWorkItem {
@@ -1768,6 +1813,14 @@ struct PlayerView: View {
 
     private func handleMoveCommand(_ direction: MoveCommandDirection) {
         guard !nextEpisodePresentation.isPresented, !dismissPauseScreen() else { return }
+
+        if direction == .left || direction == .right, touchMonitor.isSwipeMove {
+            // The system player only skips for a press. The skip button keeps the focus.
+            if !controlsVisible, viewModel.activeSkipMarker == nil {
+                showControls(temporarily: true)
+            }
+            return
+        }
 
         switch direction {
         case .up:

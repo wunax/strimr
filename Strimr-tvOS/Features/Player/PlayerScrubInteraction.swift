@@ -3,7 +3,8 @@ import UIKit
 
 extension View {
     /// Remote input of a focusable playback timeline: presses step through the video, a swipe on the touch surface
-    /// drags the playhead, a click commits the previewed position, Back cancels it and focus leaving commits it.
+    /// drags the playhead, a click or Play/Pause commits the previewed position, Back cancels it and focus leaving
+    /// commits it.
     /// The caller binds the focus with `focused(_:)` after this modifier, which makes the view focusable.
     func playerScrubInteraction(
         position: Binding<Double>,
@@ -13,6 +14,7 @@ extension View {
         pressesScrub: Bool = true,
         swipesScrub: Bool = true,
         isSuspended: Bool = false,
+        isSwipeMove: @escaping () -> Bool = { false },
         onEditingChanged: @escaping (Bool) -> Void,
         onCancel: @escaping () -> Void,
         onIdleMove: ((MoveCommandDirection) -> Void)? = nil,
@@ -28,6 +30,7 @@ extension View {
             pressesScrub: pressesScrub,
             swipesScrub: swipesScrub,
             isSuspended: isSuspended,
+            isSwipeMove: isSwipeMove,
             onEditingChanged: onEditingChanged,
             onCancel: onCancel,
             onIdleMove: onIdleMove,
@@ -50,6 +53,8 @@ private struct PlayerScrubInteraction: ViewModifier {
     /// Something else drives the playhead, such as a fast forward: presses and swipes leave it alone, and a running
     /// scrub is dropped without a callback.
     var isSuspended: Bool
+    /// The swipe that brought the controls up began before the timeline could follow it.
+    var isSwipeMove: () -> Bool
     var onEditingChanged: (Bool) -> Void
     var onCancel: () -> Void
     var onIdleMove: ((MoveCommandDirection) -> Void)?
@@ -88,6 +93,7 @@ private struct PlayerScrubInteraction: ViewModifier {
             }
             .onMoveCommand(perform: handleMove)
             .onExitCommand(perform: exitAction)
+            .onPlayPauseCommand(perform: playPauseAction)
             .onChange(of: isFocused) { _, focused in
                 if !focused {
                     commit()
@@ -110,9 +116,15 @@ private struct PlayerScrubInteraction: ViewModifier {
         return { cancel() }
     }
 
+    /// During a scrub Play/Pause plays from the previewed position, as a click does. Otherwise it reaches the player.
+    private var playPauseAction: (() -> Void)? {
+        guard session.isActive else { return nil }
+        return { handleSelect() }
+    }
+
     private func handleMove(_ direction: MoveCommandDirection) {
         guard isFocused, !isSuspended, direction == .left || direction == .right else { return }
-        if isSwiping {
+        if isSwiping || isSwipeMove() {
             return
         }
         if let lastPanEnd, Date().timeIntervalSince(lastPanEnd) < movesIgnoredAfterSwipe {

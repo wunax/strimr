@@ -11,6 +11,8 @@ struct SystemPlayerTimelineView: View {
     var onSeekBackward: () -> Void
     var onSeekForward: () -> Void
     var onPlayPause: () -> Void
+    var onClick: () -> Void
+    var isSwipeMove: () -> Bool
     var onIdleSwipe: () -> Void
     var onArrowPress: (Bool) -> Void
     var onArrowHold: (Bool) -> Void
@@ -107,10 +109,11 @@ struct SystemPlayerTimelineView: View {
             pressesScrub: state.isPaused,
             swipesScrub: state.isPaused,
             isSuspended: state.autoScroll != nil,
+            isSwipeMove: isSwipeMove,
             onEditingChanged: handleEditingChanged(_:),
             onCancel: handleCancel,
             onIdleMove: handleJump(_:),
-            onIdleSelect: onPlayPause,
+            onIdleSelect: onClick,
             // Like the system player, confirming a scrub made while paused resumes playback.
             onClickCommit: {
                 if state.isPaused {
