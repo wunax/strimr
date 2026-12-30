@@ -15,7 +15,8 @@ nonisolated struct PlexDiscoverPersonResponse: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
             .nestedContainer(keyedBy: ContainerKeys.self, forKey: .mediaContainer)
-        person = container.decodeCompactArrayIfPresent(PlexDiscoverPerson.self, forKey: .metadata)?.first
+        // An unreadable entry fails: as an unknown person it would clear the details kept offline.
+        person = try container.decodeIfPresent([PlexDiscoverPerson].self, forKey: .metadata)?.first
     }
 }
 

@@ -88,18 +88,20 @@ struct PersonDetailViewModelTests {
         #expect(viewModel.mediaErrorMessage == nil)
     }
 
-    @Test(arguments: Request.allCases)
-    func `coming back while a cancelled load unwinds loads again`(held: Request) async {
+    @Test(arguments: Request.allCases, [true, false])
+    func `coming back while an earlier load unwinds loads again`(held: Request, isCancelled: Bool) async {
         let service = PersonService(holding: held)
         let viewModel = viewModel(service)
-        let cancelled = Task { await viewModel.load() }
+        let earlier = Task { await viewModel.load() }
         await service.gate.arrived()
-        cancelled.cancel()
+        if isCancelled {
+            earlier.cancel()
+        }
 
         await viewModel.load()
         let published = Published(viewModel)
         service.gate.open()
-        await cancelled.value
+        await earlier.value
 
         #expect(published.isComplete)
         #expect(Published(viewModel) == published)

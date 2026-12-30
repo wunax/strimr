@@ -59,4 +59,13 @@ struct PlexDiscoverPersonTests {
         #expect(try JSONDecoder().decode(PlexDiscoverPersonResponse.self, from: empty).person == nil)
         #expect(try details("{}") == nil)
     }
+
+    @Test(arguments: ["{}", "[42]"])
+    func `an unreadable answer is no unknown person`(metadata: String) {
+        let json = Data(#"{"MediaContainer": {"Metadata": \#(metadata)}}"#.utf8)
+
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(PlexDiscoverPersonResponse.self, from: json)
+        }
+    }
 }
