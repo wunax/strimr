@@ -954,6 +954,22 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
                 qualityFallbackMessage = String(localized: "player.quality.fallback")
             }
         }
+        if playbackMethod == .directPlay {
+            do {
+                try await PlaybackRepository(context: context).requestDirectPlayDecision(
+                    ratingKey: item.ratingKey,
+                    mediaIndex: selected.mediaIndex,
+                    partIndex: selected.partIndex,
+                    playbackSessionIdentifier: playbackSessionID,
+                )
+                playbackURL = directURL.appending(
+                    queryItems: [PlaybackRepository.sessionQueryItem(playbackSessionID)],
+                )
+            } catch {
+                guard !Task.isCancelled, !error.isCancellation else { throw error }
+                ErrorReporter.capture(error)
+            }
+        }
         let sourceChapters = (item.chapters ?? []).filter(\.isValid)
         let chapters = sourceChapters.enumerated().map { _, chapter in
             MediaChapter(

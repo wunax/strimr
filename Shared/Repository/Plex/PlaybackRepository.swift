@@ -94,6 +94,42 @@ final class PlaybackRepository {
         )
     }
 
+    /// While Plex lists a deleted version of a title, it streams the others only to a session with a playback decision.
+    func requestDirectPlayDecision(
+        ratingKey: String,
+        mediaIndex: Int,
+        partIndex: Int,
+        playbackSessionIdentifier: String,
+    ) async throws {
+        try await network.send(
+            path: "/video/:/transcode/universal/decision",
+            queryItems: [
+                URLQueryItem(name: "hasMDE", value: "1"),
+                URLQueryItem(name: "path", value: "/library/metadata/\(ratingKey)"),
+                URLQueryItem(name: "mediaIndex", value: String(mediaIndex)),
+                URLQueryItem(name: "partIndex", value: String(partIndex)),
+                URLQueryItem(name: "protocol", value: "http"),
+                URLQueryItem(name: "directPlay", value: "1"),
+                URLQueryItem(name: "directStream", value: "1"),
+                URLQueryItem(name: "directStreamAudio", value: "1"),
+                URLQueryItem(name: "subtitles", value: "auto"),
+                URLQueryItem(name: "location", value: "lan"),
+                URLQueryItem(name: "session", value: playbackSessionIdentifier),
+                Self.sessionQueryItem(playbackSessionIdentifier),
+                URLQueryItem(name: "X-Plex-Client-Profile-Name", value: "Generic"),
+                URLQueryItem(
+                    name: "X-Plex-Client-Profile-Extra",
+                    value: "add-direct-play-profile(type=videoProfile&container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)",
+                ),
+            ],
+            headers: ["Accept": "application/json"],
+        )
+    }
+
+    static func sessionQueryItem(_ identifier: String) -> URLQueryItem {
+        URLQueryItem(name: "X-Plex-Session-Identifier", value: identifier)
+    }
+
     func transcodeURL(
         ratingKey: String,
         mediaIndex: Int,
