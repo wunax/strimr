@@ -65,15 +65,13 @@ private struct PlayerScrubInteraction: ViewModifier {
     var onIdleSwipe: (() -> Void)?
 
     @State private var session = PlayerScrubSession()
-    @State private var panStartPosition: Double?
+    @State private var swipe: PlayerSwipeScrub?
     @State private var lastPanEnd: Date?
     @State private var isSwiping = false
     /// The finger usually still rests on the surface when the click commits, so the rest of that swipe must not
     /// start a new scrub.
     @State private var ignoresCurrentSwipe = false
 
-    /// Share of the video a swipe across the whole touch surface covers.
-    private let swipeSpan = 0.06
     /// A swipe can also reach the focus engine as a move command, which would add a step to the drag or, outside a
     /// scrub, seek by 10 seconds where the system player does nothing.
     private let movesIgnoredAfterSwipe: TimeInterval = 0.3
@@ -87,7 +85,7 @@ private struct PlayerScrubInteraction: ViewModifier {
                 PlayerTouchSurfacePan(
                     // Stays on when swipes do not scrub, to tell their move commands from clickpad presses.
                     isEnabled: isFocused,
-                    onChanged: handlePan(translation:width:),
+                    onChanged: handlePan(translation:velocity:width:),
                     onEnded: endPan,
                 )
             }
@@ -102,7 +100,7 @@ private struct PlayerScrubInteraction: ViewModifier {
             .onChange(of: isSuspended) { _, suspended in
                 guard suspended else { return }
                 ignoresCurrentSwipe = isSwiping
-                panStartPosition = nil
+                swipe = nil
                 session = PlayerScrubSession()
             }
             // The timeline goes away without losing the focus when a prompt or the zoom bar hides the controls;
@@ -157,7 +155,7 @@ private struct PlayerScrubInteraction: ViewModifier {
         }
     }
 
-    private func handlePan(translation: CGFloat, width: CGFloat) {
+    private func handlePan(translation: CGFloat, velocity: CGFloat, width: CGFloat) {
         guard isFocused, upperBound > 0, width > 0 else { return }
         let isStart = !isSwiping
         isSwiping = true
@@ -167,32 +165,34 @@ private struct PlayerScrubInteraction: ViewModifier {
             }
             return
         }
-        if panStartPosition == nil {
-            panStartPosition = position
+        if swipe == nil {
+            swipe = PlayerSwipeScrub(translation: Double(translation / width))
             if session.begin(at: position) {
                 onEditingChanged(true)
             }
         }
-        guard let panStartPosition else { return }
-        let offset = Double(translation / width) * upperBound * swipeSpan
-        position = min(max(panStartPosition + offset, 0), upperBound)
+        guard let share = swipe?.advance(
+            to: Double(translation / width),
+            velocity: Double(velocity / width),
+        ) else { return }
+        position = min(max(position + share * upperBound, 0), upperBound)
     }
 
     /// The playhead stays where the swipe left it, previewing, until a click commits it.
     private func endPan() {
         guard isSwiping else { return }
-        if panStartPosition == nil {
+        if swipe == nil {
             onIdleSwipe?()
         }
         isSwiping = false
         ignoresCurrentSwipe = false
-        panStartPosition = nil
+        swipe = nil
         lastPanEnd = Date()
     }
 
     private func commit() {
         ignoresCurrentSwipe = isSwiping
-        panStartPosition = nil
+        swipe = nil
         if session.commit() {
             onEditingChanged(false)
         }
@@ -200,7 +200,7 @@ private struct PlayerScrubInteraction: ViewModifier {
 
     private func cancel() {
         ignoresCurrentSwipe = isSwiping
-        panStartPosition = nil
+        swipe = nil
         if session.cancel() != nil {
             onCancel()
         }
@@ -218,7 +218,7 @@ private struct PlayerScrubButtonStyle: ButtonStyle {
 /// view's window, not the SwiftUI view, so the recognizer sits on the window. Clickpad presses stay move commands.
 private struct PlayerTouchSurfacePan: UIViewRepresentable {
     var isEnabled: Bool
-    var onChanged: (CGFloat, CGFloat) -> Void
+    var onChanged: (_ translation: CGFloat, _ velocity: CGFloat, _ width: CGFloat) -> Void
     var onEnded: () -> Void
 
     func makeUIView(context _: Context) -> PlayerTouchSurfacePanView {
@@ -238,7 +238,7 @@ private struct PlayerTouchSurfacePan: UIViewRepresentable {
 
 final class PlayerTouchSurfacePanView: UIView, UIGestureRecognizerDelegate {
     let recognizer = UIPanGestureRecognizer()
-    var onChanged: (CGFloat, CGFloat) -> Void = { _, _ in }
+    var onChanged: (CGFloat, CGFloat, CGFloat) -> Void = { _, _, _ in }
     var onEnded: () -> Void = {}
 
     override init(frame: CGRect) {
@@ -267,7 +267,11 @@ final class PlayerTouchSurfacePanView: UIView, UIGestureRecognizerDelegate {
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .began, .changed:
-            onChanged(recognizer.translation(in: recognizer.view).x, recognizer.view?.bounds.width ?? 0)
+            onChanged(
+                recognizer.translation(in: recognizer.view).x,
+                recognizer.velocity(in: recognizer.view).x,
+                recognizer.view?.bounds.width ?? 0,
+            )
         case .ended, .cancelled, .failed:
             onEnded()
         default:

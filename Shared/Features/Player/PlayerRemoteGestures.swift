@@ -132,6 +132,34 @@ struct PlayerScrubSession {
     }
 }
 
+/// Turns a swipe on the touch surface into a share of the video: a slow finger places the playhead precisely, a fast
+/// one covers ground.
+struct PlayerSwipeScrub {
+    /// Share of the video a slow swipe across the whole touch surface covers.
+    private static let span = 0.06
+    /// In widths of the touch surface per second. The gain grows between the two.
+    private static let slowSpeed = 1.0
+    private static let fastSpeed = 5.0
+    private static let maximumGain = 5.0
+
+    private var lastTranslation: Double
+
+    init(translation: Double) {
+        lastTranslation = translation
+    }
+
+    /// The share of the video covered since the last call. `translation` and `velocity` are in widths of the surface.
+    mutating func advance(to translation: Double, velocity: Double) -> Double {
+        defer { lastTranslation = translation }
+        return (translation - lastTranslation) * Self.span * Self.gain(velocity: velocity)
+    }
+
+    private static func gain(velocity: Double) -> Double {
+        let progress = (abs(velocity) - slowSpeed) / (fastSpeed - slowSpeed)
+        return 1 + (maximumGain - 1) * min(max(progress, 0), 1)
+    }
+}
+
 /// Fast forward or rewind started by holding left or right on the tvOS remote: the playhead runs on its own while
 /// the video stays paused, until a click plays from there or Back returns to where it started.
 struct PlayerAutoScroll: Equatable {

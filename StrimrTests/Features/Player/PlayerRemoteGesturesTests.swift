@@ -97,6 +97,34 @@ struct PlayerRemoteGesturesTests {
     }
 }
 
+struct PlayerSwipeScrubTests {
+    @Test func `a slow swipe across the surface covers a small share of the video`() {
+        var swipe = PlayerSwipeScrub(translation: 0)
+
+        let half = swipe.advance(to: 0.5, velocity: 0.5)
+        let rest = swipe.advance(to: 1, velocity: 0.5)
+
+        #expect(abs(half + rest - 0.06) < 0.0001)
+    }
+
+    @Test func `a faster swipe covers more of the video up to a limit`() {
+        func share(velocity: Double) -> Double {
+            var swipe = PlayerSwipeScrub(translation: 0)
+            return swipe.advance(to: 0.5, velocity: velocity)
+        }
+
+        #expect(share(velocity: 3) > share(velocity: 1))
+        #expect(abs(share(velocity: 5) - 0.15) < 0.0001)
+        #expect(share(velocity: 50) == share(velocity: 5))
+    }
+
+    @Test func `swiping back moves backward`() {
+        var swipe = PlayerSwipeScrub(translation: 0.5)
+
+        #expect(swipe.advance(to: 0.2, velocity: -5) < 0)
+    }
+}
+
 struct PlayerTouchContactTests {
     private let start = Date(timeIntervalSinceReferenceDate: 0)
 

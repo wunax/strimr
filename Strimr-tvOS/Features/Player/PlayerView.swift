@@ -69,6 +69,7 @@ struct PlayerView: View {
     @State private var isSystemMenuPresented = false
     @State private var isShowingSystemTabs = false
     @State private var autoScroll: PlayerAutoScroll?
+    @State private var resumesFromAutoScroll = false
     /// Where playback stood when the last left or right press started, before its move command seeked.
     @State private var arrowPressOrigin: Double?
     /// Where the playhead stood when that press started: the previewed position while a swipe scrub runs.
@@ -76,7 +77,10 @@ struct PlayerView: View {
     @State private var touchMonitor = PlayerTouchMonitor()
     @FocusState private var focusedPlayerSurface: PlayerFocusTarget?
 
-    private let controlsHideDelay: TimeInterval = 3.0
+    // Measured on the system player of tvOS 27.
+    private static let controlsHideDelay: TimeInterval = 3
+    private static let controlsHideDelayAfterResume: TimeInterval = 5
+    private static let controlsHideDelayAfterUp: TimeInterval = 8
     private let seekFeedbackDelay: TimeInterval = 1.2
 
     private var seekBackwardInterval: Double {
@@ -1378,6 +1382,7 @@ struct PlayerView: View {
         playerController.seek(to: target)
         viewModel.position = target
         timelinePosition = target
+        resumesFromAutoScroll = true
         playerController.resume()
     }
 
@@ -1613,8 +1618,11 @@ struct PlayerView: View {
             else { return }
             showControls(temporarily: false)
         } else if controlsVisible {
-            scheduleControlsHide()
+            scheduleControlsHide(
+                after: resumesFromAutoScroll ? Self.controlsHideDelay : Self.controlsHideDelayAfterResume,
+            )
         }
+        resumesFromAutoScroll = false
     }
 
     private func handleTouchBegan() {
@@ -1698,7 +1706,7 @@ struct PlayerView: View {
         }
     }
 
-    private func scheduleControlsHide() {
+    private func scheduleControlsHide(after delay: TimeInterval = controlsHideDelay) {
         hideControlsWorkItem?.cancel()
         // The controls stay up for the whole pause, until the pause screen takes their place.
         guard sheetPresentation.item == nil, activeAdjustmentBar == nil, !playerController.isPaused,
@@ -1712,7 +1720,7 @@ struct PlayerView: View {
         }
 
         hideControlsWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + controlsHideDelay, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
     private func applyPreferredTracksIfNeeded(audioTracks: [PlayerTrack], subtitleTracks: [PlayerTrack]) {
@@ -1825,6 +1833,7 @@ struct PlayerView: View {
         switch direction {
         case .up:
             showControls(temporarily: true)
+            scheduleControlsHide(after: Self.controlsHideDelayAfterUp)
         case .left:
             guard !controlsVisible else { return }
             quickSeek(by: -seekBackwardInterval)
