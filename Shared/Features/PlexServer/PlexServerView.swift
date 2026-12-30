@@ -173,15 +173,10 @@
                 }
         }
 
-        /// macOS shows the dashboard as a page of cards and history and top titles as tables, with the tab picker in
-        /// the toolbar.
-        @ViewBuilder private var content: some View {
+        /// macOS has its own pages, with the tab picker in the toolbar.
+        private var content: some View {
             #if os(macOS)
-                switch model.tab {
-                case .dashboard: macDashboard
-                case .history: PlexHistoryTable(model: model, onSelect: onSelect)
-                case .topPlayed: PlexTopPlayedTable(model: model, onSelect: onSelect)
-                }
+                PlexServerPages(model: model, onOpen: onSelect) { stopTarget = $0 }
             #else
                 List {
                     Section {
@@ -321,84 +316,6 @@
                 }
             }.padding(.vertical, 6)
         }
-
-        #if os(macOS)
-            private var macDashboard: some View {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 28) {
-                        PlexDashboardMacSection("plex.dashboard.nowPlaying") {
-                            if showsSessions {
-                                LazyVGrid(columns: Self.columns(minimum: 340), alignment: .leading, spacing: 16) {
-                                    ForEach(model.sessions) { play in
-                                        liveSession(play).dashboardCard()
-                                    }
-                                }
-                            } else {
-                                sessionsStatus.dashboardCard()
-                            }
-                        } footer: { updatedFooter }
-
-                        LazyVGrid(columns: Self.columns(minimum: 400), alignment: .leading, spacing: 28) {
-                            PlexDashboardMacSection("plex.dashboard.bandwidth") {
-                                metricContent(
-                                    points: model.bandwidth,
-                                    unit: "Mbps",
-                                    errorKey: .bandwidth,
-                                    percentage: false,
-                                ).dashboardCard()
-                            }
-                            PlexDashboardMacSection("plex.dashboard.cpu") {
-                                metricContent(points: model.cpu, unit: "%", errorKey: .resources, percentage: true)
-                                    .dashboardCard()
-                            }
-                            PlexDashboardMacSection("plex.dashboard.memory") {
-                                metricContent(points: model.memory, unit: "%", errorKey: .resources, percentage: true)
-                                    .dashboardCard()
-                            }
-                        }
-
-                        LazyVGrid(
-                            columns: model.topUsers.isEmpty
-                                ? [GridItem(.flexible(), alignment: .top)]
-                                : Self.columns(minimum: 560),
-                            alignment: .leading,
-                            spacing: 28,
-                        ) {
-                            PlexDashboardMacSection("plex.dashboard.playHistory") {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    periodPicker.fixedSize()
-                                    activityContent
-                                }.dashboardCard()
-                            } footer: { Text("plex.dashboard.recordedTime") }
-                            if !model.topUsers.isEmpty {
-                                PlexDashboardMacSection("plex.dashboard.topUsers") {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        ForEach(Array(model.topUsers.enumerated()), id: \.element.id) { index, user in
-                                            if index > 0 {
-                                                Divider()
-                                            }
-                                            topUserRow(user)
-                                        }
-                                    }.dashboardCard()
-                                }
-                            }
-                        }
-
-                        if model.errors[.users] != nil || model.errors[.libraries] != nil {
-                            Text("plex.dashboard.filtersUnavailable").font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                    .dashboardPage()
-                }
-            }
-
-            /// Cards fill the row and wrap onto the next one when the window gets narrower than the minimum. The
-            /// minimums keep the three charts and the history and top users pair on one row each at the 1600 pt
-            /// content width.
-            private static func columns(minimum: CGFloat) -> [GridItem] {
-                [GridItem(.adaptive(minimum: minimum), spacing: 16, alignment: .top)]
-            }
-        #endif
 
         private func liveSession(_ play: PlexDashboardPlay) -> some View {
             VStack(alignment: .leading, spacing: 12) {
@@ -605,7 +522,7 @@
         }
     }
 
-    private struct PlexDashboardUserLabel: View {
+    struct PlexDashboardUserLabel: View {
         let name: String
         let url: URL?
 
@@ -617,19 +534,20 @@
         }
     }
 
-    private struct PlexDashboardAvatar: View {
+    struct PlexDashboardAvatar: View {
         let url: URL?
+        var size: CGFloat = 24
         @State private var loadedAvatar: (url: URL, image: Image)?
 
         var body: some View {
             ZStack {
                 Circle().fill(.quaternary)
-                Image(systemName: "person.fill").font(.system(size: 12)).foregroundStyle(.secondary)
+                Image(systemName: "person.fill").font(.system(size: size / 2)).foregroundStyle(.secondary)
                 if let loadedAvatar, loadedAvatar.url == url {
                     loadedAvatar.image.resizable().scaledToFill()
                 }
             }
-            .frame(width: 24, height: 24)
+            .frame(width: size, height: size)
             .clipShape(Circle())
             .accessibilityHidden(true)
             .task(id: url) {
@@ -762,374 +680,28 @@
         }
     }
 
-    #if os(macOS)
-        /// History on macOS: one row per play, newest first, with the filters above the table.
-        private struct PlexHistoryTable: View {
-            @Bindable var model: PlexDashboardViewModel
-            let onSelect: (String) -> Void
-            @State private var selection: PlexDashboardPlay.ID?
-
-            private var users: [PlexDashboardUser] {
-                model.selectableUsers.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            }
-
-            var body: some View {
-                VStack(spacing: 0) {
-                    PlexDashboardFilterBar {
-                        Picker("plex.dashboard.user", selection: $model.userID) {
-                            Text("plex.dashboard.allUsers").tag("")
-                            ForEach(users) { Text($0.name).tag($0.id) }
-                            // The active filter keeps its option even if the account drops out of the list.
-                            if !model.userID.isEmpty, !users.contains(where: { $0.id == model.userID }) {
-                                Text(model.userName(model.userID)).tag(model.userID)
-                            }
-                        }.fixedSize()
-                        Picker("plex.dashboard.library", selection: $model.libraryID) {
-                            Text("plex.dashboard.allLibraries").tag("")
-                            ForEach(model.libraries) { Text($0.name).tag($0.id) }
-                        }.fixedSize()
-                        Picker("plex.dashboard.period", selection: $model.historyPeriod) {
-                            ForEach(PlexDashboardPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }.fixedSize()
-                    } note: {
-                        if model.errors[.users] != nil || model.errors[.libraries] != nil {
-                            Text("plex.dashboard.filtersUnavailable")
-                        }
-                    }
-                    Divider()
-                    Table(model.history, selection: $selection) {
-                        TableColumn("plex.dashboard.column.title") { play in
-                            PlexDashboardTitleCell(
-                                path: play.thumb,
-                                title: play.title,
-                                subtitle: play.subtitle,
-                                repository: model.repository,
-                            )
-                        }
-                        TableColumn("plex.dashboard.user") { play in
-                            PlexDashboardUserLabel(
-                                name: model.userName(play.accountID),
-                                url: model.userAvatar(play.accountID),
-                            )
-                        }
-                        .width(min: 120, ideal: 180, max: 260)
-                        TableColumn("plex.dashboard.column.watched") { play in
-                            if let date = play.viewedAt {
-                                Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .width(min: 140, ideal: 170, max: 220)
-                    }
-                    .contextMenu(forSelectionType: PlexDashboardPlay.ID.self) { ids in
-                        if let play = openablePlay(ids) {
-                            Button("media.quickActions.showDetails") { onSelect(play.ratingKey) }
-                        }
-                    } primaryAction: { ids in
-                        if let play = openablePlay(ids) {
-                            onSelect(play.ratingKey)
-                        }
-                    }
-                    .overlay { emptyState }
-                    footer
-                }
-            }
-
-            /// Only a single row opens, so a double-click never picks one of several selected rows at random.
-            private func openablePlay(_ ids: Set<PlexDashboardPlay.ID>) -> PlexDashboardPlay? {
-                guard ids.count == 1, let play = model.history.first(where: { ids.contains($0.id) }),
-                      play.canOpenDetail else { return nil }
-                return play
-            }
-
-            @ViewBuilder private var emptyState: some View {
-                if model.history.isEmpty {
-                    if let error = model.errors[.history] {
-                        ContentUnavailableView {
-                            Label(error, systemImage: "exclamationmark.circle")
-                        } actions: {
-                            Button("common.actions.retry") { Task { await model.loadHistory(reset: true) } }
-                        }
-                    } else if model.loading.contains(.history) {
-                        ProgressView()
-                    } else {
-                        ContentUnavailableView("plex.dashboard.noHistory", systemImage: "clock")
-                    }
-                }
-            }
-
-            /// Paging stays an explicit action, as on iOS, so scrolling never starts a request on its own.
-            @ViewBuilder private var footer: some View {
-                // Load more stays reachable when a page had no usable rows but the server reports more.
-                if model.historyHasMore
-                    || (!model.history.isEmpty && (model.errors[.history] != nil || model.loading.contains(.history)))
-                {
-                    Divider()
-                    HStack(spacing: 12) {
-                        if let error = model.errors[.history] {
-                            Text(error).foregroundStyle(.secondary)
-                            Button("common.actions.retry") { Task { await model.loadHistory(reset: false) } }
-                        } else if model.loading.contains(.history) {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Button("plex.dashboard.loadMore") { Task { await model.loadHistory(reset: false) } }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                }
-            }
-        }
-
-        /// Top played on macOS: a ranked table with a quiet bar that compares each title with the most played one.
-        private struct PlexTopPlayedTable: View {
-            @Bindable var model: PlexDashboardViewModel
-            let onSelect: (String) -> Void
-            @State private var selection: PlexDashboardTopTitle.ID?
-
-            var body: some View {
-                let titles = model.filteredTopTitles
-                let ranks = Dictionary(uniqueKeysWithValues: titles.enumerated().map { ($1.id, $0 + 1) })
-                let mostPlays = max(1, titles.first?.plays ?? 1)
-                VStack(spacing: 0) {
-                    PlexDashboardFilterBar {
-                        Picker("plex.dashboard.period", selection: $model.period) {
-                            ForEach(PlexDashboardPeriod.allCases.filter { $0 != .all }, id: \.self) { period in
-                                Text(period.title).tag(period)
-                            }
-                        }.fixedSize()
-                        Picker("plex.dashboard.mediaType", selection: $model.kind) {
-                            Text("plex.dashboard.allMedia").tag(PlexDashboardMediaKind?.none)
-                            ForEach(PlexDashboardMediaKind.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-                        }.fixedSize()
-                    } note: {
-                        if model.rankingsIncomplete {
-                            Text("plex.dashboard.rankingsLimited")
-                        }
-                    }
-                    Divider()
-                    Table(model.loading.contains(.rankings) ? [] : titles, selection: $selection) {
-                        TableColumn("plex.dashboard.column.rank") { title in
-                            Text(ranks[title.id] ?? 0, format: .number)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
-                        .width(44)
-                        TableColumn("plex.dashboard.column.title") { title in
-                            PlexDashboardTitleCell(
-                                path: title.media.thumb,
-                                title: title.media.title,
-                                subtitle: title.media.kind.title,
-                                repository: model.repository,
-                            )
-                        }
-                        .width(min: 220, ideal: 320, max: 420)
-                        TableColumn("plex.dashboard.column.plays") { title in
-                            HStack(spacing: 10) {
-                                Text(title.plays, format: .number)
-                                    .monospacedDigit()
-                                    .frame(minWidth: 24, alignment: .trailing)
-                                ProgressView(value: Double(title.plays), total: Double(mostPlays))
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .width(min: 160, ideal: 260, max: 320)
-                        TableColumn("plex.dashboard.column.users") { title in
-                            PlexDashboardAvatarStack(model: model, accountIDs: title.accountIDs.sorted())
-                        }
-                        .width(min: 120, ideal: 200)
-                    }
-                    .contextMenu(forSelectionType: PlexDashboardTopTitle.ID.self) { ids in
-                        if let key = openableKey(ids, in: titles) {
-                            Button("media.quickActions.showDetails") { onSelect(key) }
-                        }
-                    } primaryAction: { ids in
-                        if let key = openableKey(ids, in: titles) {
-                            onSelect(key)
-                        }
-                    }
-                    .overlay { emptyState(isEmpty: titles.isEmpty) }
-                    Divider()
-                    Text("plex.dashboard.rankingsExplanation")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                }
-            }
-
-            private func openableKey(
-                _ ids: Set<PlexDashboardTopTitle.ID>,
-                in titles: [PlexDashboardTopTitle],
-            ) -> String? {
-                guard ids.count == 1, let title = titles.first(where: { ids.contains($0.id) }),
-                      title.media.canOpenDetail, !title.media.groupKey.isEmpty else { return nil }
-                return title.media.groupKey
-            }
-
-            @ViewBuilder private func emptyState(isEmpty: Bool) -> some View {
-                if let error = model.errors[.rankings] {
-                    ContentUnavailableView {
-                        Label(error, systemImage: "exclamationmark.circle")
-                    } actions: {
-                        Button("common.actions.retry") { Task { await model.loadRankings(force: true) } }
-                    }
-                } else if model.loading.contains(.rankings) {
-                    ProgressView("plex.dashboard.loadingRankings")
-                } else if isEmpty {
-                    ContentUnavailableView("plex.dashboard.noHistory", systemImage: "chart.bar")
-                }
-            }
-        }
-
-        /// The filters of a table, in one row that wraps under each other when the window is narrow.
-        private struct PlexDashboardFilterBar<Filters: View, Note: View>: View {
-            let filters: Filters
-            let note: Note
-
-            init(@ViewBuilder filters: () -> Filters, @ViewBuilder note: () -> Note) {
-                self.filters = filters()
-                self.note = note()
-            }
-
-            var body: some View {
-                VStack(alignment: .leading, spacing: 8) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 20) { filters }
-                        VStack(alignment: .leading, spacing: 8) { filters }
-                    }
-                    note.font(.callout).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-            }
-        }
-
-        /// Poster, title and one line of context, the same height in every row.
-        private struct PlexDashboardTitleCell: View {
-            let path: String?
-            let title: String
-            let subtitle: String?
-            let repository: PlexDashboardRepository
-
-            var body: some View {
-                HStack(spacing: 12) {
-                    PlexDashboardPoster(path: path, repository: repository, width: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).lineLimit(1)
-                        Text(subtitle ?? " ").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        }
-
-        /// Overlapping avatars keep every row one line high; the names are in the tooltip and for VoiceOver.
-        private struct PlexDashboardAvatarStack: View {
-            let model: PlexDashboardViewModel
-            let accountIDs: [String]
-            private let visibleCount = 5
-
-            private var names: String {
-                accountIDs.map { model.userName($0) }.formatted(.list(type: .and))
-            }
-
-            var body: some View {
-                HStack(spacing: -6) {
-                    ForEach(accountIDs.prefix(visibleCount), id: \.self) { id in
-                        PlexDashboardAvatar(url: model.userAvatar(id))
-                            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
-                    }
-                    if accountIDs.count > visibleCount {
-                        Text("+\(accountIDs.count - visibleCount)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 10)
-                    }
-                }
-                .help(names)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(names)
-            }
-        }
-
-        /// A titled group of cards on the macOS dashboard, with the same header and footer text as the iOS list.
-        private struct PlexDashboardMacSection<Content: View, Footer: View>: View {
-            let title: LocalizedStringKey
-            let content: Content
-            let footer: Footer
-
-            init(
-                _ title: LocalizedStringKey,
-                @ViewBuilder content: () -> Content,
-                @ViewBuilder footer: () -> Footer = { EmptyView() },
-            ) {
-                self.title = title
-                self.content = content()
-                self.footer = footer()
-            }
-
-            var body: some View {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                    content
-                    footer.font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-
-        /// The default macOS style lays label and value out like a form and centers them inside a card.
-        private struct PlexDashboardRowStyle: LabeledContentStyle {
-            func makeBody(configuration: Configuration) -> some View {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    configuration.label
-                    Spacer(minLength: 12)
-                    configuration.content
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                }
-            }
-        }
-
-        private extension View {
-            func dashboardPage() -> some View {
-                padding(24)
-                    .frame(maxWidth: 1600, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-            }
-
-            func dashboardCard() -> some View {
-                labeledContentStyle(PlexDashboardRowStyle())
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quinary, in: .rect(cornerRadius: 12))
-            }
-        }
-    #endif
-
-    private struct PlexDashboardPoster: View {
+    struct PlexDashboardPoster: View {
         let path: String?
         let repository: PlexDashboardRepository
-        var width: CGFloat = 56
+        /// Without a width the poster fills the width it is offered.
+        var width: CGFloat? = 56
 
         var body: some View {
-            ZStack {
-                RoundedRectangle(cornerRadius: cornerRadius).fill(.quaternary)
-                Image(systemName: "play.rectangle").foregroundStyle(.secondary)
-                if let url = repository.artworkURL(path) {
-                    ArtworkResourceView(resource: .url(url))
+            RoundedRectangle(cornerRadius: cornerRadius).fill(.quaternary)
+                .aspectRatio(width == nil ? 2 / 3 : nil, contentMode: .fit)
+                .overlay {
+                    Image(systemName: "play.rectangle").foregroundStyle(.secondary)
+                    if let url = repository.artworkURL(path, size: width.map { $0 <= 80 } == true ? 160 : 480) {
+                        ArtworkResourceView(resource: .url(url))
+                    }
                 }
-            }
-            .frame(width: width, height: width * 1.5)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .accessibilityHidden(true)
+                .frame(width: width, height: width.map { $0 * 1.5 })
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                .accessibilityHidden(true)
         }
 
         private var cornerRadius: CGFloat {
-            width < 40 ? 4 : 8
+            width.map { $0 < 40 } == true ? 4 : 8
         }
     }
 
