@@ -343,7 +343,7 @@ private struct PlexWatchingTimeSection: View {
     @Bindable var model: PlexDashboardViewModel
 
     var body: some View {
-        let kinds = PlexDashboardMediaKind.chartOrder.filter { kind in
+        let kinds = PlexDashboardMediaKind.stackOrder.filter { kind in
             model.activity.contains { $0.kind == kind && $0.duration > 0 }
         }
         let layout = pageSize == .regular
@@ -391,10 +391,6 @@ private struct PlexWatchingTimeSection: View {
         let duration = PlexDashboardFormatting.duration(model.activity.reduce(0) { $0 + $1.duration })
         return String(localized: "plex.dashboard.watchingTime \(duration)")
     }
-}
-
-private extension PlexDashboardMediaKind {
-    static let chartOrder: [Self] = [.episode, .movie, .track, .other]
 }
 
 private struct PlexWatchingTimeChart: View {
@@ -525,7 +521,7 @@ private struct PlexTopUserRow: View {
     }
 
     private var kinds: [PlexDashboardMediaKind] {
-        PlexDashboardMediaKind.chartOrder.filter { (user.breakdown[$0] ?? 0) > 0 }
+        PlexDashboardMediaKind.stackOrder.filter { (user.breakdown[$0] ?? 0) > 0 }
     }
 
     private var breakdown: String {

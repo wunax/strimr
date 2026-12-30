@@ -7,10 +7,15 @@
         let unit: String
         let percentage: Bool
 
-        /// Series in the order the repository emits them, so each keeps its color in every language.
+        /// Series in the order the repository emits them.
         private var series: [String] {
             var seen: Set<String> = []
             return points.map(\.series).filter { seen.insert($0).inserted }
+        }
+
+        /// The values of Plex itself lead: its traffic on the local network, and its share of the processor and memory.
+        private func isLead(_ series: String) -> Bool {
+            series == String(localized: "plex.dashboard.local") || series == String(localized: "plex.dashboard.process")
         }
 
         private var usesKilobits: Bool {
@@ -55,7 +60,10 @@
                     }
                 }
                 .chartLegend(position: .bottom, alignment: .leading)
-                .chartForegroundStyleScale(domain: series, range: [Color.blue, Color.orange])
+                .chartForegroundStyleScale(domain: series) { isLead($0) ? Color.plexServer : .secondary }
+                .chartLineStyleScale(domain: series) {
+                    StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: isLead($0) ? [] : [4, 4])
+                }
                 .frame(height: 150)
             }
         }
@@ -77,6 +85,11 @@
         }
     }
 
+    extension PlexDashboardMediaKind {
+        /// From the bottom of a bar to its top, and in the legend.
+        static let stackOrder: [Self] = [.episode, .movie, .track, .other]
+    }
+
     struct PlexActivityChart: View {
         let points: [PlexDashboardPoint]
 
@@ -88,8 +101,8 @@
                     .accessibilityValue(PlexDashboardFormatting.duration(point.value * 3600))
             }
             .chartForegroundStyleScale(
-                domain: PlexDashboardMediaKind.allCases.map(\.title),
-                range: [.green, .pink, .blue, .orange],
+                domain: PlexDashboardMediaKind.stackOrder.map(\.title),
+                range: PlexDashboardMediaKind.stackOrder.map(\.color),
             )
             .chartYAxisLabel(String(localized: "plex.dashboard.hours"))
             .chartXAxis {

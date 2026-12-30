@@ -121,6 +121,27 @@
             #expect(value(points, at: 995, series: "remote") == 8)
         }
 
+        // MARK: - Watching time
+
+        @Test func `media types stack in the same order every day`() async throws {
+            let days = (0 ..< 10).map { 1_790_000_000 + $0 * 86400 }
+            // Music, films, other media and episodes, as Plex numbers them.
+            let rows = days.flatMap { day in
+                [10, 1, 99, 4].map { type in
+                    #"{"timespan":3,"at":\#(day),"accountID":1,"metadataType":\#(type),"duration":3600,"count":1}"#
+                }
+            }.joined(separator: ",")
+            let stub = HTTPStub { _ in .json(#"{"MediaContainer":{"StatisticsMedia":[\#(rows)]}}"#) }
+            let model = try await PlexDashboardViewModel(repository: repository(stub, recoveries: Recoveries()))
+            model.period = .all
+
+            await model.loadActivity()
+
+            let order: [PlexDashboardMediaKind] = [.episode, .movie, .track, .other]
+            #expect(model.activityPoints.map(\.series) == days.flatMap { _ in order.map(\.title) })
+            #expect(model.activityPoints.map(\.date) == model.activityPoints.map(\.date).sorted())
+        }
+
         // MARK: - Helpers
 
         private nonisolated static func isTerminate(_ request: URLRequest) -> Bool {

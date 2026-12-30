@@ -67,18 +67,16 @@
             "\(historyPeriod.rawValue)|\(userID)|\(libraryID)"
         }
 
+        /// Hours per day and media type. Bars stack in the order of the points, so it is the same every day.
         var activityPoints: [PlexDashboardPoint] {
-            var values: [String: PlexDashboardPoint] = [:]
-            for row in activity {
-                let day = Calendar.current.startOfDay(for: row.date)
-                let key = "\(day.timeIntervalSince1970)|\(row.kind.rawValue)"
-                values[key] = .init(
-                    date: day,
-                    series: row.kind.title,
-                    value: (values[key]?.value ?? 0) + row.duration / 3600,
-                )
+            let days = Dictionary(grouping: activity) { Calendar.current.startOfDay(for: $0.date) }
+            return days.sorted { $0.key < $1.key }.flatMap { day, rows in
+                PlexDashboardMediaKind.stackOrder.compactMap { kind in
+                    let durations = rows.filter { $0.kind == kind }.map(\.duration)
+                    guard !durations.isEmpty else { return nil }
+                    return PlexDashboardPoint(date: day, series: kind.title, value: durations.reduce(0, +) / 3600)
+                }
             }
-            return values.values.sorted { $0.date < $1.date }
         }
 
         var topUsers: [PlexDashboardTopUser] {
@@ -207,7 +205,7 @@
             }
         }
 
-        /// Computed on first use after a change, since only macOS shows it.
+        /// Computed on first use after a change.
         var historySummary: PlexDashboardHistorySummary {
             // Reading the plays first keeps views up to date when the summary itself is cached.
             let plays = history
