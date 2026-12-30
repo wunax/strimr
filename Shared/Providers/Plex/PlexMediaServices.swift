@@ -11,6 +11,8 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
     private let context: PlexAPIContext
     private let server: ServerIdentity
     private let playbackSessionID = UUID().uuidString
+    private var directPlayDecision: DirectPlayDecision?
+    private var lastReportAt = Date.distantPast
     private var queueItemIDs: [String: Int] = [:]
     private var subtitleResults: [String: PlexSubtitleSearchResult] = [:]
     private var downloadQueueID: Int?
@@ -956,12 +958,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         }
         if playbackMethod == .directPlay {
             do {
-                try await PlaybackRepository(context: context).requestDirectPlayDecision(
+                try await decideDirectPlay(DirectPlayDecision(
                     ratingKey: item.ratingKey,
                     mediaIndex: selected.mediaIndex,
                     partIndex: selected.partIndex,
-                    playbackSessionIdentifier: playbackSessionID,
-                )
+                ))
                 playbackURL = directURL.appending(
                     queryItems: [PlaybackRepository.sessionQueryItem(playbackSessionID)],
                 )
@@ -1012,6 +1013,36 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             burnsSubtitles: playbackMethod == .transcode && selectedSubtitleStream != nil && burnsSubtitles,
             partTimeline: selected.partTimeline,
         )
+    }
+
+    private struct DirectPlayDecision {
+        let ratingKey: String
+        let mediaIndex: Int
+        let partIndex: Int
+    }
+
+    private func decideDirectPlay(_ decision: DirectPlayDecision) async throws {
+        try await PlaybackRepository(context: context).requestDirectPlayDecision(
+            ratingKey: decision.ratingKey,
+            mediaIndex: decision.mediaIndex,
+            partIndex: decision.partIndex,
+            playbackSessionIdentifier: playbackSessionID,
+        )
+        directPlayDecision = decision
+        lastReportAt = Date()
+    }
+
+    /// Plex forgets a decision after about five minutes without a report, such as while the device slept.
+    private func renewDirectPlayDecisionIfNeeded(for plan: PlaybackPlan) async {
+        guard plan.method == .directPlay, let directPlayDecision, directPlayDecision.ratingKey == plan.media.id,
+              Date().timeIntervalSince(lastReportAt) > 120
+        else { return }
+        do {
+            try await decideDirectPlay(directPlayDecision)
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return }
+            ErrorReporter.capture(error)
+        }
     }
 
     private func scrubThumbnailSource(for selected: VersionSelection) -> ScrubThumbnailSource? {
@@ -1145,7 +1176,15 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
               ),
               selected.part.isAvailable
         else { return nil }
-        return MediaRepository.mediaURL(path: selected.part.key, baseURL: baseURL, token: token)
+        return MediaRepository.mediaURL(
+            path: sessionlessPath(of: selected.part, in: plexMedia), baseURL: baseURL, token: token,
+        )
+    }
+
+    /// While Plex lists a deleted version, it streams the others only to a playing session, which downloads and
+    /// external players don't have.
+    static func sessionlessPath(of part: PlexPart, in plexMedia: [PlexMedia]) -> String {
+        plexMedia.contains { $0.deletedAt != nil } ? "\(part.key)?download=1" : part.key
     }
 
     /// Plex gives sidecar streams no `index`, so they are tied to the player by their stream id.
@@ -1217,7 +1256,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
                   request: version,
                   partIndex: partIndex,
               ),
-              let url = mediaRepository.mediaURL(path: selected.part.key)
+              let url = mediaRepository.mediaURL(path: Self.sessionlessPath(of: selected.part, in: plexMedia))
         else { throw PlexAPIError.invalidURL }
         let partDurations = selected.partTimeline?.spans.map(\.duration) ?? []
         let selectedMedia = selected.media
@@ -1478,6 +1517,9 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         position: TimeInterval,
         state: PlaybackRepository.PlaybackState,
     ) async throws {
+        if state != .stopped {
+            await renewDirectPlayDecisionIfNeeded(for: plan)
+        }
         _ = try await PlaybackRepository(context: context).updateTimeline(
             ratingKey: plan.media.id,
             state: state,
@@ -1486,6 +1528,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             sessionIdentifier: playbackSessionID,
             playQueueItemID: queueItemIDs[plan.media.id],
         )
+        lastReportAt = Date()
     }
 
     private func parentSeries(for media: MediaItem) async throws -> MediaItem? {
