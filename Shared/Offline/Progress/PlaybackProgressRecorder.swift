@@ -99,6 +99,7 @@ final class PlaybackProgressRecorder {
         guard hasStarted else { return }
         write(event: .stop, position: position, reportState: .stopped, isPaused: true)
         checkWatchedThreshold(position: position)
+        announcePlaybackEnded()
     }
 
     func finish() {
@@ -107,6 +108,19 @@ final class PlaybackProgressRecorder {
             write(event: .stop, position: position, reportState: .stopped, isPaused: true)
         }
         markWatched()
+        announcePlaybackEnded()
+    }
+
+    /// Waits for the last push: a page loaded before it could mix the old server state with an entry already synced.
+    private func announcePlaybackEnded() {
+        guard let services = coordinator.services(for: owner),
+              let item = store.media(id: itemID, owner: owner)
+        else { return }
+        let lastPush = pushTask
+        Task { @MainActor in
+            await lastPush?.value
+            services.notePlaybackEnded(of: item)
+        }
     }
 
     private func checkWatchedThreshold(position: TimeInterval) {

@@ -97,6 +97,7 @@ private struct ExternalPlaybackCallbackHandling: ViewModifier {
                         at: Date(),
                     )
                 }
+                services.apply(.watchStateChanged(itemIDs: [item.itemID]))
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
                 ErrorReporter.capture(error)

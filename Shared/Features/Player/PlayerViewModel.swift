@@ -1025,6 +1025,7 @@ final class PlayerViewModel {
             return
         }
         guard let mediaServices, let playbackPlan else { return }
+        let endedMedia = media
         Task {
             do {
                 try await mediaServices.playback.reportStopped(
@@ -1032,6 +1033,9 @@ final class PlayerViewModel {
                     position: position,
                     currentSelection: currentPlaybackStreamSelection,
                 )
+                if let endedMedia {
+                    mediaServices.notePlaybackEnded(of: endedMedia)
+                }
             } catch {
                 if !Task.isCancelled, !error.isCancellation {
                     ErrorReporter.capture(error)
@@ -1078,12 +1082,16 @@ final class PlayerViewModel {
             return
         }
         guard let mediaServices, let playbackPlan else { return }
+        let endedMedia = media
         do {
             try await mediaServices.playback.reportStopped(
                 plan: playbackPlan,
                 position: media?.duration ?? duration ?? position,
                 currentSelection: currentPlaybackStreamSelection,
             )
+            if let endedMedia {
+                mediaServices.notePlaybackEnded(of: endedMedia)
+            }
         } catch {
             if !Task.isCancelled, !error.isCancellation {
                 LiveTVErrorReporting.capture(error)

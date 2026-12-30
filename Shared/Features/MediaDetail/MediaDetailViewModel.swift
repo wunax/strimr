@@ -97,6 +97,9 @@ final class MediaDetailViewModel {
     @ObservationIgnored private var refreshGate = AutomaticRefreshGate()
     @ObservationIgnored private var hasLoadedDetails = false
     @ObservationIgnored private var hasAppliedDetails = false
+    @ObservationIgnored private var startedDetailLoads = 0
+    /// The newest load on screen. Loads can overlap, and an older one that answers last is dropped.
+    @ObservationIgnored private var appliedDetailLoad = 0
     @ObservationIgnored private var extrasTask: Task<Void, Never>?
     @ObservationIgnored private var extrasLoadedFor: MediaIdentity?
     @ObservationIgnored private var extrasNeedReload = false
@@ -1238,6 +1241,7 @@ final class MediaDetailViewModel {
     private func fetchEpisodes(for seasonId: String, preservingExistingContent: Bool = false) async {
         isLoadingEpisodes = true
         episodesErrorMessage = nil
+        let load = appliedDetailLoad
         defer { isLoadingEpisodes = false }
 
         do {
@@ -1249,7 +1253,7 @@ final class MediaDetailViewModel {
                 seriesID: parentSeries?.id ?? media.id,
             )
 
-            guard !Task.isCancelled, selectedSeasonId == seasonId else { return }
+            guard !Task.isCancelled, selectedSeasonId == seasonId, load == appliedDetailLoad else { return }
             dropSettledRatingOverrides(loaded: fetchedEpisodes)
             episodes = fetchedEpisodes
         } catch {
@@ -1278,8 +1282,10 @@ final class MediaDetailViewModel {
         case .season:
             fallbackPlaybackTarget = playbackFallback(from: episodes, sortBySeason: false)
         case .show:
+            let load = appliedDetailLoad
             do {
                 let allEpisodes = try await services.detail.allEpisodes(for: media.mediaItem)
+                guard load == appliedDetailLoad else { return }
                 let regularEpisodes = allEpisodes.filter { ($0.parentIndex ?? 0) > 0 }
                 let eligibleEpisodes = regularEpisodes.isEmpty ? allEpisodes : regularEpisodes
                 fallbackPlaybackTarget = playbackFallback(from: eligibleEpisodes, sortBySeason: true)
@@ -1448,6 +1454,8 @@ final class MediaDetailViewModel {
     }
 
     private func loadCommonDetails(preservingExistingContent: Bool) async {
+        startedDetailLoads += 1
+        let load = startedDetailLoads
         isLoading = true
         errorMessage = nil
         if !preservingExistingContent {
@@ -1482,7 +1490,9 @@ final class MediaDetailViewModel {
             async let requestedEpisode = loadRequestedEpisode()
             let content = try await services.detail.details(for: target)
             let onDeck = await Self.playbackEpisode(requested: requestedEpisode, onDeck: content.onDeck)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, load > appliedDetailLoad else { return }
+            appliedDetailLoad = load
+            errorMessage = nil
             hasAppliedDetails = true
             dropSettledRatingOverrides(loaded: [content.media] + content.episodes + [onDeck].compactMap(\.self))
             if let mapped = PlayableMediaItem(mediaItem: content.media) {
@@ -1525,7 +1535,7 @@ final class MediaDetailViewModel {
             guard !Task.isCancelled else { return }
             hasLoadedDetails = true
         } catch {
-            guard !Task.isCancelled, !error.isCancellation else { return }
+            guard !Task.isCancelled, !error.isCancellation, load > appliedDetailLoad else { return }
             ErrorReporter.capture(error)
             if !preservingExistingContent {
                 errorMessage = error.localizedDescription
