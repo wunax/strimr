@@ -7,6 +7,8 @@ struct ProgressSynchronizerTests {
     private final class PlaybackService: FakeMediaService {
         var serverState = ServerItemWatchState(viewOffset: nil, viewCount: 0, isPlayed: false, lastViewedAt: nil)
         var refreshedState: ServerItemWatchState?
+        var refreshError: Error?
+        var onPush: (() -> Void)?
         var pushError: Error?
         private(set) var watchedItems: [(itemID: String, date: Date)] = []
         private(set) var pushedPositions: [(itemID: String, position: TimeInterval, date: Date)] = []
@@ -14,6 +16,9 @@ struct ProgressSynchronizerTests {
 
         override func serverWatchState(itemID _: String) async throws -> ServerItemWatchState {
             stateReads += 1
+            if stateReads > 1, let refreshError {
+                throw refreshError
+            }
             return stateReads > 1 ? refreshedState ?? serverState : serverState
         }
 
@@ -34,6 +39,7 @@ struct ProgressSynchronizerTests {
                 throw pushError
             }
             pushedPositions.append((itemID, position, date))
+            onPush?()
         }
     }
 
@@ -134,6 +140,68 @@ struct ProgressSynchronizerTests {
         #expect(state?.lastViewedAt == date(2001))
     }
 
+    @Test func `progress played during the sync is kept`() async {
+        setLocalState(position: 120, at: 2000)
+        append(.progress, position: 120, at: 2000)
+        service.onPush = {
+            setLocalState(position: 300, at: 4000)
+            append(.progress, position: 300, at: 4000)
+        }
+
+        await synchronize()
+
+        let state = store.watchState(itemID: "movie-1", owner: owner)
+        #expect(state?.viewOffset == 300)
+        #expect(state?.source == .local)
+        #expect(store.pendingJournal(owner: owner).map(\.position) == [300])
+    }
+
+    @Test func `progress played and pushed during the sync is kept as synchronized`() async {
+        setLocalState(position: 120, at: 2000)
+        append(.progress, position: 120, at: 2000)
+        service.onPush = { setLocalState(position: 300, at: 4000) }
+
+        await synchronize()
+
+        let state = store.watchState(itemID: "movie-1", owner: owner)
+        #expect(state?.viewOffset == 300)
+        #expect(state?.source == .server)
+    }
+
+    @Test func `the winning server state is kept when it cannot be read again`() async {
+        setLocalState(position: 120, at: 2000)
+        append(.progress, position: 120, at: 2000)
+        service.serverState = serverState(viewedAt: 5000)
+        service.refreshError = URLError(.notConnectedToInternet)
+
+        await synchronize()
+
+        let state = store.watchState(itemID: "movie-1", owner: owner)
+        #expect(state?.viewOffset == 30)
+        #expect(state?.source == .server)
+    }
+
+    @Test func `pushed progress stops being local when the server cannot be read again`() async {
+        setLocalState(position: 120, at: 2000)
+        append(.progress, position: 120, at: 2000)
+        service.refreshError = URLError(.notConnectedToInternet)
+
+        await synchronize()
+
+        let state = store.watchState(itemID: "movie-1", owner: owner)
+        #expect(state?.viewOffset == 120)
+        #expect(state?.source == .server)
+    }
+
+    @Test func `open pages hear about the synchronized items`() async {
+        let revision = services.changeRevision
+        append(.progress, position: 120, at: 2000)
+
+        await synchronize()
+
+        #expect(services.changes(since: revision).watchState == ["movie-1"])
+    }
+
     @Test func `an item deleted on the server is dropped from the journal`() async {
         service.pushError = JellyfinAPIError.itemUnavailable
         append(.watched, position: 600, at: 2000)
@@ -194,6 +262,16 @@ struct ProgressSynchronizerTests {
         _ = store.appendJournal(
             itemID: itemID, owner: owner, position: position, duration: 600,
             event: event, occurredAt: date(seconds), syncedAt: nil,
+        )
+    }
+
+    private func setLocalState(position: TimeInterval, at seconds: TimeInterval) {
+        store.setWatchState(
+            OfflineWatchState(
+                viewOffset: position, viewCount: 0, played: false, lastViewedAt: date(seconds), source: .local,
+            ),
+            itemID: "movie-1",
+            owner: owner,
         )
     }
 
