@@ -101,6 +101,13 @@
         let progress: Double?
         let sessionID: String?
         let streamDetails: [PlexDashboardStreamDetail]
+        var season: String?
+        var episode: String?
+
+        /// Plex can reuse the session key of a finished stream, so a stream goes by its session id where it has one.
+        var streamID: String {
+            sessionID ?? id
+        }
 
         var canOpenDetail: Bool {
             !ratingKey.isEmpty && (kind == .movie || kind == .episode)
@@ -184,8 +191,17 @@
     struct PlexDashboardTopTitle: Identifiable {
         let id: String
         let media: PlexDashboardPlay
-        let plays: Int
-        let accountIDs: Set<String>
+        let summary: PlexDashboardPlaySummary
+        /// The plays over the period, by day or week.
+        let bars: [PlexDashboardBucket]
+
+        var plays: Int {
+            summary.plays
+        }
+
+        var accountIDs: [String] {
+            summary.users.map(\.id)
+        }
     }
 
     enum PlexDashboardFormatting {

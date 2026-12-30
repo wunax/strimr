@@ -286,9 +286,9 @@
             let viewedAt = row.number("viewedAt").map(Date.init(timeIntervalSince1970:))
             let id = live ? row.string("sessionKey") : row.string("historyKey")
             let groupTitle = row.string("grandparentTitle")
-            let subtitle: String? = if kind == .episode, let season = row.string("parentIndex"),
-                                       let episode = row.string("index")
-            {
+            let season = kind == .episode ? row.string("parentIndex") : nil
+            let episode = kind == .episode ? row.string("index") : nil
+            let subtitle: String? = if let season, let episode {
                 "S\(season) · E\(episode) · \(title)"
             } else if groupTitle != nil {
                 title
@@ -316,6 +316,8 @@
                     part: part,
                     transcode: transcode,
                 ) : [],
+                season: season,
+                episode: episode,
             )
         }
 
