@@ -21,6 +21,7 @@ struct MediaDetailView: View {
     @State private var expandedSummaryMedia: MediaItem?
     @State private var mediaToAddToPlaylist: MediaItem?
     @State private var manageController = MediaManageController()
+    @State private var reviews: MediaReviewsViewModel?
     @FocusState private var isPlayButtonFocused: Bool
     private let onPlay: (String, MediaKind) -> Void
     private let onPlayFromStart: (String, MediaKind) -> Void
@@ -90,6 +91,7 @@ struct MediaDetailView: View {
                             viewModel: bindableViewModel,
                             onSelectPerson: onSelectPerson,
                         )
+                        ReviewsSection(reviews: reviews, media: bindableViewModel.reviewedMedia)
                         ExtrasSection(viewModel: bindableViewModel) { extra in
                             onPlay(extra.id, .clip)
                         }
@@ -102,6 +104,7 @@ struct MediaDetailView: View {
         .task {
             await bindableViewModel.loadDetailsIfNeeded()
         }
+        .loadsReviews(of: bindableViewModel.reviewedMedia, into: $reviews)
         .onChange(of: mediaServices.changeRevision) { seenRevision, _ in
             guard !bindableViewModel.wasDeleted else {
                 dismiss()
