@@ -40,6 +40,14 @@ struct PersonDetailsTests {
         #expect(CalendarDay(iso8601: value) == nil)
     }
 
+    @Test(arguments: [(1, "Décès : 2000 (1 an)"), (66, "Décès : 2000 (66 ans)")])
+    func `French counts the years of a dead person`(age: Int, expected: String) throws {
+        let french = try #require(Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let key: String.LocalizationValue = "person.detail.died.dateAndAge \("2000") \(age)"
+
+        #expect(String(localized: key, bundle: french, locale: Locale(identifier: "fr")) == expected)
+    }
+
     @Test func `details without content are no details`() {
         #expect(PersonDetails(biography: " \n", birthPlace: "") == nil)
     }

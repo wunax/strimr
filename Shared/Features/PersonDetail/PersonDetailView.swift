@@ -17,8 +17,15 @@ struct PersonDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: contentSpacing) {
                 header
-                mediaContent
+                Divider()
+                MediaHubSection(title: String(localized: "person.detail.library")) {
+                    mediaContent
+                }
+                #if os(tvOS)
+                .focusSection()
+                #endif
             }
+            .animation(Motion.crossfade, value: viewModel.details)
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
         }
@@ -35,15 +42,11 @@ struct PersonDetailView: View {
     }
 
     private var header: some View {
-        HStack(spacing: headerSpacing) {
-            portrait
-
-            Text(viewModel.person.name)
-                .font(.heroTitle)
-                .foregroundStyle(.textPrimary)
-                .lineLimit(3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        PersonDetailHeader(
+            name: viewModel.person.name,
+            details: viewModel.details,
+            imageResource: viewModel.imageResource,
+        )
     }
 
     @ViewBuilder
@@ -78,50 +81,6 @@ struct PersonDetailView: View {
                 }
             }
         }
-    }
-
-    private var portrait: some View {
-        ZStack {
-            Circle()
-                .fill(.surfaceSubtle)
-
-            if viewModel.imageResource != nil {
-                ArtworkResourceView(resource: viewModel.imageResource)
-            } else {
-                portraitPlaceholder
-            }
-        }
-        .frame(width: portraitSize, height: portraitSize)
-        .clipShape(Circle())
-    }
-
-    private var portraitPlaceholder: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "person.fill")
-                .font(.title)
-                .foregroundStyle(.textTertiary)
-            Text("media.detail.cast.noPhoto")
-                .font(.cardMetadata)
-                .foregroundStyle(.textTertiary)
-        }
-    }
-
-    private var portraitSize: CGFloat {
-        #if os(tvOS)
-            180
-        #elseif os(macOS)
-            140
-        #else
-            112
-        #endif
-    }
-
-    private var headerSpacing: CGFloat {
-        #if os(tvOS)
-            32
-        #else
-            20
-        #endif
     }
 
     private var contentSpacing: CGFloat {
