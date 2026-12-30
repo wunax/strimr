@@ -70,16 +70,17 @@
             guard plays.count > 1 else { return latest.subtitle }
             var seasons: [(season: String, episodes: [String])] = []
             var names: [String] = []
-            var seen: Set<String> = []
+            var seenEpisodes: Set<String> = []
+            var seenNames: Set<String> = []
             for play in plays.reversed() {
                 if let season = play.season, let episode = play.episode {
                     if seasons.last?.season != season {
                         seasons.append((season, []))
                     }
-                    if seen.insert("\(seasons.count)|\(episode)").inserted {
+                    if seenEpisodes.insert("\(seasons.count)|\(episode)").inserted {
                         seasons[seasons.count - 1].episodes.append(episode)
                     }
-                } else if let name = play.subtitle, seen.insert(name).inserted {
+                } else if let name = play.subtitle, seenNames.insert(name).inserted {
                     names.append(name)
                 }
             }
@@ -222,22 +223,34 @@
         let days: [PlexDashboardHistoryDay]
         /// The loaded plays per bar of the history chart.
         let bars: [PlexDashboardBucket]
+        /// The same span in bars that fit the panel, still empty.
+        let titleScale: [PlexDashboardBucket]
+        /// The days belong to its time zone.
+        let calendar: Calendar
         private let plays: [PlexDashboardPlay]
         private var titles: [String: PlexDashboardPlaySummary] = [:]
 
         init(_ plays: [PlexDashboardPlay], now: Date = Date(), calendar: Calendar = .current) {
             self.plays = plays
+            self.calendar = calendar
             days = PlexDashboardHistoryDay.days(of: plays, calendar: calendar)
             let counts = Dictionary(uniqueKeysWithValues: days.compactMap { day in
                 day.date.map { ($0, day.plays.count) }
             })
             guard let first = counts.keys.min(), let last = counts.keys.max() else {
                 bars = []
+                titleScale = []
                 return
             }
             let end = max(last, now)
             let span = calendar.dateComponents([.day], from: first, to: end).day ?? 0
             let unit = PlexDashboardBucket.Unit(days: span + 1, mostDays: 120)
+            titleScale = PlexDashboardBucket.scale(
+                from: first,
+                through: end,
+                unit: .init(days: span + 1),
+                calendar: calendar,
+            )
             bars = PlexDashboardBucket.buckets(
                 of: counts,
                 on: PlexDashboardBucket.scale(from: first, through: end, unit: unit, calendar: calendar),
@@ -248,7 +261,7 @@
             if let title = titles[id] {
                 return title
             }
-            let title = PlexDashboardPlaySummary(plays.filter { $0.titleID == id })
+            let title = PlexDashboardPlaySummary(plays.filter { $0.titleID == id }, calendar: calendar)
             titles[id] = title
             return title
         }

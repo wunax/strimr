@@ -145,6 +145,19 @@
             #expect(duration < .seconds(1), "took \(duration)")
         }
 
+        @Test func `the bars of a title hold all of its plays in the time zone of the summary`() throws {
+            var calendar = calendar
+            calendar.timeZone = try #require(TimeZone(identifier: "Pacific/Auckland"))
+            let summary = PlexDashboardHistorySummary([
+                play("2", show: "salt", item: "e2", user: "mia", at: "2026-12-29 21:00"),
+                play("1", show: "salt", item: "e1", user: "mia", at: "2026-10-01 08:00"),
+            ], now: date("2026-12-29 22:00"), calendar: calendar)
+            let title = summary.title("episode|salt")
+            let bars = PlexDashboardBucket.buckets(of: title.playsPerDay, on: summary.titleScale)
+            #expect(bars.reduce(0) { $0 + $1.plays } == 2)
+            #expect(bars.last?.plays == 1)
+        }
+
         @Test func `a reused session key is another stream`() {
             var first = play("7", show: "salt", item: "e1", user: "mia", at: "2026-12-29 21:00")
             let second = play("7", show: "orbit", item: "orbit", user: "jonas", at: "2026-12-29 21:00")

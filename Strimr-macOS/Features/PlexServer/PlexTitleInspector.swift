@@ -81,29 +81,17 @@ struct PlexHistoryInspector: View {
     let onOpen: (String) -> Void
 
     var body: some View {
-        let summary = model.historySummary.title(run.latest.titleID)
+        let history = model.historySummary
+        let summary = history.title(run.latest.titleID)
         PlexTitleInspector(
             model: model,
             media: run.latest,
             summary: summary,
-            bars: bars(of: summary),
+            bars: PlexDashboardBucket.buckets(of: summary.playsPerDay, on: history.titleScale),
             run: run,
             openKey: run.detailKey,
             onOpen: onOpen,
         )
-    }
-
-    /// The same span as the chart of the page, in bars that fit the panel.
-    private func bars(of summary: PlexDashboardPlaySummary) -> [PlexDashboardBucket] {
-        guard let first = model.historySummary.bars.first?.start,
-              let last = model.historySummary.bars.last?.end else { return [] }
-        let days = Calendar.current.dateComponents([.day], from: first, to: last).day ?? 0
-        let scale = PlexDashboardBucket.scale(
-            from: first,
-            through: last.addingTimeInterval(-1),
-            unit: .init(days: days),
-        )
-        return PlexDashboardBucket.buckets(of: summary.playsPerDay, on: scale)
     }
 }
 

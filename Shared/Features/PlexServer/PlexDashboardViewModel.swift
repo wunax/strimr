@@ -211,7 +211,8 @@
         var historySummary: PlexDashboardHistorySummary {
             // Reading the plays first keeps views up to date when the summary itself is cached.
             let plays = history
-            if let cachedHistorySummary {
+            // A new time zone moves plays to other days.
+            if let cachedHistorySummary, cachedHistorySummary.calendar == .current {
                 return cachedHistorySummary
             }
             let summary = PlexDashboardHistorySummary(plays)
