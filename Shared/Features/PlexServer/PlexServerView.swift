@@ -115,6 +115,8 @@
         @State private var model: PlexDashboardViewModel
         @State private var stopTarget: PlexDashboardPlay?
         @State private var isRefreshing = false
+        /// Three digits of the rank in Top Played.
+        @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 30
         let serverName: String
         let onSelect: (String) -> Void
 
@@ -306,7 +308,7 @@
                 }
                 Text("plex.dashboard.plays \(user.plays)").font(.subheadline).foregroundStyle(.secondary)
                 ForEach(
-                    PlexDashboardMediaKind.allCases.filter { (user.breakdown[$0] ?? 0) > 0 },
+                    PlexDashboardMediaKind.stackOrder.filter { (user.breakdown[$0] ?? 0) > 0 },
                     id: \.self,
                 ) { kind in
                     LabeledContent {
@@ -327,7 +329,6 @@
                         repository: model.repository,
                         user: play.userName ?? model.userName(play.accountID),
                         avatarURL: model.repository.avatarURL(play.userThumb) ?? model.userAvatar(play.accountID),
-                        live: true,
                     )
                 }
                 .buttonStyle(.plain)
@@ -390,32 +391,91 @@
                 }
             }
             filterError
-            Section {
-                ForEach(model.history) { play in
-                    Button { onSelect(play.ratingKey) } label: {
-                        PlexDashboardMediaRow(
-                            play: play,
-                            repository: model.repository,
-                            user: model.userName(play.accountID),
-                            avatarURL: model.userAvatar(play.accountID),
-                            live: false,
-                        )
-                    }.buttonStyle(.plain)
-                        .disabled(!play.canOpenDetail)
-                }
-                if let error = model.errors[.history] {
-                    status(error, symbol: "exclamationmark.circle")
-                    Button("common.actions.retry") { Task { await model.loadHistory(reset: model.history.isEmpty) } }
-                } else if model.loading.contains(.history) {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if model.historyHasMore {
-                    // A page can hold no usable rows while later pages still do.
-                    Button("plex.dashboard.loadMore") { Task { await model.loadHistory(reset: false) } }
-                        .frame(maxWidth: .infinity)
-                } else if model.history.isEmpty {
-                    status(String(localized: "plex.dashboard.noHistory"), symbol: "clock")
+            ForEach(model.historySummary.days) { day in
+                Section {
+                    ForEach(day.runs) { run in
+                        historyButton(run)
+                    }
+                } header: {
+                    Text(historyDayTitle(day)).textCase(nil)
                 }
             }
+            if showsHistoryStatus {
+                Section { historyStatus }
+            }
+        }
+
+        private var showsHistoryStatus: Bool {
+            model.errors[.history] != nil || model.loading.contains(.history) || model.historyHasMore
+                || model.history.isEmpty
+        }
+
+        @ViewBuilder private var historyStatus: some View {
+            if let error = model.errors[.history] {
+                status(error, symbol: "exclamationmark.circle")
+                Button("common.actions.retry") { Task { await model.loadHistory(reset: model.history.isEmpty) } }
+            } else if model.loading.contains(.history) {
+                ProgressView().frame(maxWidth: .infinity)
+            } else if model.historyHasMore {
+                // A page can hold no usable rows while later pages still do.
+                Button("plex.dashboard.loadMore") { Task { await model.loadHistory(reset: false) } }
+                    .frame(maxWidth: .infinity)
+            } else if model.history.isEmpty {
+                status(String(localized: "plex.dashboard.noHistory"), symbol: "clock")
+            }
+        }
+
+        private func historyDayTitle(_ day: PlexDashboardHistoryDay) -> String {
+            guard let date = day.date else { return String(localized: "plex.dashboard.unknownDate") }
+            return [
+                PlexDashboardDates.relative(date, otherwise: .dateTime.weekday(.wide)),
+                PlexDashboardDates.day(date),
+            ].joined(separator: " · ")
+        }
+
+        private func historyButton(_ run: PlexDashboardRun) -> some View {
+            let play = run.latest
+            return Button {
+                if let key = run.detailKey {
+                    onSelect(key)
+                }
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    PlexDashboardPoster(path: play.thumb, repository: model.repository, width: 44)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(play.title).font(.rowTitle).foregroundStyle(.primary)
+                        if let subtitle = run.subtitle {
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        }
+                        rowDetailLayout {
+                            PlexDashboardUserLabel(
+                                name: model.userName(play.accountID),
+                                url: model.userAvatar(play.accountID),
+                            )
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if let date = play.viewedAt {
+                                Text(date, format: .dateTime.hour().minute()).monospacedDigit()
+                            }
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(.rect)
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+            .disabled(run.detailKey == nil)
+        }
+
+        /// The last line of a history or Top Played row, stacked when large text needs the width.
+        private var rowDetailLayout: AnyLayout {
+            dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 8))
         }
 
         @ViewBuilder private var topPlayed: some View {
@@ -428,8 +488,8 @@
             }
             Section {
                 if showsTopTitles {
-                    ForEach(model.filteredTopTitles) { title in
-                        topTitleButton(title)
+                    ForEach(Array(model.filteredTopTitles.enumerated()), id: \.element.id) { index, title in
+                        topTitleButton(title, rank: index + 1)
                     }
                 } else {
                     rankingsStatus
@@ -459,19 +519,33 @@
             }
         }
 
-        private func topTitleButton(_ title: PlexDashboardTopTitle) -> some View {
+        private func topTitleButton(_ title: PlexDashboardTopTitle, rank: Int) -> some View {
             Button { onSelect(title.media.groupKey) } label: {
-                HStack(spacing: 14) {
-                    PlexDashboardPoster(path: title.media.thumb, repository: model.repository)
-                    VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 12) {
+                    Text(rank, format: .number)
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : rankWidth)
+                    PlexDashboardPoster(path: title.media.thumb, repository: model.repository, width: 44)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(title.media.title).font(.rowTitle).foregroundStyle(.primary)
-                        Text("plex.dashboard.plays \(title.plays)").foregroundStyle(.secondary)
-                        ForEach(title.accountIDs.sorted(), id: \.self) { id in
-                            PlexDashboardUserLabel(name: model.userName(id), url: model.userAvatar(id))
-                                .font(.caption).foregroundStyle(.secondary)
+                        rowDetailLayout {
+                            Text("plex.dashboard.plays \(title.plays)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            // The avatars are hidden from VoiceOver, so the stack speaks the names.
+                            PlexDashboardAvatarStack(model: model, accountIDs: title.accountIDs)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(model.userNames(title.accountIDs))
                         }
                     }
-                }.padding(.vertical, 4)
+                }
+                .contentShape(.rect)
+                .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
             .disabled(!title.media.canOpenDetail || title.media.groupKey.isEmpty)
@@ -617,7 +691,6 @@
         let repository: PlexDashboardRepository
         let user: String
         let avatarURL: URL?
-        let live: Bool
 
         var body: some View {
             VStack(alignment: .leading, spacing: 16) {
@@ -632,35 +705,29 @@
                         }
                         PlexDashboardUserLabel(name: user, url: avatarURL)
                             .font(.subheadline).foregroundStyle(.secondary)
-                        if !live, let date = play.viewedAt {
-                            Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
                     }
                     Spacer(minLength: 0)
                 }
-                if live {
-                    let layout = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                        : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-                    layout { playbackLabels }
-                        .labelStyle(.titleAndIcon)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            if let state = PlexDashboardFormatting.playbackState(play.state) {
-                                Text(state)
-                            }
-                            Spacer(minLength: 8)
-                            if let position = play.streamDetails.first(where: { $0.field == .position }) {
-                                Text(position.value).monospacedDigit()
-                            }
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                layout { playbackLabels }
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        if let state = PlexDashboardFormatting.playbackState(play.state) {
+                            Text(state)
                         }
-                        .font(.caption).foregroundStyle(.secondary)
-                        if let progress = play.progress {
-                            ProgressView(value: progress).tint(.accentColor)
+                        Spacer(minLength: 8)
+                        if let position = play.streamDetails.first(where: { $0.field == .position }) {
+                            Text(position.value).monospacedDigit()
                         }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    if let progress = play.progress {
+                        ProgressView(value: progress).tint(.accentColor)
                     }
                 }
             }
