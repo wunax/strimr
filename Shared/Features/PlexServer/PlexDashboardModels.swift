@@ -26,11 +26,15 @@
         }
 
         var start: Date? {
+            start(at: Date())
+        }
+
+        func start(at now: Date) -> Date? {
             guard self != .all else { return nil }
             return Calendar.current.date(
                 byAdding: .day,
                 value: 1 - rawValue,
-                to: Calendar.current.startOfDay(for: Date()),
+                to: Calendar.current.startOfDay(for: now),
             )
         }
     }
@@ -104,9 +108,10 @@
         var season: String?
         var episode: String?
 
-        /// Plex can reuse the session key of a finished stream, so a stream goes by its session id where it has one.
+        /// Plex can reuse the session key of a finished stream. Without a session id, the key only counts together
+        /// with what plays, for whom and where.
         var streamID: String {
-            sessionID ?? id
+            sessionID ?? [id, ratingKey, accountID, player].map { $0 ?? "" }.joined(separator: "|")
         }
 
         var canOpenDetail: Bool {

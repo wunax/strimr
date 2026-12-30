@@ -12,6 +12,8 @@ nonisolated enum PlexDashboardPageSize {
 
 extension EnvironmentValues {
     @Entry var plexDashboardPageSize = PlexDashboardPageSize.regular
+    /// Whether the arrow keys move the selection of the list right now.
+    @Entry var isPlexDashboardListFocused = false
 }
 
 extension PlexDashboardMediaKind {
@@ -176,13 +178,34 @@ struct PlexDashboardPlaysChart: View {
     /// The plays before the oldest loaded one are missing from the first bar.
     var isFirstBarPartial = false
     var onSelect: ((PlexDashboardBucket) -> Void)?
-    @State private var hovered: PlexDashboardBucket?
+    @State private var hoveredDate: Date?
+
+    /// Looked up in the current bars, which change under a resting pointer when more plays load.
+    private var hovered: PlexDashboardBucket? {
+        hoveredDate.flatMap(bar(on:))
+    }
 
     var body: some View {
+        if let onSelect {
+            chart.accessibilityRepresentation {
+                // The tap on a bar as a button for VoiceOver.
+                ForEach(bars.filter { $0.plays > 0 }) { bar in
+                    Button { onSelect(bar) } label: {
+                        Text(PlexDashboardDates.day(bar.start, month: .wide))
+                        Text("plex.dashboard.plays \(bar.plays)")
+                    }
+                }
+            }
+        } else {
+            chart
+        }
+    }
+
+    private var chart: some View {
         let most = bars.map(\.plays).max() ?? 0
         let peak = bars.last { $0.plays == most }
         let top = max(1, most)
-        Chart(bars) { bar in
+        return Chart(bars) { bar in
             // A gap on both sides, whether the bar covers a day or a month.
             let gap = bar.end.timeIntervalSince(bar.start) * 0.16
             RectangleMark(
@@ -229,13 +252,15 @@ struct PlexDashboardPlaysChart: View {
                     .contentShape(.rect)
                     .onContinuousHover { phase in
                         if case let .active(location) = phase {
-                            hovered = bar(at: location, proxy: proxy, geometry: geometry)
+                            hoveredDate = date(at: location, proxy: proxy, geometry: geometry)
                         } else {
-                            hovered = nil
+                            hoveredDate = nil
                         }
                     }
                     .onTapGesture { location in
-                        if let bar = bar(at: location, proxy: proxy, geometry: geometry), bar.plays > 0 {
+                        if let date = date(at: location, proxy: proxy, geometry: geometry), let bar = bar(on: date),
+                           bar.plays > 0
+                        {
                             onSelect?(bar)
                         }
                     }
@@ -254,10 +279,13 @@ struct PlexDashboardPlaysChart: View {
         return color.opacity(isFirstBarPartial && bar == bars.first ? 0.45 : 1)
     }
 
-    private func bar(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> PlexDashboardBucket? {
-        guard let frame = proxy.plotFrame,
-              let date = proxy.value(atX: location.x - geometry[frame].minX, as: Date.self) else { return nil }
-        return bars.first { $0.start <= date && date < $0.end }
+    private func date(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> Date? {
+        guard let frame = proxy.plotFrame else { return nil }
+        return proxy.value(atX: location.x - geometry[frame].minX, as: Date.self)
+    }
+
+    private func bar(on date: Date) -> PlexDashboardBucket? {
+        bars.first { $0.start <= date && date < $0.end }
     }
 }
 
@@ -313,18 +341,21 @@ extension View {
         modifier(PlexDashboardEntry(isSelected: isSelected, cornerRadius: cornerRadius, select: select, open: open))
     }
 
-    /// Moves the selection of a list with the arrow keys and opens it with Return.
+    /// Moves the selection of a list with the arrow keys and opens it with Return. With Option, the arrow keys call
+    /// `jump` with -1 or 1, for lists with sections.
     func plexDashboardKeyboard(
-        ids: [String],
+        ids: @escaping () -> [String],
         current: String?,
         select: @escaping (String) -> Void,
         open: @escaping () -> Void,
+        jump: ((Int) -> Void)? = nil,
     ) -> some View {
-        modifier(PlexDashboardKeyboard(ids: ids, current: current, select: select, open: open))
+        modifier(PlexDashboardKeyboard(ids: ids, current: current, select: select, open: open, jump: jump))
     }
 }
 
 private struct PlexDashboardEntry: ViewModifier {
+    @Environment(\.isPlexDashboardListFocused) private var isListFocused
     let isSelected: Bool
     let cornerRadius: CGFloat
     let select: () -> Void
@@ -336,6 +367,11 @@ private struct PlexDashboardEntry: ViewModifier {
                 isSelected ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : .clear,
                 in: .rect(cornerRadius: cornerRadius),
             )
+            .overlay {
+                if isSelected, isListFocused {
+                    RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(0.3))
+                }
+            }
             .contentShape(.rect)
             .onTapGesture(perform: select)
             .simultaneousGesture(TapGesture(count: 2).onEnded { open?() })
@@ -357,24 +393,32 @@ private struct PlexDashboardEntry: ViewModifier {
 
 private struct PlexDashboardKeyboard: ViewModifier {
     @FocusState private var isFocused: Bool
-    let ids: [String]
+    let ids: () -> [String]
     let current: String?
     let select: (String) -> Void
     let open: () -> Void
+    let jump: ((Int) -> Void)?
 
     func body(content: Content) -> some View {
         content
             .focusable()
             .focused($isFocused)
             .focusEffectDisabled()
+            .environment(\.isPlexDashboardListFocused, isFocused)
             .simultaneousGesture(TapGesture().onEnded { isFocused = true })
             .onKeyPress(.return) {
                 open()
                 return .handled
             }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                let step = press.key == .upArrow ? -1 : 1
+                if press.modifiers.contains(.option), let jump {
+                    jump(step)
+                    return .handled
+                }
+                let ids = ids()
                 guard let current, let index = ids.firstIndex(of: current) else { return .ignored }
-                let next = index + (press.key == .upArrow ? -1 : 1)
+                let next = index + step
                 guard ids.indices.contains(next) else { return .ignored }
                 select(ids[next])
                 return .handled

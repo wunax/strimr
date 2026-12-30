@@ -31,7 +31,6 @@ struct PlexTopPlayedPage: View {
 
     private func ranking(_ titles: [PlexDashboardTopTitle]) -> some View {
         let current = titles.first { $0.id == selection } ?? titles[0]
-        let peaks = Dictionary(titles.map { ($0.media.kind, $0.bars.map(\.plays).max() ?? 0) }, uniquingKeysWith: max)
         return ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -43,7 +42,7 @@ struct PlexTopPlayedPage: View {
                                     model: model,
                                     rank: index + 1,
                                     title: title,
-                                    peak: peaks[title.media.kind] ?? 1,
+                                    peak: model.topTitlePeaks[title.media.kind] ?? 1,
                                 )
                                 .plexDashboardEntry(
                                     isSelected: title.id == current.id,
@@ -75,12 +74,17 @@ struct PlexTopPlayedPage: View {
                         Divider().padding(.horizontal, 8)
                     }
                     ForEach(Array(titles.enumerated().dropFirst(leadCount)), id: \.element.id) { index, title in
-                        PlexRankedRow(model: model, rank: index + 1, title: title, peak: peaks[title.media.kind] ?? 1)
-                            .plexDashboardEntry(
-                                isSelected: title.id == current.id,
-                                select: { selection = title.id },
-                                open: openAction(title),
-                            )
+                        PlexRankedRow(
+                            model: model,
+                            rank: index + 1,
+                            title: title,
+                            peak: model.topTitlePeaks[title.media.kind] ?? 1,
+                        )
+                        .plexDashboardEntry(
+                            isSelected: title.id == current.id,
+                            select: { selection = title.id },
+                            open: openAction(title),
+                        )
                     }
                     Text("plex.dashboard.rankingsExplanation")
                         .font(.callout)
@@ -91,7 +95,7 @@ struct PlexTopPlayedPage: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
-            .plexDashboardKeyboard(ids: titles.map(\.id), current: current.id) { id in
+            .plexDashboardKeyboard(ids: { titles.map(\.id) }, current: current.id) { id in
                 selection = id
                 // The posters are one row, which scrolls as a whole.
                 let isLead = titles.prefix(leadCount).contains { $0.id == id }

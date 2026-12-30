@@ -97,12 +97,12 @@ extension PlexDashboardViewModel {
 
     /// The selected entry of the history, or the first one while the selected entry is not in the list.
     func run(selected id: String?) -> PlexDashboardRun? {
-        for day in historyDays {
+        for day in historySummary.days {
             if let run = day.runs.first(where: { $0.id == id }) {
                 return run
             }
         }
-        return historyDays.first?.runs.first
+        return historySummary.days.first?.runs.first
     }
 }
 

@@ -33,9 +33,9 @@ struct PlexHistoryPage: View {
                     status.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     let current = model.run(selected: selection)
-                    if model.historyCounts.count > 1 {
+                    if model.historySummary.bars.count > 1 {
                         PlexDashboardPlaysChart(
-                            bars: model.historyCounts,
+                            bars: model.historySummary.bars,
                             color: Color(nsColor: .systemGray),
                             highlighted: current?.latest.viewedAt,
                             isFirstBarPartial: model.historyHasMore,
@@ -58,12 +58,12 @@ struct PlexHistoryPage: View {
     private func days(current: PlexDashboardRun?, reader: ScrollViewProxy) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(model.historyDays) { day in
+                ForEach(model.historySummary.days) { day in
                     PlexHistoryDayView(
                         model: model,
                         day: day,
                         // Older plays of the last loaded day may still be on the server.
-                        isPartial: model.historyHasMore && day.id == model.historyDays.last?.id,
+                        isPartial: model.historyHasMore && day.id == model.historySummary.days.last?.id,
                         selection: current?.id,
                         select: { selection = $0 },
                         onOpen: onOpen,
@@ -74,21 +74,33 @@ struct PlexHistoryPage: View {
             }
             .padding(.bottom, 24)
         }
-        .plexDashboardKeyboard(ids: model.historyDays.flatMap { $0.runs.map(\.id) }, current: current?.id) { id in
+        .plexDashboardKeyboard(
+            ids: { model.historySummary.days.flatMap { $0.runs.map(\.id) } },
+            current: current?.id,
+        ) { id in
             selection = id
             reader.scrollTo(id)
         } open: {
             if let key = current?.detailKey {
                 onOpen(key)
             }
+        } jump: { step in
+            let days = model.historySummary.days
+            guard let index = days.firstIndex(where: { $0.runs.contains { $0.id == current?.id } }),
+                  days.indices.contains(index + step) else { return }
+            show(days[index + step], reader: reader)
         }
     }
 
     /// Opens the newest day of the bar.
     private func jump(to bar: PlexDashboardBucket, reader: ScrollViewProxy) {
-        guard let day = model.historyDays.first(where: { day in
+        guard let day = model.historySummary.days.first(where: { day in
             day.date.map { $0 >= bar.start && $0 < bar.end } == true
         }) else { return }
+        show(day, reader: reader)
+    }
+
+    private func show(_ day: PlexDashboardHistoryDay, reader: ScrollViewProxy) {
         selection = day.runs.first?.id
         reader.scrollTo(day.id, anchor: .top)
     }
@@ -100,7 +112,7 @@ struct PlexHistoryPage: View {
     private var loadedPlays: String {
         guard !model.history.isEmpty else { return "" }
         let plays = String(localized: "plex.dashboard.plays \(model.history.count)")
-        guard let first = model.historyCounts.first?.start else { return plays }
+        guard let first = model.historySummary.bars.first?.start else { return plays }
         return String(localized: "plex.dashboard.since \(plays) \(PlexDashboardDates.day(first, month: .wide))")
     }
 

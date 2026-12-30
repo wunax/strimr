@@ -124,23 +124,33 @@
             ])
         }
 
-        /// Every loaded page regroups the whole history on the main actor.
-        @Test func `ten thousand plays are grouped quickly`() {
+        /// A loaded page regroups the whole history on the main actor, and a selection sums up its title.
+        @Test(arguments: [1, 30]) func `ten thousand plays are summed up quickly`(titles: Int) {
             let start = date("2026-12-29 21:00")
             let plays = (0 ..< 10000).map { index in
                 play(
                     "\(index)",
-                    show: "show\(index % 90 / 3)",
-                    item: "e\(index % 40)",
+                    show: "show\(index / 3 % titles)",
+                    item: "e\(index % 400)",
                     user: "u\(index % 5)",
-                    date: start.addingTimeInterval(Double(index) * -2400),
+                    date: start.addingTimeInterval(Double(index) * -240),
                 )
             }
             let duration = ContinuousClock().measure {
-                #expect(PlexDashboardHistoryDay.days(of: plays, calendar: calendar)
-                    .reduce(0) { $0 + $1.plays.count } == 10000)
+                let summary = PlexDashboardHistorySummary(plays, now: start, calendar: calendar)
+                #expect(summary.bars.reduce(0) { $0 + $1.plays } == 10000)
+                #expect(summary.title(plays[0].titleID).plays >= 10000 / titles)
+                #expect(summary.days.flatMap(\.runs).compactMap(\.subtitle).isEmpty == false)
             }
             #expect(duration < .seconds(1), "took \(duration)")
+        }
+
+        @Test func `a reused session key is another stream`() {
+            var first = play("7", show: "salt", item: "e1", user: "mia", at: "2026-12-29 21:00")
+            let second = play("7", show: "orbit", item: "orbit", user: "jonas", at: "2026-12-29 21:00")
+            #expect(first.streamID != second.streamID)
+            first.season = "2"
+            #expect(first.streamID == play("7", show: "salt", item: "e1", user: "mia", at: "2026-12-29 21:05").streamID)
         }
 
         private func date(_ text: String) -> Date {

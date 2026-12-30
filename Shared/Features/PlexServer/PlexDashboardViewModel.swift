@@ -19,17 +19,19 @@
         private(set) var cpu: [PlexDashboardPoint] = []
         private(set) var memory: [PlexDashboardPoint] = []
         private(set) var activity: [PlexDashboardActivity] = []
-        /// `historyDays` and `historyCounts` are derived from it, so it only changes through `setHistory`.
-        private(set) var history: [PlexDashboardPlay] = []
-        private(set) var historyDays: [PlexDashboardHistoryDay] = []
-        /// The loaded plays per bar of the history chart.
-        private(set) var historyCounts: [PlexDashboardBucket] = []
+        private(set) var history: [PlexDashboardPlay] = [] {
+            didSet { cachedHistorySummary = nil }
+        }
+
         private(set) var topTitles: [PlexDashboardTopTitle] = []
+        /// The highest bar among the titles of each media type, which their bars are drawn against.
+        private(set) var topTitlePeaks: [PlexDashboardMediaKind: Int] = [:]
         private(set) var errors: [PlexDashboardLoad: String] = [:]
         private(set) var loading: Set<PlexDashboardLoad> = []
         private(set) var historyHasMore = false
         private(set) var rankingsIncomplete = false
         private(set) var updatedAt: Date?
+        @ObservationIgnored private var cachedHistorySummary: PlexDashboardHistorySummary?
         @ObservationIgnored private var historyOffset = 0
         @ObservationIgnored private var historyGeneration = UUID()
         @ObservationIgnored private var rankingGeneration = UUID()
@@ -173,7 +175,7 @@
             if reset {
                 historyGeneration = UUID()
                 historyOffset = 0
-                setHistory([])
+                history = []
                 historyHasMore = false
             } else if loading.contains(.history) {
                 return
@@ -196,7 +198,7 @@
                 )
                 guard !Task.isCancelled, generation == historyGeneration, filter == historyFilterID else { return }
                 var seen = Set(history.map(\.id))
-                setHistory(history + page.items.filter { seen.insert($0.id).inserted })
+                history += page.items.filter { seen.insert($0.id).inserted }
                 historyOffset = page.nextOffset
                 historyHasMore = page.hasMore
             } catch {
@@ -205,34 +207,26 @@
             }
         }
 
-        private func setHistory(_ plays: [PlexDashboardPlay]) {
-            history = plays
-            historyDays = PlexDashboardHistoryDay.days(of: plays)
-            let days = Dictionary(uniqueKeysWithValues: historyDays.compactMap { day in
-                day.date.map { ($0, day.plays.count) }
-            })
-            guard let first = days.keys.min(), let last = days.keys.max() else {
-                historyCounts = []
-                return
+        /// Computed on first use after a change, since only macOS shows it.
+        var historySummary: PlexDashboardHistorySummary {
+            // Reading the plays first keeps views up to date when the summary itself is cached.
+            let plays = history
+            if let cachedHistorySummary {
+                return cachedHistorySummary
             }
-            let end = max(last, Date())
-            let span = Calendar.current.dateComponents([.day], from: first, to: end).day ?? 0
-            historyCounts = PlexDashboardBucket.buckets(
-                of: days,
-                on: PlexDashboardBucket.scale(from: first, through: end, unit: .init(days: span + 1, mostDays: 120)),
-            )
-        }
-
-        /// The plays of one title in the loaded history.
-        func loadedPlays(of titleID: String) -> [PlexDashboardPlay] {
-            history.filter { $0.titleID == titleID }
+            let summary = PlexDashboardHistorySummary(plays)
+            cachedHistorySummary = summary
+            return summary
         }
 
         /// Counting plays pages through the whole history of the period, so a finished count is kept until the period
         /// or the day changes or the user refreshes.
         func loadRankings(force: Bool = false) async {
+            // One point in time for all pages and the charts, also when the count runs past midnight.
+            let now = Date()
             let selectedPeriod = period
-            let key = RankingsKey(period: selectedPeriod, day: Calendar.current.startOfDay(for: Date()))
+            let start = selectedPeriod.start(at: now)
+            let key = RankingsKey(period: selectedPeriod, day: Calendar.current.startOfDay(for: now))
             guard force || rankingsKey != key else { return }
             let generation = UUID()
             rankingGeneration = generation
@@ -254,7 +248,7 @@
                 while hasMore, offset < 10000 {
                     try Task.checkCancellation()
                     let page = try await repository.history(
-                        start: selectedPeriod.start,
+                        start: start,
                         accountID: nil,
                         libraryID: nil,
                         offset: offset,
@@ -268,7 +262,7 @@
                 guard generation == rankingGeneration else { return }
                 rankingsIncomplete = hasMore
                 rankingsKey = key
-                let scale = selectedPeriod.bucketScale
+                let scale = selectedPeriod.bucketScale(at: now)
                 topTitles = Dictionary(
                     grouping: items,
                     by: \.titleID,
@@ -283,6 +277,10 @@
                         bars: PlexDashboardBucket.buckets(of: summary.playsPerDay, on: scale),
                     )
                 }.sorted { $0.plays == $1.plays ? $0.media.title < $1.media.title : $0.plays > $1.plays }
+                topTitlePeaks = Dictionary(
+                    topTitles.map { ($0.media.kind, $0.bars.map(\.plays).max() ?? 0) },
+                    uniquingKeysWith: max,
+                )
             } catch {
                 guard !Task.isCancelled, generation == rankingGeneration else { return }
                 errors[.rankings] = PlexDashboardFormatting.error(error)
