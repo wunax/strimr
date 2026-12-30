@@ -10,6 +10,7 @@ final class MetadataRepository {
         var includeChapters: Bool?
         var includeMarkers: Bool?
         var includeOnDeck: Bool?
+        var includeReviews: Bool?
 
         var queryItems: [URLQueryItem] {
             [
@@ -18,6 +19,7 @@ final class MetadataRepository {
                 URLQueryItem.makeBoolFlag("includeChapters", includeChapters),
                 URLQueryItem.makeBoolFlag("includeMarkers", includeMarkers),
                 URLQueryItem.makeBoolFlag("includeOnDeck", includeOnDeck),
+                URLQueryItem.makeBoolFlag("includeReviews", includeReviews),
             ].compactMap(\.self)
         }
     }
@@ -41,6 +43,15 @@ final class MetadataRepository {
     ) async throws -> PlexItemMediaContainer {
         let resolved = params ?? PlexMetadataParams()
         return try await network.request(path: "/library/metadata/\(ratingKey)", queryItems: resolved.queryItems)
+    }
+
+    /// The critics' reviews its metadata agent found for an item.
+    func getReviews(ratingKey: String) async throws -> [PlexReview] {
+        let response: PlexReviewMediaContainer = try await network.request(
+            path: "/library/metadata/\(ratingKey)",
+            queryItems: PlexMetadataParams(includeReviews: true).queryItems,
+        )
+        return response.reviews
     }
 
     /// The external ids of several items in one request, without their heavy elements.
