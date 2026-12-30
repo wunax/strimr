@@ -544,14 +544,17 @@ final class MediaDetailViewModel {
             return
         }
 
+        let load = appliedDetailLoad
         isLoadingFavoriteStatus = true
         defer { isLoadingFavoriteStatus = false }
 
         do {
-            isFavorite = try await services.favorites.isFavorite(media.mediaItem)
-            favoriteStatusByID[media.mediaItem.id] = isFavorite
+            let loadedStatus = try await services.favorites.isFavorite(media.mediaItem)
+            guard load == appliedDetailLoad else { return }
+            isFavorite = loadedStatus
+            favoriteStatusByID[media.mediaItem.id] = loadedStatus
         } catch {
-            guard !Task.isCancelled, !error.isCancellation else { return }
+            guard !Task.isCancelled, !error.isCancellation, load == appliedDetailLoad else { return }
             isFavorite = false
             ErrorReporter.capture(error)
         }
@@ -1257,7 +1260,7 @@ final class MediaDetailViewModel {
             dropSettledRatingOverrides(loaded: fetchedEpisodes)
             episodes = fetchedEpisodes
         } catch {
-            guard !Task.isCancelled, !error.isCancellation else { return }
+            guard !Task.isCancelled, !error.isCancellation, load == appliedDetailLoad else { return }
             ErrorReporter.capture(error)
             if selectedSeasonId == seasonId {
                 if preservingExistingContent, !episodes.isEmpty {
@@ -1290,7 +1293,7 @@ final class MediaDetailViewModel {
                 let eligibleEpisodes = regularEpisodes.isEmpty ? allEpisodes : regularEpisodes
                 fallbackPlaybackTarget = playbackFallback(from: eligibleEpisodes, sortBySeason: true)
             } catch {
-                guard !Task.isCancelled, !error.isCancellation else { return }
+                guard !Task.isCancelled, !error.isCancellation, load == appliedDetailLoad else { return }
                 ErrorReporter.capture(error)
                 if !preservingExistingContent {
                     fallbackPlaybackTarget = nil
