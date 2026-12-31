@@ -1,6 +1,6 @@
 import Foundation
 
-final class PlaybackRepository {
+final class PlaybackRepository: PlexPlaybackServer {
     private let network: PlexServerNetworkClient
     private weak var context: PlexAPIContext?
 
@@ -95,35 +95,42 @@ final class PlaybackRepository {
     }
 
     /// While Plex lists a deleted version of a title, it streams the others only to a session with a playback decision.
-    func requestDirectPlayDecision(
-        ratingKey: String,
-        mediaIndex: Int,
-        partIndex: Int,
-        playbackSessionIdentifier: String,
-    ) async throws {
-        try await network.send(
-            path: "/video/:/transcode/universal/decision",
-            queryItems: [
-                URLQueryItem(name: "hasMDE", value: "1"),
-                URLQueryItem(name: "path", value: "/library/metadata/\(ratingKey)"),
-                URLQueryItem(name: "mediaIndex", value: String(mediaIndex)),
-                URLQueryItem(name: "partIndex", value: String(partIndex)),
-                URLQueryItem(name: "protocol", value: "http"),
-                URLQueryItem(name: "directPlay", value: "1"),
-                URLQueryItem(name: "directStream", value: "1"),
-                URLQueryItem(name: "directStreamAudio", value: "1"),
-                URLQueryItem(name: "subtitles", value: "auto"),
-                URLQueryItem(name: "location", value: "lan"),
-                URLQueryItem(name: "session", value: playbackSessionIdentifier),
-                Self.sessionQueryItem(playbackSessionIdentifier),
-                URLQueryItem(name: "X-Plex-Client-Profile-Name", value: "Generic"),
-                URLQueryItem(
-                    name: "X-Plex-Client-Profile-Extra",
-                    value: "add-direct-play-profile(type=videoProfile&container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)",
-                ),
-            ],
-            headers: ["Accept": "application/json"],
-        )
+    func decideDirectPlay(of target: PlexPlaybackTarget, sessionIdentifier: String) async throws {
+        let query = Self.decisionQuery(
+            for: target,
+            sessionIdentifier: sessionIdentifier,
+            streamIdentifier: sessionIdentifier,
+            profile: "add-direct-play-profile(type=videoProfile&container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)",
+        ) + [
+            URLQueryItem(name: "protocol", value: "http"),
+            URLQueryItem(name: "directPlay", value: "1"),
+            URLQueryItem(name: "directStream", value: "1"),
+            URLQueryItem(name: "subtitles", value: "auto"),
+        ]
+        try await network.send(path: Self.decisionPath, queryItems: query)
+    }
+
+    private static let decisionPath = "/video/:/transcode/universal/decision"
+
+    /// What every decision asks for, whether the file is played as it is or converted.
+    private static func decisionQuery(
+        for target: PlexPlaybackTarget,
+        sessionIdentifier: String,
+        streamIdentifier: String,
+        profile: String,
+    ) -> [URLQueryItem] {
+        [
+            URLQueryItem(name: "hasMDE", value: "1"),
+            URLQueryItem(name: "path", value: "/library/metadata/\(target.ratingKey)"),
+            URLQueryItem(name: "mediaIndex", value: String(target.mediaIndex)),
+            URLQueryItem(name: "partIndex", value: String(target.partIndex)),
+            URLQueryItem(name: "directStreamAudio", value: "1"),
+            URLQueryItem(name: "location", value: "lan"),
+            URLQueryItem(name: "session", value: streamIdentifier),
+            sessionQueryItem(sessionIdentifier),
+            URLQueryItem(name: "X-Plex-Client-Profile-Name", value: "Generic"),
+            URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: profile),
+        ]
     }
 
     static func sessionQueryItem(_ identifier: String) -> URLQueryItem {
@@ -131,50 +138,39 @@ final class PlaybackRepository {
     }
 
     func transcodeURL(
-        ratingKey: String,
-        mediaIndex: Int,
-        partIndex: Int,
+        for target: PlexPlaybackTarget,
         quality: TranscodeQualityPreset,
-        playbackSessionIdentifier: String,
-        transcodeSessionIdentifier: String,
+        sessionIdentifier: String,
+        transcodeIdentifier: String,
         audioStreamID: Int?,
         burnsSubtitles: Bool,
     ) async throws -> URL? {
         guard !quality.isOriginal else { return nil }
+        let headers = ["Accept-Language": "en", "Accept": "application/json"]
         var query = transcodeQuery(
-            ratingKey: ratingKey,
-            mediaIndex: mediaIndex,
-            partIndex: partIndex,
+            for: target,
             quality: quality,
-            playbackSessionIdentifier: playbackSessionIdentifier,
-            transcodeSessionIdentifier: transcodeSessionIdentifier,
+            sessionIdentifier: sessionIdentifier,
+            transcodeIdentifier: transcodeIdentifier,
             audioStreamID: audioStreamID,
             burnsSubtitles: burnsSubtitles,
             usesTransportStreamFallback: false,
         )
         var decision: PlexTranscodeDecisionResponse = try await network.request(
-            path: "/video/:/transcode/universal/decision",
-            queryItems: query,
-            headers: ["Accept-Language": "en", "Accept": "application/json"],
+            path: Self.decisionPath, queryItems: query, headers: headers,
         )
         guard decision.mediaContainer.allowsTranscode else { return nil }
         if decision.mediaContainer.selectedContainer?.lowercased() != "mp4" {
             query = transcodeQuery(
-                ratingKey: ratingKey,
-                mediaIndex: mediaIndex,
-                partIndex: partIndex,
+                for: target,
                 quality: quality,
-                playbackSessionIdentifier: playbackSessionIdentifier,
-                transcodeSessionIdentifier: transcodeSessionIdentifier,
+                sessionIdentifier: sessionIdentifier,
+                transcodeIdentifier: transcodeIdentifier,
                 audioStreamID: audioStreamID,
                 burnsSubtitles: burnsSubtitles,
                 usesTransportStreamFallback: true,
             )
-            decision = try await network.request(
-                path: "/video/:/transcode/universal/decision",
-                queryItems: query,
-                headers: ["Accept-Language": "en", "Accept": "application/json"],
-            )
+            decision = try await network.request(path: Self.decisionPath, queryItems: query, headers: headers)
             guard decision.mediaContainer.allowsTranscode,
                   decision.mediaContainer.selectedContainer?.lowercased() == "mpegts"
             else { return nil }
@@ -211,12 +207,10 @@ final class PlaybackRepository {
     }
 
     private func transcodeQuery(
-        ratingKey: String,
-        mediaIndex: Int,
-        partIndex: Int,
+        for target: PlexPlaybackTarget,
         quality: TranscodeQualityPreset,
-        playbackSessionIdentifier: String,
-        transcodeSessionIdentifier: String,
+        sessionIdentifier: String,
+        transcodeIdentifier: String,
         audioStreamID: Int?,
         burnsSubtitles: Bool,
         usesTransportStreamFallback: Bool,
@@ -233,31 +227,26 @@ final class PlaybackRepository {
             videoTarget,
             "add-transcode-target(type=subtitleProfile&context=streaming&protocol=hls&container=webvtt&subtitleCodec=webvtt)",
         ].joined(separator: "+")
-        var values = [
-            URLQueryItem(name: "hasMDE", value: "1"),
-            URLQueryItem(name: "path", value: "/library/metadata/\(ratingKey)"),
-            URLQueryItem(name: "mediaIndex", value: String(mediaIndex)),
-            URLQueryItem(name: "partIndex", value: String(partIndex)),
+        var values = Self.decisionQuery(
+            for: target,
+            sessionIdentifier: sessionIdentifier,
+            streamIdentifier: transcodeIdentifier,
+            profile: profile,
+        ) + [
             URLQueryItem(name: "protocol", value: "hls"),
             URLQueryItem(name: "fastSeek", value: "1"),
             URLQueryItem(name: "directPlay", value: "0"),
             URLQueryItem(name: "directStream", value: "0"),
-            URLQueryItem(name: "directStreamAudio", value: "1"),
             URLQueryItem(name: "maxVideoBitrate", value: String(bitrate)),
             URLQueryItem(name: "videoResolution", value: quality.plexVideoResolution),
             URLQueryItem(name: "videoQuality", value: quality.plexVideoQuality.map(String.init)),
             URLQueryItem(name: "subtitleSize", value: "100"),
             URLQueryItem(name: "audioBoost", value: "100"),
-            URLQueryItem(name: "location", value: "lan"),
             URLQueryItem(name: "autoAdjustQuality", value: "0"),
             URLQueryItem(name: "mediaBufferSize", value: "102400"),
-            URLQueryItem(name: "session", value: transcodeSessionIdentifier),
             URLQueryItem(name: "subtitles", value: burnsSubtitles ? "burn" : "none"),
-            URLQueryItem(name: "X-Plex-Session-Identifier", value: playbackSessionIdentifier),
-            URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: profile),
             URLQueryItem(name: "X-Plex-Incomplete-Segments", value: "1"),
             URLQueryItem(name: "X-Plex-Features", value: "external-media,indirect-media"),
-            URLQueryItem(name: "X-Plex-Client-Profile-Name", value: "Generic"),
         ]
         if let audioStreamID {
             values.append(URLQueryItem(name: "audioStreamID", value: String(audioStreamID)))
