@@ -91,7 +91,9 @@ final class PlexPlaybackSession {
         if state == .stopped {
             hasEnded = true
         } else {
+            let hadEnded = hasEnded
             await renewDecisionIfNeeded()
+            guard hasEnded == hadEnded else { return }
         }
         _ = try await server.updateTimeline(
             ratingKey: ratingKey,
@@ -158,9 +160,9 @@ final class PlexPlaybackSession {
     private func renewDecisionIfNeeded() async {
         guard let target = decidedTarget, now().timeIntervalSince(lastContactAt) > Self.decisionLifetime else { return }
         do {
-            try await decide(target)
+            try await server.decideDirectPlay(of: target, sessionIdentifier: id)
+            lastContactAt = now()
         } catch {
-            decidedTarget = target
             guard !Task.isCancelled, !error.isCancellation else { return }
             ErrorReporter.capture(error)
         }

@@ -89,6 +89,35 @@ struct PlexPlaybackSessionTests {
         ])
     }
 
+    @Test func `sends no late report when playback stops during a renewal`() async throws {
+        let session = makeSession()
+        _ = try await open(session, quality: .original)
+        clock.date += 600
+        server.duringNextDecision = {
+            try await session.report(.stopped, position: 10, duration: 100, playQueueItemID: nil)
+        }
+
+        try await session.report(.playing, position: 10, duration: 100, playQueueItemID: nil)
+
+        #expect(server.reports.map(\.state) == [.stopped])
+    }
+
+    @Test func `keeps the new version when it opens during a renewal`() async throws {
+        let session = makeSession()
+        let other = PlexPlaybackTarget(ratingKey: "101", mediaIndex: 0, partIndex: 0)
+        _ = try await open(session, quality: .original)
+        clock.date += 600
+        server.duringNextDecision = {
+            _ = try await open(session, quality: .original, target: other)
+        }
+        try await session.report(.playing, position: 10, duration: 100, playQueueItemID: nil)
+
+        clock.date += 600
+        try await session.report(.playing, position: 20, duration: 100, playQueueItemID: nil)
+
+        #expect(server.decisions.last?.target == other)
+    }
+
     private func makeSession() -> PlexPlaybackSession {
         PlexPlaybackSession(ratingKey: "101", server: server, now: { [clock] in clock.date })
     }
@@ -97,9 +126,10 @@ struct PlexPlaybackSessionTests {
         _ session: PlexPlaybackSession,
         quality: TranscodeQualityPreset,
         fileSatisfiesQuality: Bool = false,
+        target: PlexPlaybackTarget? = nil,
     ) async throws -> PlexPlaybackSession.Stream {
         try await session.open(
-            target,
+            target ?? self.target,
             fileURL: fileURL,
             quality: quality,
             fileSatisfiesQuality: fileSatisfiesQuality,
@@ -128,6 +158,7 @@ private final class FakePlaybackServer: PlexPlaybackServer {
     }
 
     var failsDecisions = false
+    var duringNextDecision: (() async throws -> Void)?
     var transcodeURL: URL?
     private(set) var decisions: [Decision] = []
     private(set) var transcodeCount = 0
@@ -138,6 +169,10 @@ private final class FakePlaybackServer: PlexPlaybackServer {
             throw PlexAPIError.requestFailed(statusCode: 500)
         }
         decisions.append(Decision(target: target, sessionIdentifier: sessionIdentifier))
+        if let action = duringNextDecision {
+            duringNextDecision = nil
+            try await action()
+        }
     }
 
     func transcodeURL(
