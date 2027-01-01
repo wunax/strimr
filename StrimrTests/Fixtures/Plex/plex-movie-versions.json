@@ -1,6 +1,6 @@
 {
   "MediaContainer": {
-    "size": 2,
+    "size": 3,
     "Metadata": [
       {
         "ratingKey": "101",
@@ -69,6 +69,44 @@
                 "file": "/media/movies/Missing Movie (2020).mkv",
                 "exists": false,
                 "accessible": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ratingKey": "103",
+        "key": "/library/metadata/103",
+        "guid": "plex://movie/5d7768000000000000000003",
+        "type": "movie",
+        "title": "Replaced Movie",
+        "Media": [
+          {
+            "id": 204,
+            "container": "mkv",
+            "videoResolution": "720",
+            "deletedAt": 1700000004,
+            "Part": [
+              {
+                "id": 304,
+                "key": "/library/parts/304/1700000003/file.mkv",
+                "file": "/media/movies/Replaced Movie (2019) - 720p.mkv",
+                "exists": false,
+                "accessible": false
+              }
+            ]
+          },
+          {
+            "id": 205,
+            "container": "mkv",
+            "videoResolution": "1080",
+            "Part": [
+              {
+                "id": 305,
+                "key": "/library/parts/305/1700000005/file.mkv",
+                "file": "/media/movies/Replaced Movie (2019) - 1080p.mkv",
+                "exists": true,
+                "accessible": true
               }
             ]
           }

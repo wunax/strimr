@@ -26,6 +26,21 @@ struct PlexExternalPlaybackTests {
         #expect(try externalURL(itemIndex: 1, version: .automatic) == nil)
     }
 
+    @Test func `requests the file as a download while a deleted version is still listed`() throws {
+        let url = try externalURL(itemIndex: 2, version: .automatic)
+
+        #expect(url?.path() == "/library/parts/305/1700000005/file.mkv")
+        #expect(url?.query()?.contains("download=1") == true)
+        #expect(url?.query()?.contains("X-Plex-Token=test-token") == true)
+    }
+
+    @Test func `shows the resolution of the version that is left`() throws {
+        let container = try Fixtures.decode(PlexItemMediaContainer.self, from: "plex-movie-versions")
+        let item = try #require(container.mediaContainer.metadata?[2])
+
+        #expect(MediaItem(plexItem: item).videoResolution == "1080")
+    }
+
     @Test func `sends the SRT sidecars only, server selection first`() throws {
         let container = try Fixtures.decode(PlexItemMediaContainer.self, from: "plex-movie-versions")
         let item = try #require(container.mediaContainer.metadata?.first)
