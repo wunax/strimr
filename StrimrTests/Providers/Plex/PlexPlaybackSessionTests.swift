@@ -21,6 +21,19 @@ struct PlexPlaybackSessionTests {
         #expect(stream.fallbackMessage == nil)
     }
 
+    @Test func `opens the plain file without asking when no decision is needed`() async throws {
+        let session = makeSession()
+
+        let stream = try await open(session, quality: .original, needsDecision: false)
+        clock.date += 600
+        try await session.report(.playing, position: 10, duration: 100, playQueueItemID: nil)
+
+        #expect(stream.url == fileURL)
+        #expect(stream.method == .directPlay)
+        #expect(server.decisions.isEmpty)
+        #expect(server.reports.count == 1)
+    }
+
     @Test func `plays the plain file when the decision fails`() async throws {
         server.failsDecisions = true
 
@@ -75,6 +88,24 @@ struct PlexPlaybackSessionTests {
         #expect(server.decisions.last == .init(target: target, sessionIdentifier: session.id))
     }
 
+    @Test func `asks again at the next report after a failed renewal`() async throws {
+        let session = makeSession()
+        _ = try await open(session, quality: .original)
+        clock.date += 600
+        server.failsDecisions = true
+        try await session.report(.playing, position: 10, duration: 100, playQueueItemID: nil)
+        #expect(server.reports.count == 1)
+
+        server.failsDecisions = false
+        clock.date += 10
+        try await session.report(.playing, position: 20, duration: 100, playQueueItemID: nil)
+        clock.date += 10
+        try await session.report(.playing, position: 30, duration: 100, playQueueItemID: nil)
+
+        #expect(server.decisions.count == 2)
+        #expect(server.reports.count == 3)
+    }
+
     @Test func `ends with the stopped report and asks for nothing more`() async throws {
         let session = makeSession()
         _ = try await open(session, quality: .original)
@@ -125,12 +156,14 @@ struct PlexPlaybackSessionTests {
     private func open(
         _ session: PlexPlaybackSession,
         quality: TranscodeQualityPreset,
+        needsDecision: Bool = true,
         fileSatisfiesQuality: Bool = false,
         target: PlexPlaybackTarget? = nil,
     ) async throws -> PlexPlaybackSession.Stream {
         try await session.open(
             target ?? self.target,
             fileURL: fileURL,
+            needsDecision: needsDecision,
             quality: quality,
             fileSatisfiesQuality: fileSatisfiesQuality,
             audioStreamID: nil,

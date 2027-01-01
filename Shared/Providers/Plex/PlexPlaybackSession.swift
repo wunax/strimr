@@ -51,6 +51,7 @@ final class PlexPlaybackSession {
     private let now: () -> Date
     private var decidedTarget: PlexPlaybackTarget?
     private var lastContactAt = Date.distantPast
+    private var hasCapturedRenewalFailure = false
 
     init(ratingKey: String, server: any PlexPlaybackServer, now: @escaping () -> Date = Date.init) {
         self.ratingKey = ratingKey
@@ -58,9 +59,11 @@ final class PlexPlaybackSession {
         self.now = now
     }
 
+    /// Without `needsDecision` the file opens right away: only some titles need one, and it costs a request.
     func open(
         _ target: PlexPlaybackTarget,
         fileURL: URL,
+        needsDecision: Bool,
         quality: TranscodeQualityPreset,
         fileSatisfiesQuality: Bool,
         audioStreamID: Int?,
@@ -74,7 +77,7 @@ final class PlexPlaybackSession {
             return stream
         }
         return try await Stream(
-            url: directPlayURL(for: target, fileURL: fileURL),
+            url: directPlayURL(for: target, fileURL: fileURL, needsDecision: needsDecision),
             method: .directPlay,
             transcodeIdentifier: nil,
             effectiveQuality: needsTranscode ? .original : quality,
@@ -88,11 +91,12 @@ final class PlexPlaybackSession {
         duration: TimeInterval?,
         playQueueItemID: Int?,
     ) async throws {
+        var isDecisionCurrent = true
         if state == .stopped {
             hasEnded = true
         } else {
             let hadEnded = hasEnded
-            await renewDecisionIfNeeded()
+            isDecisionCurrent = await renewDecisionIfNeeded()
             guard hasEnded == hadEnded else { return }
         }
         _ = try await server.updateTimeline(
@@ -104,7 +108,10 @@ final class PlexPlaybackSession {
             playQueueItemID: playQueueItemID,
             includesKey: false,
         )
-        lastContactAt = now()
+        // After a failed renewal the gap stays, so the next report asks again.
+        if isDecisionCurrent {
+            lastContactAt = now()
+        }
     }
 
     private func transcode(
@@ -139,7 +146,15 @@ final class PlexPlaybackSession {
 
     /// Without a decision the plain file address still works for most titles, so a failed request doesn't stop
     /// playback.
-    private func directPlayURL(for target: PlexPlaybackTarget, fileURL: URL) async throws -> URL {
+    private func directPlayURL(
+        for target: PlexPlaybackTarget,
+        fileURL: URL,
+        needsDecision: Bool,
+    ) async throws -> URL {
+        guard needsDecision else {
+            decidedTarget = nil
+            return fileURL
+        }
         do {
             try await decide(target)
             return fileURL.appending(queryItems: [PlaybackRepository.sessionQueryItem(id)])
@@ -157,14 +172,23 @@ final class PlexPlaybackSession {
         lastContactAt = now()
     }
 
-    private func renewDecisionIfNeeded() async {
-        guard let target = decidedTarget, now().timeIntervalSince(lastContactAt) > Self.decisionLifetime else { return }
+    /// False when the decision may have expired and could not be renewed.
+    private func renewDecisionIfNeeded() async -> Bool {
+        guard let target = decidedTarget, now().timeIntervalSince(lastContactAt) > Self.decisionLifetime else {
+            return true
+        }
         do {
             try await server.decideDirectPlay(of: target, sessionIdentifier: id)
             lastContactAt = now()
+            hasCapturedRenewalFailure = false
+            return true
         } catch {
-            guard !Task.isCancelled, !error.isCancellation else { return }
-            ErrorReporter.capture(error)
+            guard !Task.isCancelled, !error.isCancellation else { return false }
+            if !hasCapturedRenewalFailure {
+                hasCapturedRenewalFailure = true
+                ErrorReporter.capture(error)
+            }
+            return false
         }
     }
 }
