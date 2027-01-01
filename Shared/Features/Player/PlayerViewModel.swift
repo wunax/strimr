@@ -264,6 +264,7 @@ final class PlayerViewModel {
     @ObservationIgnored private var trackerSession: TrackerPlaybackSession?
     @ObservationIgnored private var lastTimelineSentAt: Date?
     @ObservationIgnored private var lastTimelineState: TimelineState?
+    @ObservationIgnored private var pausedReports: Task<Void, Never>?
     @ObservationIgnored private let ratingKey: String
     @ObservationIgnored private let mediaServices: MediaServices?
     @ObservationIgnored private var mediaQueue: PlaybackQueue?
@@ -998,6 +999,7 @@ final class PlayerViewModel {
 
     func handleStop() {
         hasStopped = true
+        pausedReports?.cancel()
         trackerSession?.stopped(position: position, duration: duration ?? media?.duration)
         #if !os(tvOS)
             if let progressRecorder {
@@ -1352,6 +1354,7 @@ final class PlayerViewModel {
 
         lastTimelineSentAt = now
         lastTimelineState = state
+        pausedReports?.cancel()
 
         #if !os(tvOS)
             if let progressRecorder {
@@ -1380,6 +1383,19 @@ final class PlayerViewModel {
         }
 
         Task { await sendTimeline(state: state) }
+        if state == .paused {
+            repeatPausedReport()
+        }
+    }
+
+    /// The position doesn't change during a pause, but servers drop a session that stops reporting.
+    private func repeatPausedReport() {
+        pausedReports = Task { [weak self] in
+            while await (try? Task.sleep(for: .seconds(30))) != nil {
+                guard let self, !hasStopped else { return }
+                await sendTimeline(state: .paused)
+            }
+        }
     }
 
     /// Buffering is neither a pause nor a resume for a tracker.
