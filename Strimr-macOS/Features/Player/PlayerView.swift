@@ -1757,6 +1757,7 @@ struct PlayerView: View {
     }
 
     private func startPlayback(using nextViewModel: PlayerViewModel) async {
+        viewModel.stopBeforeReplacement()
         playerController.stop()
         loadedURL = nil
         audioTracks = []

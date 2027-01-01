@@ -272,6 +272,7 @@ final class PlayerViewModel {
     @ObservationIgnored private var pendingPartTarget: TimeInterval?
     @ObservationIgnored private var isOpeningPart = false
     @ObservationIgnored private var hasStopped = false
+    @ObservationIgnored private var hasReportedEnd = false
     @ObservationIgnored private var didReportPlaybackStarted = false
     @ObservationIgnored private let shouldResumeFromOffsetFlag: Bool
     /// A choice made in the player replaces the link's for the rest of the playback.
@@ -997,8 +998,15 @@ final class PlayerViewModel {
         self.bufferedAhead = bufferedAhead
     }
 
+    /// Ends this playback before another item takes over the player, unless it already finished.
+    func stopBeforeReplacement() {
+        guard !hasReportedEnd else { return }
+        handleStop()
+    }
+
     func handleStop() {
         hasStopped = true
+        hasReportedEnd = true
         pausedReports?.cancel()
         trackerSession?.stopped(position: position, duration: duration ?? media?.duration)
         #if !os(tvOS)
@@ -1063,6 +1071,7 @@ final class PlayerViewModel {
     }
 
     func markPlaybackFinished() async {
+        hasReportedEnd = true
         trackerSession?.finished()
         #if !os(tvOS)
             if let progressRecorder {
@@ -1354,6 +1363,8 @@ final class PlayerViewModel {
 
         lastTimelineSentAt = now
         lastTimelineState = state
+        // A finished title can be watched again from the open player.
+        hasReportedEnd = hasStopped
         pausedReports?.cancel()
 
         #if !os(tvOS)

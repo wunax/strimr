@@ -928,6 +928,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
                 ratingKey: item.ratingKey, mediaIndex: selected.mediaIndex, partIndex: selected.partIndex,
             ),
             fileURL: directURL,
+            needsDecision: Self.listsDeletedVersion(plexMedia),
             quality: quality,
             fileSatisfiesQuality: selectedMedia.satisfies(quality: quality),
             audioStreamID: selectedAudioStreamID,
@@ -1132,7 +1133,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
     /// While Plex lists a deleted version, it streams the others only to a playing session, which downloads and
     /// external players don't have.
     static func sessionlessPath(of part: PlexPart, in plexMedia: [PlexMedia]) -> String {
-        plexMedia.contains { $0.deletedAt != nil } ? "\(part.key)?download=1" : part.key
+        listsDeletedVersion(plexMedia) ? "\(part.key)?download=1" : part.key
+    }
+
+    private static func listsDeletedVersion(_ plexMedia: [PlexMedia]) -> Bool {
+        plexMedia.contains { $0.deletedAt != nil }
     }
 
     /// Plex gives sidecar streams no `index`, so they are tied to the player by their stream id.
