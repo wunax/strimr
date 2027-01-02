@@ -79,6 +79,7 @@ final class PlexServerNetworkClient {
         body: Data? = nil,
         encodesPlusSign: Bool = false,
         percentEncodedQuery: String? = nil,
+        recoversFromUnauthorized: Bool = true,
     ) async throws {
         let result = try await data(
             path: path,
@@ -88,6 +89,7 @@ final class PlexServerNetworkClient {
             body: body,
             encodesPlusSign: encodesPlusSign,
             percentEncodedQuery: percentEncodedQuery,
+            recoversFromUnauthorized: recoversFromUnauthorized,
         )
         let response = result.response
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -171,6 +173,7 @@ final class PlexServerNetworkClient {
         body: Data? = nil,
         encodesPlusSign: Bool = false,
         percentEncodedQuery: String? = nil,
+        recoversFromUnauthorized: Bool = true,
     ) async throws -> (data: Data, response: URLResponse) {
         let context = try requireContext()
         let snapshot = try context.serverAccessSnapshot()
@@ -185,7 +188,8 @@ final class PlexServerNetworkClient {
             percentEncodedQuery: percentEncodedQuery,
         )
         let result = try await session.data(for: request)
-        guard (result.1 as? HTTPURLResponse)?.statusCode == 401 else {
+        // Some endpoints answer 401 for a reason other than an expired credential, which recovery would hide.
+        guard recoversFromUnauthorized, (result.1 as? HTTPURLResponse)?.statusCode == 401 else {
             return result
         }
 
