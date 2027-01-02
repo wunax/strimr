@@ -76,6 +76,23 @@ final class PlexCloudNetworkClient {
         }
     }
 
+    /// The answer whatever its status, for an API that explains a refusal in the body.
+    func response(
+        path: String,
+        method: String,
+        headers: [String: String],
+        body: Data?,
+        timeout: TimeInterval,
+    ) async throws -> (data: Data, statusCode: Int) {
+        var request = try buildRequest(path: path, method: method, queryItems: nil, headers: headers, body: body)
+        request.timeoutInterval = timeout
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw PlexAPIError.requestFailed(statusCode: -1)
+        }
+        return (data, httpResponse.statusCode)
+    }
+
     private func buildRequest(
         path: String,
         method: String,

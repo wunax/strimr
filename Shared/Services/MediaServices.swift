@@ -60,6 +60,7 @@ final class MediaServices {
     let detail: any MediaDetailService
     let favorites: any MediaFavoritesService
     let ratings: any MediaRatingService
+    let reviews: any MediaReviewService
     let playlists: any MediaPlaylistService
     let playback: any MediaPlaybackService
     let liveTV: any MediaLiveTVService
@@ -194,6 +195,7 @@ final class MediaServices {
         downloads: any MediaDownloadService,
         authorization: any MediaAuthorizationService,
         ratings: (any MediaRatingService)? = nil,
+        reviews: (any MediaReviewService)? = nil,
         management: (any MediaManagementService)? = nil,
         trackSelectionCoordinator: TrackSelectionCoordinator? = nil,
         trackSelectionAccountIdentifier: String? = nil,
@@ -210,6 +212,7 @@ final class MediaServices {
         self.detail = detail
         self.favorites = favorites
         self.ratings = ratings ?? UnsupportedMediaRatingService()
+        self.reviews = reviews ?? UnsupportedMediaReviewService()
         self.playlists = playlists
         self.playback = playback
         self.liveTV = liveTV

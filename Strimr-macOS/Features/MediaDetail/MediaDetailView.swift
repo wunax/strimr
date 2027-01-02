@@ -21,6 +21,7 @@ struct MediaDetailView: View {
     @State private var isDownloadMenuHovered = false
     @State private var mediaToAddToPlaylist: MediaItem?
     @State private var manageController = MediaManageController()
+    @State private var reviews: MediaReviewsViewModel?
     let onSelectMedia: (MediaItem) -> Void
     let onSelectParentSeries: (PlayableMediaItem) -> Void
     let onSelectPerson: (Person) -> Void
@@ -60,6 +61,7 @@ struct MediaDetailView: View {
                         viewModel: viewModel,
                         onSelectPerson: onSelectPerson,
                     )
+                    ReviewsSection(reviews: reviews, media: viewModel.reviewedMedia)
                     ExtrasSection(viewModel: viewModel) { extra in
                         onPlay(extra.id, .clip, false, true)
                     }
@@ -77,6 +79,7 @@ struct MediaDetailView: View {
         }
         .navigationTitle(viewModel.detailPrimaryLabel(spoilerProtection: settingsManager.interface.spoilerProtection))
         .task { await viewModel.loadDetailsIfNeeded() }
+        .loadsReviews(of: viewModel.reviewedMedia, into: $reviews)
         .onChange(of: mediaServices.changeRevision) { seenRevision, _ in
             guard !viewModel.wasDeleted else {
                 dismiss()

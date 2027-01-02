@@ -622,6 +622,7 @@
                 downloads: service,
                 authorization: service,
                 ratings: DemoRatingService(),
+                reviews: DemoReviewService(),
             )
         }
     }

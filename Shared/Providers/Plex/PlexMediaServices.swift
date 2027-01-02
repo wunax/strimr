@@ -1817,6 +1817,7 @@ enum PlexMediaServicesFactory {
             downloads: parental?.downloads ?? adapter,
             authorization: parental?.authorization ?? adapter,
             ratings: PlexRatingService(context: context),
+            reviews: parental == nil ? PlexReviewService(context: context) : nil,
             management: parental == nil ? PlexManagementService(context: context) : nil,
             trackSelectionCoordinator: trackSelectionCoordinator,
             trackSelectionAccountIdentifier: userID,

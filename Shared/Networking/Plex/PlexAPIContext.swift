@@ -49,13 +49,14 @@ final class PlexAPIContext {
     @ObservationIgnored private var recoveryHandler: ((Bool) async throws -> Void)?
 
     @ObservationIgnored let session: URLSession
-    @ObservationIgnored private let keychain = Keychain(service: Bundle.main.bundleIdentifier!)
+    @ObservationIgnored private let keychain: any SecureStore
     @ObservationIgnored private let clientIdKey = "strimr.plex.clientId"
     @ObservationIgnored private let connectionKeyPrefix = "strimr.plex.connection"
     @ObservationIgnored private let customConnectionKeyPrefix = "strimr.plex.customConnection"
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = .shared, secureStore: (any SecureStore)? = nil) {
         self.session = session
+        keychain = secureStore ?? Keychain(service: Bundle.main.bundleIdentifier!)
         bootstrapTask = Task { [weak self] in
             await self?.bootstrap()
         }

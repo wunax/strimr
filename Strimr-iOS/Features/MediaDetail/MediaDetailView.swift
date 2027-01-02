@@ -10,6 +10,7 @@ struct MediaDetailView: View {
     @State private var isSummaryExpanded = false
     @State private var isShowingSubtitleSearch = false
     @State private var containerSize: CGSize = .zero
+    @State private var reviews: MediaReviewsViewModel?
     private let onPlay: (String, MediaKind) -> Void
     private let onPlayFromStart: (String, MediaKind) -> Void
     private let onShuffle: (String, MediaKind) -> Void
@@ -67,6 +68,8 @@ struct MediaDetailView: View {
                     onSelectPerson: onSelectPerson,
                 )
 
+                ReviewsSection(reviews: reviews, media: bindableViewModel.reviewedMedia)
+
                 ExtrasSection(viewModel: bindableViewModel) { extra in
                     onPlay(extra.id, .clip)
                 }
@@ -97,6 +100,7 @@ struct MediaDetailView: View {
         .task {
             await bindableViewModel.loadDetailsIfNeeded()
         }
+        .loadsReviews(of: bindableViewModel.reviewedMedia, into: $reviews)
         .onChange(of: mediaServices.changeRevision) { seenRevision, _ in
             guard !bindableViewModel.wasDeleted else {
                 dismiss()
