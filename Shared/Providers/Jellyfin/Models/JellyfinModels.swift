@@ -599,14 +599,21 @@ nonisolated struct JellyfinPerson: Decodable, Identifiable, Hashable, Sendable {
     let name: String
     let role: String?
     let type: String?
-    let primaryImageTag: String?
+    private let castImageTag: String?
+    private let imageTags: [String: String]?
+
+    /// Cast entries of an item carry `PrimaryImageTag`, while a person loaded as an item only has `ImageTags`.
+    var primaryImageTag: String? {
+        castImageTag ?? imageTags?["Primary"]
+    }
 
     private enum CodingKeys: String, CodingKey {
         case id = "Id"
         case name = "Name"
         case role = "Role"
         case type = "Type"
-        case primaryImageTag = "PrimaryImageTag"
+        case castImageTag = "PrimaryImageTag"
+        case imageTags = "ImageTags"
     }
 }
 
