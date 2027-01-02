@@ -236,7 +236,7 @@ private struct MediaHeroDetailsView: View {
 }
 
 /// A summary that becomes focusable once it no longer fits its lines, with a "More" hint opening it in full.
-private struct ExpandableHeroSummary: View {
+struct ExpandableHeroSummary: View {
     let summary: String
     let lineLimit: Int
     let onExpand: () -> Void

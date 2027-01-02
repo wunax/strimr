@@ -176,6 +176,34 @@ final class CachedDetailService: MediaDetailService {
         )
     }
 
+    /// Details from plex.tv, kept under the plex.tv ID so a rematched person never gets the biography of the previous
+    /// one. Not read through `policy`: how plex.tv answers says nothing about this server.
+    func personDetails(for person: Person) async throws -> PersonDetails? {
+        // Without that ID nothing is asked: what the server itself knows is kept with the person.
+        guard let cloudID = person.cloudID else { return try await base.personDetails(for: person) }
+        let key = "personDetails:\(cloudID)"
+        let cached = { [store, owner] in
+            store.list(key: key, owner: owner)?.payload.flatMap { store.decode(PersonDetails.self, from: $0) }
+        }
+        if policy.isUnreachable, let details = cached() {
+            return details
+        }
+        do {
+            let details = try await base.personDetails(for: person)
+            // A cancelled request can end after a newer one, whose answer must stay.
+            try Task.checkCancellation()
+            if let details {
+                store.store(list: [], key: key, payload: store.encode(details), owner: owner)
+            } else {
+                store.removeList(key: key, owner: owner)
+            }
+            return details
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation, let details = cached() else { throw error }
+            return details
+        }
+    }
+
     /// Offline, a person page can only be opened when it was visited before.
     func canOpenPerson(id: String) -> Bool {
         !policy.isUnreachable || store.list(key: "person:\(id)", owner: owner) != nil

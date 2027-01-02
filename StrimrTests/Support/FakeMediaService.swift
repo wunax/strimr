@@ -179,6 +179,10 @@ class FakeMediaService: MediaHomeService, MediaLibraryService, MediaSearchServic
         throw NotStubbed(function: #function)
     }
 
+    func personDetails(for _: Person) async throws -> PersonDetails? {
+        throw NotStubbed(function: #function)
+    }
+
     func personMedia(id _: String) async throws -> [MediaDisplayItem] {
         throw NotStubbed(function: #function)
     }

@@ -697,6 +697,10 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
         return Person(jellyfinPerson: value)
     }
 
+    func personDetails(for person: Person) async throws -> PersonDetails? {
+        person.details
+    }
+
     func personMedia(id: String) async throws -> [MediaDisplayItem] {
         try await catalog.items(includeTypes: "Movie,Series,Episode", personID: id, limit: 100).items
             .compactMap { MediaDisplayItem(jellyfinItem: $0, server: server) }

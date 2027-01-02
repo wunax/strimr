@@ -538,6 +538,10 @@ final class ParentalDetailService: MediaDetailService {
         try await base.person(id: id)
     }
 
+    func personDetails(for person: Person) async throws -> PersonDetails? {
+        try await base.personDetails(for: person)
+    }
+
     func personMedia(id: String) async throws -> [MediaDisplayItem] {
         try await filter.allowed(base.personMedia(id: id))
     }

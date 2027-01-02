@@ -707,6 +707,14 @@ final class OfflineStore {
         perform { try self.cache.write { db in try record.save(db) } }
     }
 
+    func removeList(key: String, owner: MediaOwner) {
+        perform {
+            try self.cache.write { db in
+                _ = try ListSnapshotRecord.deleteOne(db, key: ["ownerID": owner.id, "key": key])
+            }
+        }
+    }
+
     func list(key: String, owner: MediaOwner) -> OfflineListSnapshot? {
         let record = perform {
             try self.cache.write { db -> ListSnapshotRecord? in

@@ -5,14 +5,15 @@
     #endif
 
     /// Opens the screen named by `-ScreenshotRoute` once the demo server is ready:
-    /// `home`, `library:<libraryID>`, `detail:<itemID>`, `player:<itemID>` (the catalog's player item when omitted),
-    /// `livetv` (with `-DemoLiveTVChannels <count>`).
+    /// `home`, `library:<libraryID>`, `detail:<itemID>`, `person:<itemID>` (the title's first cast member),
+    /// `player:<itemID>` (the catalog's player item when omitted), `livetv` (with `-DemoLiveTVChannels <count>`).
     @MainActor
     enum DemoRoute {
         private enum Destination {
             case home
             case library(Library)
             case media(MediaItem)
+            case person(Person)
             case player(PlaybackQueue, MediaServices)
             case liveTV
         }
@@ -29,6 +30,9 @@
             case let .media(media):
                 coordinator.tab = .home
                 coordinator.showMediaDetail(media)
+            case let .person(person):
+                coordinator.tab = .home
+                coordinator.showPersonDetail(person, server: DemoMode.server)
             case let .player(queue, services):
                 #if os(iOS)
                     AppDelegate.orientationLock = .landscapeRight
@@ -54,6 +58,9 @@
                 case let .media(media):
                     appModel.selection = .home
                     appModel.showMedia(media)
+                case let .person(person):
+                    appModel.selection = .home
+                    appModel.showPerson(person, server: DemoMode.server)
                 case let .player(queue, services):
                     appModel.showPlayer(for: queue, services: services, shouldResumeFromOffset: false, notice: nil)
                 case .liveTV:
@@ -103,6 +110,11 @@
                 case "detail":
                     guard let argument else { return nil }
                     return try await .media(services.detail.mediaItem(id: argument))
+                case "person":
+                    guard let argument else { return nil }
+                    let media = try await services.detail.mediaItem(id: argument)
+                    let cast = try await services.detail.details(for: media).cast
+                    return cast.lazy.compactMap(\.person).first.map(Destination.person)
                 case "player":
                     guard let itemID = argument ?? (try? DemoCatalog.load(server: DemoMode.server))?.player?.item
                     else { return nil }

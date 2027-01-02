@@ -56,4 +56,19 @@ struct JellyfinPersonTests {
             nil,
         ])
     }
+
+    @Test func `a person loaded as an item brings the biography`() async throws {
+        let stub = HTTPStub { request in
+            guard request.url?.path() == "/Items/person-1" else { return .status(404) }
+            return .json(#"{"Id": "person-1", "Name": "Jane Doe", "Overview": "Jane Doe is an actor."}"#)
+        }
+        let context = JellyfinAPIContext(session: stub.session)
+        context.configure(connection: connection, token: "token")
+        let service = adapter(context: context)
+
+        let person = try await service.person(id: "person-1")
+
+        #expect(person.name == "Jane Doe")
+        #expect(try await service.personDetails(for: person)?.biography == "Jane Doe is an actor.")
+    }
 }

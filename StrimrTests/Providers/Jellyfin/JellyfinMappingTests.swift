@@ -39,6 +39,45 @@ struct JellyfinMappingTests {
         #expect(media.lastViewedAt == ISO8601DateFormatter().date(from: "2026-03-14T20:15:30Z"))
     }
 
+    /// Midnight of the same birth date on servers at UTC+13, UTC+1, UTC and UTC-10.
+    @Test(arguments: [
+        "1969-01-17T11:00:00.0000000Z",
+        "1969-01-17T23:00:00.0000000Z",
+        "1969-01-18T00:00:00.0000000Z",
+        "1969-01-18T10:00:00.0000000Z",
+    ])
+    func `maps a person's item`(premiereDate: String) throws {
+        let json = """
+        {
+          "Id": "person-1",
+          "Name": "Jane Doe",
+          "Type": "Person",
+          "ImageTags": { "Primary": "photo-tag" },
+          "Overview": "Jane Doe is an actor.",
+          "PremiereDate": "\(premiereDate)",
+          "EndDate": "2022-11-10T00:00:00.0000000Z",
+          "ProductionLocations": ["Example Town"]
+        }
+        """
+        let person = try Person(jellyfinPerson: JSONDecoder().decode(JellyfinPerson.self, from: Data(json.utf8)))
+
+        #expect(person.thumbPath == "jellyfin-artwork://person-1/Primary?tag=photo-tag")
+        #expect(person.details == PersonDetails(
+            biography: "Jane Doe is an actor.",
+            birthDate: CalendarDay(year: 1969, month: 1, day: 18),
+            deathDate: CalendarDay(year: 2022, month: 11, day: 10),
+            birthPlace: "Example Town",
+        ))
+    }
+
+    @Test func `maps a cast entry without details`() throws {
+        let json = #"{"Id": "person-1", "Name": "Jane Doe", "Role": "Self", "PrimaryImageTag": "photo-tag"}"#
+        let person = try Person(jellyfinPerson: JSONDecoder().decode(JellyfinPerson.self, from: Data(json.utf8)))
+
+        #expect(person.thumbPath == "jellyfin-artwork://person-1/Primary?tag=photo-tag")
+        #expect(person.details == nil)
+    }
+
     @Test func `an unrated item has no user rating`() throws {
         let item = try Fixtures.decode(JellyfinItem.self, from: "jellyfin-episode")
 

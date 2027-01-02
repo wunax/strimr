@@ -93,6 +93,12 @@ final class DiscoverWatchlistRepository {
         ]).metadata.first
     }
 
+    /// The person behind the `tagKey` of a server's person; nil when Discover does not know them.
+    func getPerson(id: String) async throws -> PlexDiscoverPerson? {
+        let response: PlexDiscoverPersonResponse = try await network.request(path: "/library/people/\(id)")
+        return response.person
+    }
+
     private func container(path: String, queryItems: [URLQueryItem]?) async throws -> PlexDiscoverContainer {
         let response: PlexDiscoverContainerResponse = try await network.request(path: path, queryItems: queryItems)
         return response.mediaContainer
