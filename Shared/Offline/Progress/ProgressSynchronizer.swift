@@ -21,12 +21,20 @@ final class ProgressSynchronizer {
         let pending = store.pendingJournal(owner: owner)
         guard !pending.isEmpty else { return true }
         var allSynced = true
+        var syncedItemIDs: Set<String> = []
         for (itemID, entries) in Dictionary(grouping: pending, by: \.itemID) {
             guard !Task.isCancelled else { return false }
             let synced = await synchronize(itemID: itemID, entries: entries, owner: owner, services: services)
             allSynced = allSynced && synced
+            if synced {
+                syncedItemIDs.insert(itemID)
+            }
         }
         services.noteWatchStateChanged()
+        // A page that reloaded on reconnection still shows the local progress from before the sync.
+        if !syncedItemIDs.isEmpty {
+            services.apply(.watchStateChanged(itemIDs: syncedItemIDs))
+        }
         return allSynced
     }
 
@@ -44,6 +52,8 @@ final class ProgressSynchronizer {
             $0.event != ProgressJournalEvent.watched.rawValue && $0.position > 0
         }
 
+        // The server state to keep when it cannot be read again, `nil` once local progress was pushed.
+        var knownServerState: ServerItemWatchState?
         do {
             let server = try await services.playback.serverWatchState(itemID: itemID)
             let serverDate = server.lastViewedAt
@@ -57,6 +67,8 @@ final class ProgressSynchronizer {
                         at: lastWatched.occurredAt,
                         detail: services.detail,
                     )
+                } else {
+                    knownServerState = server
                 }
             } else {
                 if let lastWatched {
@@ -84,25 +96,45 @@ final class ProgressSynchronizer {
         }
 
         do {
-            let refreshed = try await services.playback.serverWatchState(itemID: itemID)
+            knownServerState = try await services.playback.serverWatchState(itemID: itemID)
+        } catch {
+            if !error.isCancellation, !error.isTransportFailure {
+                ErrorReporter.capture(error)
+            }
+        }
+        settleWatchState(itemID: itemID, owner: owner, syncedUntil: latest.occurredAt, server: knownServerState)
+        return true
+    }
+
+    /// Local progress wins over every server payload while it is marked local, so a synchronized item must not stay so.
+    private func settleWatchState(
+        itemID: String,
+        owner: MediaOwner,
+        syncedUntil: Date,
+        server: ServerItemWatchState?,
+    ) {
+        let local = store.watchState(itemID: itemID, owner: owner)
+        // Played again during the sync: that progress is newer than `server`, and stays local until it is pushed too.
+        let isPlayedSince = local?.lastViewedAt.map { $0 > syncedUntil } ?? false
+        if isPlayedSince, store.pendingJournal(owner: owner).contains(where: { $0.itemID == itemID }) {
+            return
+        }
+        if let server, !isPlayedSince {
             store.setWatchState(
                 OfflineWatchState(
-                    viewOffset: refreshed.viewOffset,
-                    viewCount: refreshed.viewCount,
-                    played: refreshed.isPlayed,
-                    lastViewedAt: refreshed.lastViewedAt,
+                    viewOffset: server.viewOffset,
+                    viewCount: server.viewCount,
+                    played: server.isPlayed,
+                    lastViewedAt: server.lastViewedAt,
                     source: .server,
                 ),
                 itemID: itemID,
                 owner: owner,
             )
-        } catch {
-            // The push succeeded; the local state is simply refreshed on the next online read.
-            if !error.isCancellation, !error.isTransportFailure {
-                ErrorReporter.capture(error)
-            }
+        } else if var local {
+            local.source = .server
+            store.setWatchState(local, itemID: itemID, owner: owner)
         }
-        return true
     }
 
     private func handle(_ error: Error, ids: [Int64]) -> Bool {
