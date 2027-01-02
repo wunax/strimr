@@ -81,6 +81,12 @@ struct AppSettingsTests {
         #expect(try decode(#"{"playback":{"defaultPlaybackRate":1.5}}"#).playback.defaultPlaybackRate == 1.5)
     }
 
+    @Test func `hold to speed doubles the rate unless a listed faster speed is chosen`() throws {
+        #expect(try decode(#"{"playback":{}}"#).playback.holdToSpeedRate == 2.0)
+        #expect(try decode(#"{"playback":{"holdToSpeedRate":1.0}}"#).playback.holdToSpeedRate == 2.0)
+        #expect(try decode(#"{"playback":{"holdToSpeedRate":1.5}}"#).playback.holdToSpeedRate == 1.5)
+    }
+
     @Test func `tab bar stays on top unless chosen`() throws {
         #expect(try decode(#"{"interface":{}}"#).interface.tabBarPlacement == .top)
         #expect(try decode(#"{"interface":{"tabBarPlacement":"x"}}"#).interface.tabBarPlacement == .top)
