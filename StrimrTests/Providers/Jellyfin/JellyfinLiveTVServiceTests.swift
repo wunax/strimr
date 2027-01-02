@@ -35,4 +35,26 @@ struct JellyfinLiveTVServiceTests {
 
         #expect(numbers == ["a=4", "b=7", "c=none"])
     }
+
+    @Test(arguments: [
+        ("2026-03-04T05:06:07.1234567Z", 1_772_600_767.123),
+        ("2026-03-04T05:06:07.0000000Z", 1_772_600_767),
+        ("2026-03-04T07:06:07.1234567+02:00", 1_772_600_767.123),
+        ("2026-03-04T05:06:07Z", 1_772_600_767),
+        ("2026-03-04T07:06:07+02:00", 1_772_600_767),
+        ("2026-03-03T23:36:07-05:30", 1_772_600_767),
+    ])
+    func `dates are parsed with or without a fraction and with any offset`(
+        value: String,
+        expected: TimeInterval,
+    ) throws {
+        let date = try #require(JellyfinLiveTVService.date(value))
+
+        #expect(abs(date.timeIntervalSince1970 - expected) < 0.0005)
+    }
+
+    @Test(arguments: [nil, "", "not a date", "2026-03-04T05:06:07"])
+    func `missing and invalid dates are ignored`(value: String?) {
+        #expect(JellyfinLiveTVService.date(value) == nil)
+    }
 }
