@@ -3,8 +3,13 @@ import Foundation
 @MainActor
 enum LiveTVErrorReporting {
     static func capture(_ error: Error, route: LiveTVPlaybackRoute? = nil) {
-        guard !error.isCancellation else { return }
-        ErrorReporter.capture(normalizedError(from: error, route: route))
+        guard let reportable = reportableError(from: error, route: route) else { return }
+        ErrorReporter.capture(reportable)
+    }
+
+    static func reportableError(from error: Error, route: LiveTVPlaybackRoute? = nil) -> NSError? {
+        guard ErrorReporter.shouldReport(error) else { return nil }
+        return normalizedError(from: error, route: route)
     }
 
     private static func normalizedError(from error: Error, route: LiveTVPlaybackRoute?) -> NSError {

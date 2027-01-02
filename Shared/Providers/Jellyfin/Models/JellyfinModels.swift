@@ -214,8 +214,8 @@ nonisolated struct JellyfinQueryResult<Element: Decodable & Sendable>: Decodable
     }
 }
 
-/// Jellyfin answers some endpoints (`Latest`, `LocalTrailers`, `SpecialFeatures`, `Ancestors`) with a bare array,
-/// while servers that mimic it wrap the same items in a query result.
+/// Jellyfin answers some endpoints (`Latest`, `LocalTrailers`, `SpecialFeatures`, `Ancestors`) with a bare array and
+/// others (`ThemeSongs`) with a query result, while servers that mimic it may use the other shape.
 nonisolated struct JellyfinItemList<Element: Decodable & Sendable>: Decodable, Sendable {
     let items: [Element]
 
@@ -599,14 +599,21 @@ nonisolated struct JellyfinPerson: Decodable, Identifiable, Hashable, Sendable {
     let name: String
     let role: String?
     let type: String?
-    let primaryImageTag: String?
+    private let castImageTag: String?
+    private let imageTags: [String: String]?
+
+    /// Cast entries of an item carry `PrimaryImageTag`, while a person loaded as an item only has `ImageTags`.
+    var primaryImageTag: String? {
+        castImageTag ?? imageTags?["Primary"]
+    }
 
     private enum CodingKeys: String, CodingKey {
         case id = "Id"
         case name = "Name"
         case role = "Role"
         case type = "Type"
-        case primaryImageTag = "PrimaryImageTag"
+        case castImageTag = "PrimaryImageTag"
+        case imageTags = "ImageTags"
     }
 }
 
