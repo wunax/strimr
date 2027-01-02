@@ -10,6 +10,17 @@ struct Keychain {
     private let service: String
     private let accessGroup: String?
 
+    #if DEBUG
+        /// Unit tests run hosted in the app: the real Keychain would hold them behind a permission prompt.
+        private static let usesTestItems =
+            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        private static var testItems: [[String?]: String] = [:]
+
+        private func testItemID(_ key: String) -> [String?] {
+            [service, accessGroup, key]
+        }
+    #endif
+
     init(service: String, accessGroup: String? = nil) {
         self.service = service
         self.accessGroup = accessGroup
@@ -18,6 +29,12 @@ struct Keychain {
     /// On iOS and tvOS an existing item is updated in place, so a reader in another process (the Top Shelf
     /// extension) never finds it missing while it changes. macOS keeps replacing the item as before.
     func setString(_ value: String, forKey key: String) throws {
+        #if DEBUG
+            if Self.usesTestItems {
+                Self.testItems[testItemID(key)] = value
+                return
+            }
+        #endif
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -51,6 +68,11 @@ struct Keychain {
     }
 
     func string(forKey key: String) throws -> String? {
+        #if DEBUG
+            if Self.usesTestItems {
+                return Self.testItems[testItemID(key)]
+            }
+        #endif
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -97,6 +119,12 @@ struct Keychain {
     #endif
 
     func deleteValue(forKey key: String) throws {
+        #if DEBUG
+            if Self.usesTestItems {
+                Self.testItems[testItemID(key)] = nil
+                return
+            }
+        #endif
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

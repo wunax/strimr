@@ -2211,6 +2211,7 @@ struct PlayerView: View {
     private func startPlayback(using nextViewModel: PlayerViewModel) async {
         await MainActor.run {
             activePlaybackURL = nil
+            viewModel.stopBeforeReplacement()
             viewModel = nextViewModel
         }
         await viewModel.load()
