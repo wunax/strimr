@@ -50,7 +50,7 @@ extension MediaItem {
             year: plexItem.year,
             releaseDate: plexItem.originallyAvailableAt.flatMap(PlexDate.date(from:)),
             duration: plexItem.duration.map { TimeInterval($0) / 1000 },
-            videoResolution: plexItem.media?.first?.videoResolution,
+            videoResolution: (plexItem.media?.first { $0.deletedAt == nil } ?? plexItem.media?.first)?.videoResolution,
             rating: plexItem.rating ?? plexItem.audienceRating,
             ratings: plexItem.ratings?.compactMap {
                 MediaRating(imageIdentifier: $0.image, value: $0.value)
