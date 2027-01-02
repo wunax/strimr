@@ -214,8 +214,8 @@ nonisolated struct JellyfinQueryResult<Element: Decodable & Sendable>: Decodable
     }
 }
 
-/// Jellyfin answers some endpoints (`Latest`, `LocalTrailers`, `SpecialFeatures`, `Ancestors`) with a bare array,
-/// while servers that mimic it wrap the same items in a query result.
+/// Jellyfin answers some endpoints (`Latest`, `LocalTrailers`, `SpecialFeatures`, `Ancestors`) with a bare array and
+/// others (`ThemeSongs`) with a query result, while servers that mimic it may use the other shape.
 nonisolated struct JellyfinItemList<Element: Decodable & Sendable>: Decodable, Sendable {
     let items: [Element]
 

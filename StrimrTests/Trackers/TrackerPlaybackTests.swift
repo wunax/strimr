@@ -240,6 +240,69 @@ struct TrackerPlaybackTests {
         #expect(client.reports.map(\.event) == [.start])
     }
 
+    @Test func `a pause below one percent sends nothing, which trakt would reject`() async {
+        let client = FakeTrackerClient(resendThrottle: 0)
+        let (session, binding) = session(client: client)
+        session.resolve(item: item, bindings: [binding])
+
+        session.playing(position: 0, duration: 1000)
+        await binding.channel.flush()
+        session.paused(position: 9, duration: 1000)
+        await binding.channel.flush()
+
+        #expect(client.reports.map(\.event) == [.start])
+    }
+
+    @Test func `a pause at exactly one percent is sent`() async {
+        let client = FakeTrackerClient(resendThrottle: 0)
+        let (session, binding) = session(client: client)
+        session.resolve(item: item, bindings: [binding])
+
+        session.playing(position: 0, duration: 1000)
+        await binding.channel.flush()
+        session.paused(position: 10, duration: 1000)
+        await binding.channel.flush()
+
+        #expect(client.reports.map(\.event) == [.start, .pause])
+        #expect(client.reports.last?.progress == 1)
+    }
+
+    @Test func `playback resumed after a skipped pause is still reported`() async {
+        let client = FakeTrackerClient(resendThrottle: 0)
+        let (session, binding) = session(client: client)
+        session.resolve(item: item, bindings: [binding])
+
+        session.playing(position: 0, duration: 1000)
+        await binding.channel.flush()
+        session.paused(position: 5, duration: 1000)
+        await binding.channel.flush()
+        session.playing(position: 5, duration: 1000)
+        await binding.channel.flush()
+        session.paused(position: 200, duration: 1000)
+        await binding.channel.flush()
+        session.stopped(position: 500, duration: 1000)
+        await binding.channel.flush()
+
+        #expect(client.reports.map(\.event) == [.start, .start, .pause, .stop])
+        #expect(client.reports.map(\.progress) == [0, 0.5, 20, 50])
+    }
+
+    @Test func `a title finished after a skipped pause reports a full progress`() async {
+        let client = FakeTrackerClient(resendThrottle: 0)
+        let (session, binding) = session(client: client)
+        session.resolve(item: item, bindings: [binding])
+
+        session.playing(position: 0, duration: 1000)
+        await binding.channel.flush()
+        session.paused(position: 5, duration: 1000)
+        await binding.channel.flush()
+        session.finished()
+        await binding.channel.flush()
+
+        #expect(client.reports.map(\.event) == [.start, .stop])
+        #expect(client.reports.last?.progress == 100)
+    }
+
     @Test func `a natural end reports a full progress`() async {
         let client = FakeTrackerClient()
         let (session, binding) = session(client: client)

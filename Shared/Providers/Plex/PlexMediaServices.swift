@@ -10,7 +10,8 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
 
     private let context: PlexAPIContext
     private let server: ServerIdentity
-    private let playbackSessionID = UUID().uuidString
+    private let itemReportSessionID = UUID().uuidString
+    private var playbackSessions: [String: PlexPlaybackSession] = [:]
     private var queueItemIDs: [String: Int] = [:]
     private var subtitleResults: [String: PlexSubtitleSearchResult] = [:]
     private var downloadQueueID: Int?
@@ -928,39 +929,18 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         let selectedSubtitleIndex = selectedSubtitleStream?.id
         let selectedAudioStreamID = selectedAudioStream?.id
         let burnsSubtitles = selectedSubtitleStream?.key == nil
-        var playbackURL = directURL
-        var playbackMethod = PlaybackMethod.directPlay
-        var transcodeSessionID: String?
-        var effectiveQuality = TranscodeQualityPreset.original
-        var qualityFallbackMessage: String?
-        if !quality.isOriginal, selectedMedia.satisfies(quality: quality) {
-            effectiveQuality = quality
-        } else if !quality.isOriginal {
-            do {
-                let candidateTranscodeSessionID = UUID().uuidString
-                if let transcodeURL = try await PlaybackRepository(context: context).transcodeURL(
-                    ratingKey: item.ratingKey,
-                    mediaIndex: selected.mediaIndex,
-                    partIndex: selected.partIndex,
-                    quality: quality,
-                    playbackSessionIdentifier: playbackSessionID,
-                    transcodeSessionIdentifier: candidateTranscodeSessionID,
-                    audioStreamID: selectedAudioStreamID,
-                    burnsSubtitles: burnsSubtitles,
-                ) {
-                    playbackURL = transcodeURL
-                    playbackMethod = .transcode
-                    transcodeSessionID = candidateTranscodeSessionID
-                    effectiveQuality = quality
-                } else {
-                    qualityFallbackMessage = String(localized: "player.quality.fallback")
-                }
-            } catch {
-                guard !Task.isCancelled, !error.isCancellation else { throw error }
-                ErrorReporter.capture(error)
-                qualityFallbackMessage = String(localized: "player.quality.fallback")
-            }
-        }
+        let session = try playbackSession(for: item.ratingKey)
+        let stream = try await session.open(
+            PlexPlaybackTarget(
+                ratingKey: item.ratingKey, mediaIndex: selected.mediaIndex, partIndex: selected.partIndex,
+            ),
+            fileURL: directURL,
+            needsDecision: Self.listsDeletedVersion(plexMedia),
+            quality: quality,
+            fileSatisfiesQuality: selectedMedia.satisfies(quality: quality),
+            audioStreamID: selectedAudioStreamID,
+            burnsSubtitles: burnsSubtitles,
+        )
         let sourceChapters = (item.chapters ?? []).filter(\.isValid)
         let chapters = sourceChapters.enumerated().map { _, chapter in
             MediaChapter(
@@ -975,15 +955,15 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         }
         return PlaybackPlan(
             media: MediaItem(plexItem: item, server: server),
-            url: playbackURL,
+            url: stream.url,
             httpHeaders: [:],
-            method: playbackMethod,
+            method: stream.method,
             requestedQuality: quality,
-            effectiveQuality: effectiveQuality,
-            qualityFallbackMessage: qualityFallbackMessage,
+            effectiveQuality: stream.effectiveQuality,
+            qualityFallbackMessage: stream.fallbackMessage,
             mediaSourceID: String(selectedMedia.id),
-            playSessionID: playbackSessionID,
-            transcodeSessionID: transcodeSessionID,
+            playSessionID: session.id,
+            transcodeSessionID: stream.transcodeIdentifier,
             initialPosition: initialPosition,
             selectedAudioIndex: selectedAudioIndex,
             selectedSubtitleIndex: selectedSubtitleIndex,
@@ -1000,9 +980,20 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             scrubThumbnailSource: scrubThumbnailSource(for: selected),
             versions: versions,
             versionID: String(selectedMedia.id),
-            burnsSubtitles: playbackMethod == .transcode && selectedSubtitleStream != nil && burnsSubtitles,
+            burnsSubtitles: stream.method == .transcode && selectedSubtitleStream != nil && burnsSubtitles,
             partTimeline: selected.partTimeline,
         )
+    }
+
+    /// The running playback of the title, or a new one.
+    private func playbackSession(for ratingKey: String) throws -> PlexPlaybackSession {
+        playbackSessions = playbackSessions.filter { !$0.value.hasEnded }
+        if let running = playbackSessions.values.first(where: { $0.ratingKey == ratingKey }) {
+            return running
+        }
+        let session = try PlexPlaybackSession(ratingKey: ratingKey, server: PlaybackRepository(context: context))
+        playbackSessions[session.id] = session
+        return session
     }
 
     private func scrubThumbnailSource(for selected: VersionSelection) -> ScrubThumbnailSource? {
@@ -1063,14 +1054,19 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
     }
 
     func externalSubtitles(media: MediaItem) async throws -> [PlayerExternalSubtitle] {
-        try await prepare(
-            media: media,
-            resume: false,
-            quality: .original,
-            trackPreference: nil,
-            version: services?.versionRequest(for: media) ?? .automatic,
-            startingAt: nil,
-        ).externalSubtitles
+        let response = try await MetadataRepository(context: context).getMetadata(
+            ratingKey: media.id,
+            params: .init(checkFiles: true),
+        )
+        let plexMedia = response.mediaContainer.metadata?.first?.media ?? []
+        guard let selected = Self.selection(
+            in: plexMedia,
+            versions: plexMedia.map(Self.mapFileInfoVersion),
+            request: services?.versionRequest(for: media) ?? .automatic,
+        ) else { throw PlexAPIError.invalidURL }
+        return Self.externalSubtitles(in: selected.part.stream ?? []) {
+            try? MediaRepository(context: context).mediaURL(path: $0)
+        }
     }
 
     func externalPlaybackTarget(
@@ -1136,7 +1132,19 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
               ),
               selected.part.isAvailable
         else { return nil }
-        return MediaRepository.mediaURL(path: selected.part.key, baseURL: baseURL, token: token)
+        return MediaRepository.mediaURL(
+            path: sessionlessPath(of: selected.part, in: plexMedia), baseURL: baseURL, token: token,
+        )
+    }
+
+    /// While Plex lists a deleted version, it streams the others only to a playing session, which downloads and
+    /// external players don't have.
+    static func sessionlessPath(of part: PlexPart, in plexMedia: [PlexMedia]) -> String {
+        listsDeletedVersion(plexMedia) ? "\(part.key)?download=1" : part.key
+    }
+
+    private static func listsDeletedVersion(_ plexMedia: [PlexMedia]) -> Bool {
+        plexMedia.contains { $0.deletedAt != nil }
     }
 
     /// Plex gives sidecar streams no `index`, so they are tied to the player by their stream id.
@@ -1208,7 +1216,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
                   request: version,
                   partIndex: partIndex,
               ),
-              let url = mediaRepository.mediaURL(path: selected.part.key)
+              let url = mediaRepository.mediaURL(path: Self.sessionlessPath(of: selected.part, in: plexMedia))
         else { throw PlexAPIError.invalidURL }
         let partDurations = selected.partTimeline?.spans.map(\.duration) ?? []
         let selectedMedia = selected.media
@@ -1428,7 +1436,7 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
             state: timelineState,
             time: max(0, Int(position * 1000)),
             duration: max(0, Int((duration ?? 0) * 1000)),
-            sessionIdentifier: playbackSessionID,
+            sessionIdentifier: itemReportSessionID,
             includesKey: true,
         )
     }
@@ -1469,12 +1477,11 @@ final class PlexMediaServiceAdapter: MediaHomeService, MediaLibraryService, Medi
         position: TimeInterval,
         state: PlaybackRepository.PlaybackState,
     ) async throws {
-        _ = try await PlaybackRepository(context: context).updateTimeline(
-            ratingKey: plan.media.id,
-            state: state,
-            time: max(0, Int(position * 1000)),
-            duration: max(0, Int((plan.media.duration ?? 0) * 1000)),
-            sessionIdentifier: playbackSessionID,
+        guard let session = plan.playSessionID.flatMap({ playbackSessions[$0] }) else { return }
+        try await session.report(
+            state,
+            position: position,
+            duration: plan.media.duration,
             playQueueItemID: queueItemIDs[plan.media.id],
         )
     }

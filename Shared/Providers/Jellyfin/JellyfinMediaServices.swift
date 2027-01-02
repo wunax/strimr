@@ -689,11 +689,11 @@ final class JellyfinMediaServiceAdapter: MediaHomeService, MediaLibraryService, 
     }
 
     func person(id: String) async throws -> Person {
-        guard let userID = context.connection?.userID else {
-            throw JellyfinAPIError.authenticationRequired
-        }
-        // `/Persons` only looks people up by name.
-        let value: JellyfinPerson = try await context.get(path: ["Users", userID, "Items", id])
+        guard let userID = context.connection?.userID else { throw JellyfinAPIError.authenticationRequired }
+        let value: JellyfinPerson = try await context.get(
+            path: ["Items", id],
+            query: [URLQueryItem(name: "userId", value: userID)],
+        )
         return Person(jellyfinPerson: value)
     }
 
