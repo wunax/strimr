@@ -3,7 +3,8 @@ import UIKit
 
 extension View {
     /// Remote input of a focusable playback timeline: presses step through the video, a swipe on the touch surface
-    /// drags the playhead, a click commits the previewed position, Back cancels it and focus leaving commits it.
+    /// drags the playhead, a click or Play/Pause commits the previewed position, Back cancels it and focus leaving
+    /// commits it.
     /// The caller binds the focus with `focused(_:)` after this modifier, which makes the view focusable.
     func playerScrubInteraction(
         position: Binding<Double>,
@@ -13,6 +14,7 @@ extension View {
         pressesScrub: Bool = true,
         swipesScrub: Bool = true,
         isSuspended: Bool = false,
+        isSwipeMove: @escaping () -> Bool = { false },
         onEditingChanged: @escaping (Bool) -> Void,
         onCancel: @escaping () -> Void,
         onIdleMove: ((MoveCommandDirection) -> Void)? = nil,
@@ -28,6 +30,7 @@ extension View {
             pressesScrub: pressesScrub,
             swipesScrub: swipesScrub,
             isSuspended: isSuspended,
+            isSwipeMove: isSwipeMove,
             onEditingChanged: onEditingChanged,
             onCancel: onCancel,
             onIdleMove: onIdleMove,
@@ -50,6 +53,8 @@ private struct PlayerScrubInteraction: ViewModifier {
     /// Something else drives the playhead, such as a fast forward: presses and swipes leave it alone, and a running
     /// scrub is dropped without a callback.
     var isSuspended: Bool
+    /// The swipe that brought the controls up began before the timeline could follow it.
+    var isSwipeMove: () -> Bool
     var onEditingChanged: (Bool) -> Void
     var onCancel: () -> Void
     var onIdleMove: ((MoveCommandDirection) -> Void)?
@@ -60,15 +65,13 @@ private struct PlayerScrubInteraction: ViewModifier {
     var onIdleSwipe: (() -> Void)?
 
     @State private var session = PlayerScrubSession()
-    @State private var panStartPosition: Double?
+    @State private var swipe: PlayerSwipeScrub?
     @State private var lastPanEnd: Date?
     @State private var isSwiping = false
     /// The finger usually still rests on the surface when the click commits, so the rest of that swipe must not
     /// start a new scrub.
     @State private var ignoresCurrentSwipe = false
 
-    /// Share of the video a swipe across the whole touch surface covers.
-    private let swipeSpan = 0.06
     /// A swipe can also reach the focus engine as a move command, which would add a step to the drag or, outside a
     /// scrub, seek by 10 seconds where the system player does nothing.
     private let movesIgnoredAfterSwipe: TimeInterval = 0.3
@@ -82,12 +85,13 @@ private struct PlayerScrubInteraction: ViewModifier {
                 PlayerTouchSurfacePan(
                     // Stays on when swipes do not scrub, to tell their move commands from clickpad presses.
                     isEnabled: isFocused,
-                    onChanged: handlePan(translation:width:),
+                    onChanged: handlePan(translation:velocity:width:),
                     onEnded: endPan,
                 )
             }
             .onMoveCommand(perform: handleMove)
             .onExitCommand(perform: exitAction)
+            .onPlayPauseCommand(perform: playPauseAction)
             .onChange(of: isFocused) { _, focused in
                 if !focused {
                     commit()
@@ -96,7 +100,7 @@ private struct PlayerScrubInteraction: ViewModifier {
             .onChange(of: isSuspended) { _, suspended in
                 guard suspended else { return }
                 ignoresCurrentSwipe = isSwiping
-                panStartPosition = nil
+                swipe = nil
                 session = PlayerScrubSession()
             }
             // The timeline goes away without losing the focus when a prompt or the zoom bar hides the controls;
@@ -110,9 +114,15 @@ private struct PlayerScrubInteraction: ViewModifier {
         return { cancel() }
     }
 
+    /// During a scrub Play/Pause plays from the previewed position, as a click does. Otherwise it reaches the player.
+    private var playPauseAction: (() -> Void)? {
+        guard session.isActive else { return nil }
+        return { handleSelect() }
+    }
+
     private func handleMove(_ direction: MoveCommandDirection) {
         guard isFocused, !isSuspended, direction == .left || direction == .right else { return }
-        if isSwiping {
+        if isSwiping || isSwipeMove() {
             return
         }
         if let lastPanEnd, Date().timeIntervalSince(lastPanEnd) < movesIgnoredAfterSwipe {
@@ -145,7 +155,7 @@ private struct PlayerScrubInteraction: ViewModifier {
         }
     }
 
-    private func handlePan(translation: CGFloat, width: CGFloat) {
+    private func handlePan(translation: CGFloat, velocity: CGFloat, width: CGFloat) {
         guard isFocused, upperBound > 0, width > 0 else { return }
         let isStart = !isSwiping
         isSwiping = true
@@ -155,32 +165,34 @@ private struct PlayerScrubInteraction: ViewModifier {
             }
             return
         }
-        if panStartPosition == nil {
-            panStartPosition = position
+        if swipe == nil {
+            swipe = PlayerSwipeScrub(translation: Double(translation / width))
             if session.begin(at: position) {
                 onEditingChanged(true)
             }
         }
-        guard let panStartPosition else { return }
-        let offset = Double(translation / width) * upperBound * swipeSpan
-        position = min(max(panStartPosition + offset, 0), upperBound)
+        guard let share = swipe?.advance(
+            to: Double(translation / width),
+            velocity: Double(velocity / width),
+        ) else { return }
+        position = min(max(position + share * upperBound, 0), upperBound)
     }
 
     /// The playhead stays where the swipe left it, previewing, until a click commits it.
     private func endPan() {
         guard isSwiping else { return }
-        if panStartPosition == nil {
+        if swipe == nil {
             onIdleSwipe?()
         }
         isSwiping = false
         ignoresCurrentSwipe = false
-        panStartPosition = nil
+        swipe = nil
         lastPanEnd = Date()
     }
 
     private func commit() {
         ignoresCurrentSwipe = isSwiping
-        panStartPosition = nil
+        swipe = nil
         if session.commit() {
             onEditingChanged(false)
         }
@@ -188,7 +200,7 @@ private struct PlayerScrubInteraction: ViewModifier {
 
     private func cancel() {
         ignoresCurrentSwipe = isSwiping
-        panStartPosition = nil
+        swipe = nil
         if session.cancel() != nil {
             onCancel()
         }
@@ -206,7 +218,7 @@ private struct PlayerScrubButtonStyle: ButtonStyle {
 /// view's window, not the SwiftUI view, so the recognizer sits on the window. Clickpad presses stay move commands.
 private struct PlayerTouchSurfacePan: UIViewRepresentable {
     var isEnabled: Bool
-    var onChanged: (CGFloat, CGFloat) -> Void
+    var onChanged: (_ translation: CGFloat, _ velocity: CGFloat, _ width: CGFloat) -> Void
     var onEnded: () -> Void
 
     func makeUIView(context _: Context) -> PlayerTouchSurfacePanView {
@@ -226,7 +238,7 @@ private struct PlayerTouchSurfacePan: UIViewRepresentable {
 
 final class PlayerTouchSurfacePanView: UIView, UIGestureRecognizerDelegate {
     let recognizer = UIPanGestureRecognizer()
-    var onChanged: (CGFloat, CGFloat) -> Void = { _, _ in }
+    var onChanged: (CGFloat, CGFloat, CGFloat) -> Void = { _, _, _ in }
     var onEnded: () -> Void = {}
 
     override init(frame: CGRect) {
@@ -255,7 +267,11 @@ final class PlayerTouchSurfacePanView: UIView, UIGestureRecognizerDelegate {
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .began, .changed:
-            onChanged(recognizer.translation(in: recognizer.view).x, recognizer.view?.bounds.width ?? 0)
+            onChanged(
+                recognizer.translation(in: recognizer.view).x,
+                recognizer.velocity(in: recognizer.view).x,
+                recognizer.view?.bounds.width ?? 0,
+            )
         case .ended, .cancelled, .failed:
             onEnded()
         default:

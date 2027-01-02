@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import Strimr
 import Testing
@@ -93,6 +94,89 @@ struct PlayerRemoteGesturesTests {
             hasContextualAction: contextual,
             isPauseScreenPresented: pauseScreen,
         )
+    }
+}
+
+struct PlayerSwipeScrubTests {
+    @Test func `a slow swipe across the surface covers a small share of the video`() {
+        var swipe = PlayerSwipeScrub(translation: 0)
+
+        let half = swipe.advance(to: 0.5, velocity: 0.5)
+        let rest = swipe.advance(to: 1, velocity: 0.5)
+
+        #expect(abs(half + rest - 0.06) < 0.0001)
+    }
+
+    @Test func `a faster swipe covers more of the video up to a limit`() {
+        func share(velocity: Double) -> Double {
+            var swipe = PlayerSwipeScrub(translation: 0)
+            return swipe.advance(to: 0.5, velocity: velocity)
+        }
+
+        #expect(share(velocity: 3) > share(velocity: 1))
+        #expect(abs(share(velocity: 5) - 0.15) < 0.0001)
+        #expect(share(velocity: 50) == share(velocity: 5))
+    }
+
+    @Test func `swiping back moves backward`() {
+        var swipe = PlayerSwipeScrub(translation: 0.5)
+
+        #expect(swipe.advance(to: 0.2, velocity: -5) < 0)
+    }
+}
+
+struct PlayerTouchContactTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 0)
+
+    @Test func `a resting finger is not a swipe`() {
+        var contact = PlayerTouchContact()
+        contact.begin()
+        contact.move(to: CGPoint(x: 12, y: -8))
+
+        #expect(contact.isTouching)
+        #expect(!contact.isSwipe(at: start))
+    }
+
+    @Test func `the move command of a swipe can arrive just after the finger lifts`() {
+        var contact = PlayerTouchContact()
+        contact.begin()
+        contact.move(to: CGPoint(x: 300, y: 0))
+        #expect(contact.isSwipe(at: start))
+
+        contact.end(at: start)
+        #expect(contact.isSwipe(at: start.addingTimeInterval(0.1)))
+        #expect(!contact.isSwipe(at: start.addingTimeInterval(1)))
+    }
+
+    @Test func `a press after a swipe is a press until the finger travels again`() {
+        var contact = PlayerTouchContact()
+        contact.begin()
+        contact.move(to: CGPoint(x: 300, y: 0))
+        contact.press()
+        #expect(!contact.isSwipe(at: start))
+
+        contact.move(to: CGPoint(x: 310, y: 0))
+        #expect(!contact.isSwipe(at: start))
+        contact.move(to: CGPoint(x: 400, y: 0))
+        #expect(contact.isSwipe(at: start))
+    }
+
+    @Test func `a new touch forgets the last swipe`() {
+        var contact = PlayerTouchContact()
+        contact.begin()
+        contact.move(to: CGPoint(x: 300, y: 0))
+        contact.end(at: start)
+        contact.begin()
+
+        #expect(!contact.isSwipe(at: start))
+    }
+
+    @Test func `a remote without a touch surface never swipes`() {
+        var contact = PlayerTouchContact()
+        contact.press()
+
+        #expect(!contact.isTouching)
+        #expect(!contact.isSwipe(at: start))
     }
 }
 

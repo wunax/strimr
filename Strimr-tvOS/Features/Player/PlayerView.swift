@@ -69,13 +69,18 @@ struct PlayerView: View {
     @State private var isSystemMenuPresented = false
     @State private var isShowingSystemTabs = false
     @State private var autoScroll: PlayerAutoScroll?
+    @State private var resumesFromAutoScroll = false
     /// Where playback stood when the last left or right press started, before its move command seeked.
     @State private var arrowPressOrigin: Double?
     /// Where the playhead stood when that press started: the previewed position while a swipe scrub runs.
     @State private var arrowPressStart: Double?
+    @State private var touchMonitor = PlayerTouchMonitor()
     @FocusState private var focusedPlayerSurface: PlayerFocusTarget?
 
-    private let controlsHideDelay: TimeInterval = 3.0
+    // Measured on the system player of tvOS 27.
+    private static let controlsHideDelay: TimeInterval = 3
+    private static let controlsHideDelayAfterResume: TimeInterval = 5
+    private static let controlsHideDelayAfterUp: TimeInterval = 8
     private let seekFeedbackDelay: TimeInterval = 1.2
 
     private var seekBackwardInterval: Double {
@@ -115,6 +120,14 @@ struct PlayerView: View {
 
         let lifecycle = AnyView(
             base
+                .background {
+                    PlayerTouchSurface(
+                        monitor: touchMonitor,
+                        onBegan: handleTouchBegan,
+                        onReveal: revealControlsOnTouch,
+                        onEnded: scheduleHideAfterTouch,
+                    )
+                }
                 .onAppear {
                     guard activePlaybackURL == nil else { return }
                     playerController.onMediaLoaded = handleMediaLoaded
@@ -602,6 +615,8 @@ struct PlayerView: View {
     private var controlsActions: PlayerControlsActions {
         PlayerControlsActions(
             playPause: togglePlayPause,
+            timelineClicked: handleTimelineClick,
+            isSwipeMove: { touchMonitor.isSwipeMove },
             seekBackward: { jump(by: -seekBackwardInterval) },
             seekForward: { jump(by: seekForwardInterval) },
             scrubbingChanged: handleScrubbing(editing:),
@@ -1367,6 +1382,7 @@ struct PlayerView: View {
         playerController.seek(to: target)
         viewModel.position = target
         timelinePosition = target
+        resumesFromAutoScroll = true
         playerController.resume()
     }
 
@@ -1602,8 +1618,45 @@ struct PlayerView: View {
             else { return }
             showControls(temporarily: false)
         } else if controlsVisible {
-            scheduleControlsHide()
+            scheduleControlsHide(
+                after: resumesFromAutoScroll ? Self.controlsHideDelay : Self.controlsHideDelayAfterResume,
+            )
         }
+        resumesFromAutoScroll = false
+    }
+
+    private func handleTouchBegan() {
+        guard controlsVisible else { return }
+        hideControlsWorkItem?.cancel()
+    }
+
+    /// A tap or a resting finger brings the controls up, as in the system player.
+    private func revealControlsOnTouch() {
+        // Live TV lands on its channel button, and a contextual action would lose the focus: the click that often
+        // follows the touch would then do something else. VoiceOver reads the screen by touch.
+        guard !controlsVisible, !isVoiceOverEnabled, !viewModel.isLivePlayback,
+              viewModel.activeSkipMarker == nil, activeAdjustmentBar == nil, sheetPresentation.item == nil,
+              !nextEpisodePresentation.isPresented, !sleepTimer.isPromptPresented,
+              !showingTerminationAlert, !showingSubtitleSearchError, !isShowingServerRecoveryAlert,
+              qualityNoticeMessage == nil
+        else { return }
+        touchMonitor.hasRevealedControls = true
+        showControls(temporarily: true)
+    }
+
+    private func scheduleHideAfterTouch() {
+        guard controlsVisible else { return }
+        scheduleControlsHide()
+    }
+
+    /// With the click set to show the controls, a finger that rested first has already done so.
+    private func handleTimelineClick() {
+        if touchMonitor.hasRevealedControls, settingsManager.playback.centerClickAction == .showControls {
+            touchMonitor.hasRevealedControls = false
+            showControls(temporarily: true)
+            return
+        }
+        togglePlayPause()
     }
 
     private func handleHiddenControlsClick() {
@@ -1653,11 +1706,11 @@ struct PlayerView: View {
         }
     }
 
-    private func scheduleControlsHide() {
+    private func scheduleControlsHide(after delay: TimeInterval = controlsHideDelay) {
         hideControlsWorkItem?.cancel()
         // The controls stay up for the whole pause, until the pause screen takes their place.
         guard sheetPresentation.item == nil, activeAdjustmentBar == nil, !playerController.isPaused,
-              !isScrubbing, !isSystemMenuPresented, !isShowingSystemTabs
+              !isScrubbing, !isSystemMenuPresented, !isShowingSystemTabs, !touchMonitor.isTouching
         else { return }
 
         let workItem = DispatchWorkItem {
@@ -1667,7 +1720,7 @@ struct PlayerView: View {
         }
 
         hideControlsWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + controlsHideDelay, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
     private func applyPreferredTracksIfNeeded(audioTracks: [PlayerTrack], subtitleTracks: [PlayerTrack]) {
@@ -1769,9 +1822,18 @@ struct PlayerView: View {
     private func handleMoveCommand(_ direction: MoveCommandDirection) {
         guard !nextEpisodePresentation.isPresented, !dismissPauseScreen() else { return }
 
+        if direction == .left || direction == .right, touchMonitor.isSwipeMove {
+            // The system player only skips for a press. The skip button keeps the focus.
+            if !controlsVisible, viewModel.activeSkipMarker == nil {
+                showControls(temporarily: true)
+            }
+            return
+        }
+
         switch direction {
         case .up:
             showControls(temporarily: true)
+            scheduleControlsHide(after: Self.controlsHideDelayAfterUp)
         case .left:
             guard !controlsVisible else { return }
             quickSeek(by: -seekBackwardInterval)

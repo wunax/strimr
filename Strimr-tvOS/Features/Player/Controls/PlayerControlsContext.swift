@@ -71,6 +71,10 @@ struct PlayerLiveState {
 /// What the player controls can do.
 struct PlayerControlsActions {
     var playPause: () -> Void
+    /// A click on the timeline outside a scrub.
+    var timelineClicked: () -> Void
+    /// Whether the current move command comes from a swipe rather than from a press on the clickpad.
+    var isSwipeMove: () -> Bool
     var seekBackward: () -> Void
     var seekForward: () -> Void
     var scrubbingChanged: (Bool) -> Void
