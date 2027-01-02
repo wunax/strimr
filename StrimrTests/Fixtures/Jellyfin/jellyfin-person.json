@@ -1,0 +1,8 @@
+{
+  "Id": "person-1",
+  "Name": "Example Actor",
+  "Type": "Person",
+  "Overview": "A person used by tests.",
+  "ImageTags": { "Primary": "person-tag" },
+  "BackdropImageTags": []
+}
