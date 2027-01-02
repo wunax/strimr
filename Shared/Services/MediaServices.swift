@@ -146,6 +146,14 @@ final class MediaServices {
         }
     }
 
+    /// Call once the final position is saved: a page that reloads when the player closes can read the one before it.
+    /// Plex skips the events of this app's own playback, so nothing else announces it. The season and the series are
+    /// named too, since their pages forget the episode they offer while they reload.
+    func notePlaybackEnded(of item: MediaItem) {
+        let itemIDs = [item.id, item.parentRatingKey, item.grandparentRatingKey].compactMap(\.self)
+        apply(.watchStateChanged(itemIDs: Set(itemIDs)))
+    }
+
     private func markDeleted(_ itemIDs: Set<String>) {
         deletedMediaIDs.formUnion(itemIDs)
         #if !os(tvOS)

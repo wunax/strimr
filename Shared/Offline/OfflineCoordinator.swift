@@ -95,11 +95,13 @@ final class OfflineCoordinator {
     /// Services able to push progress for `owner` right now: the owner must be the signed-in user, since the
     /// server token belongs to them, and the server must not be known to be unreachable.
     func reachableServices(for owner: MediaOwner) -> MediaServices? {
-        guard activeOwners.contains(owner),
-              let services = sessionServices[owner.server],
-              !availability.isUnreachable(owner.server)
-        else { return nil }
-        return services
+        guard !availability.isUnreachable(owner.server) else { return nil }
+        return services(for: owner)
+    }
+
+    /// Services of `owner` while they are signed in, whether or not their server answers.
+    func services(for owner: MediaOwner) -> MediaServices? {
+        activeOwners.contains(owner) ? sessionServices[owner.server] : nil
     }
 
     /// Observers live as long as the app: they are registered by long-lived managers.
