@@ -1,0 +1,20 @@
+{
+  "Id": "movie-1",
+  "Name": "Example Movie",
+  "Type": "Movie",
+  "People": [
+    {
+      "Id": "person-1",
+      "Name": "Example Actor",
+      "Role": "Example Role",
+      "Type": "Actor",
+      "PrimaryImageTag": "cast-tag"
+    },
+    {
+      "Id": "person-2",
+      "Name": "Example Director",
+      "Role": "",
+      "Type": "Director"
+    }
+  ]
+}
