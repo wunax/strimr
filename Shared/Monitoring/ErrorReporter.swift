@@ -49,13 +49,22 @@ enum ErrorReporter {
     }
 
     static func capture(_ error: Error) {
-        guard !error.isCancellation, !(error is any ExpectedConnectivityError), !error.isParentalBlock else { return }
-        #if !os(tvOS)
-            guard !error.isTransportFailure, !error.isHostUnreachable else { return }
-        #endif
+        guard shouldReport(error) else { return }
 
         #if canImport(Sentry)
             SentrySDK.capture(error: error)
+        #endif
+    }
+
+    /// Relies on the error's type, so check it before converting the error to an `NSError` of another domain.
+    static func shouldReport(_ error: Error) -> Bool {
+        guard !error.isCancellation, !(error is any ExpectedConnectivityError), !error.isParentalBlock else {
+            return false
+        }
+        #if os(tvOS)
+            return true
+        #else
+            return !error.isTransportFailure && !error.isHostUnreachable
         #endif
     }
 

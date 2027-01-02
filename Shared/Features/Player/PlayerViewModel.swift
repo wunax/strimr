@@ -264,6 +264,7 @@ final class PlayerViewModel {
     @ObservationIgnored private var trackerSession: TrackerPlaybackSession?
     @ObservationIgnored private var lastTimelineSentAt: Date?
     @ObservationIgnored private var lastTimelineState: TimelineState?
+    @ObservationIgnored private var pausedReports: Task<Void, Never>?
     @ObservationIgnored private let ratingKey: String
     @ObservationIgnored private let mediaServices: MediaServices?
     @ObservationIgnored private var mediaQueue: PlaybackQueue?
@@ -271,6 +272,7 @@ final class PlayerViewModel {
     @ObservationIgnored private var pendingPartTarget: TimeInterval?
     @ObservationIgnored private var isOpeningPart = false
     @ObservationIgnored private var hasStopped = false
+    @ObservationIgnored private var hasReportedEnd = false
     @ObservationIgnored private var didReportPlaybackStarted = false
     @ObservationIgnored private let shouldResumeFromOffsetFlag: Bool
     /// A choice made in the player replaces the link's for the rest of the playback.
@@ -996,8 +998,16 @@ final class PlayerViewModel {
         self.bufferedAhead = bufferedAhead
     }
 
+    /// Ends this playback before another item takes over the player, unless it already finished.
+    func stopBeforeReplacement() {
+        guard !hasReportedEnd else { return }
+        handleStop()
+    }
+
     func handleStop() {
         hasStopped = true
+        hasReportedEnd = true
+        pausedReports?.cancel()
         trackerSession?.stopped(position: position, duration: duration ?? media?.duration)
         #if !os(tvOS)
             if let progressRecorder {
@@ -1061,6 +1071,7 @@ final class PlayerViewModel {
     }
 
     func markPlaybackFinished() async {
+        hasReportedEnd = true
         trackerSession?.finished()
         #if !os(tvOS)
             if let progressRecorder {
@@ -1352,6 +1363,9 @@ final class PlayerViewModel {
 
         lastTimelineSentAt = now
         lastTimelineState = state
+        // A finished title can be watched again from the open player.
+        hasReportedEnd = hasStopped
+        pausedReports?.cancel()
 
         #if !os(tvOS)
             if let progressRecorder {
@@ -1380,6 +1394,19 @@ final class PlayerViewModel {
         }
 
         Task { await sendTimeline(state: state) }
+        if state == .paused {
+            repeatPausedReport()
+        }
+    }
+
+    /// The position doesn't change during a pause, but servers drop a session that stops reporting.
+    private func repeatPausedReport() {
+        pausedReports = Task { [weak self] in
+            while await (try? Task.sleep(for: .seconds(30))) != nil {
+                guard let self, !hasStopped else { return }
+                await sendTimeline(state: .paused)
+            }
+        }
     }
 
     /// Buffering is neither a pause nor a resume for a tracker.

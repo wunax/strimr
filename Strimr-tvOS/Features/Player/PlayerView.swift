@@ -1947,6 +1947,7 @@ struct PlayerView: View {
                 endAutoScrollSession()
             }
             activePlaybackURL = nil
+            viewModel.stopBeforeReplacement()
             viewModel = nextViewModel
         }
         await viewModel.load()
