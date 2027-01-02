@@ -118,6 +118,9 @@ final class TrackerPlaybackSession {
         case finished
     }
 
+    /// Trakt answers 422 to a pause or a stop below this, and one this early says nothing worth reporting.
+    private static let minimumProgress: Double = 1
+
     private let resumeOffset: TimeInterval?
     private let now: () -> Date
     /// Retained here so the playback keeps its accounts after a profile switch.
@@ -181,18 +184,21 @@ final class TrackerPlaybackSession {
         case let .paused(position, duration):
             guard phase == .playing else { return }
             phase = .paused
-            send(.pause, progress: Self.progress(position, duration), date: date)
+            sendIfReportable(.pause, progress: Self.progress(position, duration), date: date)
         case let .stopped(position, duration):
             guard phase != .idle else { return }
             phase = .idle
-            // Trakt answers 422 below 1%, and a stop this early says nothing worth reporting.
-            guard let progress = Self.progress(position, duration), progress >= 1 else { return }
-            send(.stop, progress: progress, date: date)
+            sendIfReportable(.stop, progress: Self.progress(position, duration), date: date)
         case .finished:
             guard phase != .idle else { return }
             phase = .idle
             send(.stop, progress: 100, date: date)
         }
+    }
+
+    private func sendIfReportable(_ event: TrackerPlaybackEvent, progress: Double?, date: Date) {
+        guard let progress, progress >= Self.minimumProgress else { return }
+        send(event, progress: progress, date: date)
     }
 
     private func send(_ event: TrackerPlaybackEvent, progress: Double?, date: Date) {

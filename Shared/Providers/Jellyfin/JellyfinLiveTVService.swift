@@ -586,9 +586,12 @@ final class JellyfinLiveTVService: MediaLiveTVService, MediaDVRService {
         return formatter
     }()
 
-    private static func date(_ value: String?) -> Date? {
+    private static let isoWithoutFraction = ISO8601DateFormatter()
+
+    /// Unlike `JellyfinDate`, keeps the fractional seconds.
+    static func date(_ value: String?) -> Date? {
         guard let value else { return nil }
-        return iso.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        return iso.date(from: value) ?? isoWithoutFraction.date(from: value)
     }
 }
 

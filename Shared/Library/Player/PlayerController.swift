@@ -167,11 +167,7 @@ final class PlayerController {
     private let scrubGeneratedThumbnailCacheLimit = 32
 
     init() {
-        do {
-            engine = try AetherEngine()
-        } catch {
-            fatalError("Failed to initialize player engine: \(error)")
-        }
+        engine = AetherEngine()
         nowPlayingController = NowPlayingController(
             engine: engine,
             commands: NowPlayingController.Commands(

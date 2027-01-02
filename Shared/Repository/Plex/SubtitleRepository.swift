@@ -119,10 +119,8 @@ final class SubtitleRepository {
         let streams = response.mediaContainer.metadata?
             .first?
             .media?
-            .first?
-            .parts
-            .first?
-            .stream?
+            .flatMap(\.parts)
+            .flatMap { $0.stream ?? [] }
             .filter { $0.streamType == .subtitle } ?? []
 
         return SubtitleSelectionState(
